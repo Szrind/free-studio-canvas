@@ -1,0 +1,724 @@
+{
+  "schemaVersion": "1.2.0",
+  "updatedAt": "2026-12-25T08:30:00.000Z",
+  "notes": "純 JSON 電影級工作流範本庫（Venice ＋ Renoise 雙底座 HappyWan 為主力核心，內含 @material:<ID> 免重傳成片鏈與影片人物替換鏈，100% 零第三方腳本風險）。",
+  "templates": [
+    {
+      "id": "tpl.happywan_cinema_21x9",
+      "category": "Stage B · 主力成片（品質×價格首選）",
+      "name": "HappyWan 21:9 電影主力成片鏈（R2V ＋ 角色音色）",
+      "summary": "日常主力成片首選：畫質與價格最均衡，原生支援 21:9 寬銀幕、2–45s 長鏡與角色專屬音色 WAV 鎖定（480p 試跑僅 $0.065/s，升 720p 正式母帶 $0.13/s）。",
+      "estimatedUsdHint": "~$0.65 / 10s (480p) · ~$1.30 (720p)",
+      "badge": "★ 日常主力首選",
+      "accent": "sky",
+      "flowPreview": ["角色設定圖", "場景空鏡", "角色音色 WAV", "HappyWan R2V", "成品版本櫃"],
+      "nodes": [
+        {
+          "localId": "char1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 30 },
+          "data": {
+            "label": "角色設定圖（C01/C02）",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "scene1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 215 },
+          "data": {
+            "label": "場景空鏡（21:9）",
+            "assetRole": "scene",
+            "assetCode": "S05",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "voice1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 400 },
+          "data": {
+            "label": "鎖定角色專屬音色（WAV，選配）",
+            "assetRole": "audio",
+            "assetCode": "A01",
+            "mediaType": "audio",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "prompt",
+          "type": "prompt",
+          "offset": { "x": 380, "y": 200 },
+          "data": {
+            "label": "HappyWan 多鏡電影運鏡提示詞",
+            "sourceTag": "範本預設",
+            "content": "（貼入由 happywan-video-director 編譯之正式分鏡提示詞；原則：保持 75–85% 有動機電影運鏡、實物證據先行再觸發情緒轉折、全程無字幕與水印。）",
+            "history": []
+          }
+        },
+        {
+          "localId": "vid",
+          "type": "video_gen",
+          "offset": { "x": 740, "y": 200 },
+          "data": {
+            "label": "HappyWan R2V 主力成片 (480p初稿)",
+            "provider": "venice",
+            "presetId": "venice.happywan_r2v",
+            "params": {
+              "duration": "10s",
+              "resolution": "480p",
+              "aspect_ratio": "21:9",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "res",
+          "type": "result",
+          "offset": { "x": 1100, "y": 200 },
+          "data": {
+            "label": "HappyWan 主力成品櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "char1", "target": "vid", "targetHandle": "ref_images", "order": 1 },
+        { "source": "scene1", "target": "vid", "targetHandle": "ref_images", "order": 2 },
+        { "source": "voice1", "target": "vid", "targetHandle": "ref_audios", "order": 1 },
+        { "source": "prompt", "target": "vid", "targetHandle": "prompt" },
+        { "source": "vid", "target": "res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.renoise_happywan_material",
+      "category": "Renoise 主力 · @material 複用",
+      "name": "Renoise HappyWan 21:9 主力成片鏈（直帶 @material 角色＋音色）",
+      "summary": "直連您 Renoise 年費積分帳號（480p 實測僅 90 積分／10s）：角色圖與音色卡填入既有 material:<ID> 即可免重傳秒送單，也支援本地新圖自動上傳快取。",
+      "estimatedUsdHint": "~90 積分 / 10s (480p) · 180 積分 (720p)",
+      "badge": "★ Renoise 主力雙軌",
+      "accent": "amber",
+      "flowPreview": ["@material 角色", "@material 場景", "@material 音色", "Renoise HappyWan", "成品版本櫃"],
+      "nodes": [
+        {
+          "localId": "r_char",
+          "type": "asset",
+          "offset": { "x": 60, "y": 30 },
+          "data": {
+            "label": "Renoise 角色卡（填入 material:<ID> 或上傳圖）",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "r_scene",
+          "type": "asset",
+          "offset": { "x": 60, "y": 215 },
+          "data": {
+            "label": "Renoise 場景空鏡（選配）",
+            "assetRole": "scene",
+            "assetCode": "S05",
+            "mediaType": "image",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "r_voice",
+          "type": "asset",
+          "offset": { "x": 60, "y": 400 },
+          "data": {
+            "label": "Renoise 鎖定音色（例：material:100001）",
+            "assetRole": "audio",
+            "assetCode": "A02",
+            "mediaType": "audio",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "r_prompt",
+          "type": "prompt",
+          "offset": { "x": 390, "y": 200 },
+          "data": {
+            "label": "Renoise HappyWan 導演提示詞",
+            "sourceTag": "範本預設",
+            "content": "（貼入由 happywan-video-director 編譯之正式提示詞；若有在左側素材卡填入 material:<ID>，正文可直接寫 @material:<ID> 指代角色與音色，系統會自動掛入 references；全程無字幕、無背景音樂。）",
+            "history": []
+          }
+        },
+        {
+          "localId": "r_vid",
+          "type": "video_gen",
+          "offset": { "x": 750, "y": 200 },
+          "data": {
+            "label": "Renoise HappyWan (480p初稿)",
+            "provider": "renoise",
+            "presetId": "renoise.happywan_cn",
+            "params": {
+              "duration": "10s",
+              "resolution": "480p",
+              "aspect_ratio": "21:9",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "r_res",
+          "type": "result",
+          "offset": { "x": 1110, "y": 200 },
+          "data": {
+            "label": "Renoise HappyWan 成品櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "r_char", "target": "r_vid", "targetHandle": "ref_images", "order": 1 },
+        { "source": "r_scene", "target": "r_vid", "targetHandle": "ref_images", "order": 2 },
+        { "source": "r_voice", "target": "r_vid", "targetHandle": "ref_audios", "order": 1 },
+        { "source": "r_prompt", "target": "r_vid", "targetHandle": "prompt" },
+        { "source": "r_vid", "target": "r_res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.renoise_character_swap",
+      "category": "人物替換工作室 · Renoise",
+      "name": "Renoise HappyWan 影片人物替換鏈（保原片運鏡＋換角換聲）",
+      "summary": "利用 Renoise HappyWan 原生 reference_video 換人能力：保留參考原片的景別、運鏡、動作節奏與環境，只將指定人物替換為您的 @material:<ID> 角色與專屬音色。",
+      "estimatedUsdHint": "~90–180 積分 (含原片計費)",
+      "badge": "人物替換專用",
+      "accent": "rose",
+      "flowPreview": ["參考原片 MP4", "目標角色 @material", "目標音色 WAV", "Renoise HappyWan", "換人成品櫃"],
+      "nodes": [
+        {
+          "localId": "swap_vid_in",
+          "type": "asset",
+          "offset": { "x": 60, "y": 30 },
+          "data": {
+            "label": "待換人原片（上傳 MP4 或填 material:<ID>）",
+            "assetRole": "reference_video",
+            "mediaType": "video",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "swap_char",
+          "type": "asset",
+          "offset": { "x": 60, "y": 215 },
+          "data": {
+            "label": "替換目標角色定妝圖（@material:<ID>）",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "swap_voice",
+          "type": "asset",
+          "offset": { "x": 60, "y": 400 },
+          "data": {
+            "label": "替換目標角色音色（選配 WAV / @material）",
+            "assetRole": "audio",
+            "assetCode": "A01",
+            "mediaType": "audio",
+            "filePath": "",
+            "externalRefs": { "renoiseMaterialId": "" }
+          }
+        },
+        {
+          "localId": "swap_prompt",
+          "type": "prompt",
+          "offset": { "x": 390, "y": 200 },
+          "data": {
+            "label": "人物替換指令（明確保留 vs 替換）",
+            "sourceTag": "範本預設",
+            "content": "完整保留參考影片的場景空間、光影色調、鏡頭運動軌跡、動作時長與節奏完全不變；將畫面中的原人物精準替換為參考角色圖的人物五官、髮型與服裝材質（若連接音色則同步對齊目標聲線），人物與地面陰影、環境反光自然融合，無水印與字幕。",
+            "history": []
+          }
+        },
+        {
+          "localId": "swap_gen",
+          "type": "video_gen",
+          "offset": { "x": 750, "y": 200 },
+          "data": {
+            "label": "Renoise HappyWan 影片換人",
+            "provider": "renoise",
+            "presetId": "renoise.happywan_cn",
+            "params": {
+              "duration": "10s",
+              "resolution": "480p",
+              "aspect_ratio": "adaptive",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "swap_res",
+          "type": "result",
+          "offset": { "x": 1110, "y": 200 },
+          "data": {
+            "label": "換人成品版本櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "swap_vid_in", "target": "swap_gen", "targetHandle": "ref_videos", "order": 1 },
+        { "source": "swap_char", "target": "swap_gen", "targetHandle": "ref_images", "order": 1 },
+        { "source": "swap_voice", "target": "swap_gen", "targetHandle": "ref_audios", "order": 1 },
+        { "source": "swap_prompt", "target": "swap_gen", "targetHandle": "prompt" },
+        { "source": "swap_gen", "target": "swap_res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.happywan_i2v_shot",
+      "category": "Stage B · 主力首幀精控",
+      "name": "HappyWan 首幀精控 I2V 成片鏈（先畫首幀再動）",
+      "summary": "追求構圖、光影與站位最高穩定度的日常主力做法：先用 Seedream 5.5 出精準 21:9 首幀驗圖，滿意後直接送 HappyWan I2V 生成動態，省抽卡費又極少崩圖。",
+      "estimatedUsdHint": "~$0.37 全鏈 (首幀+5s 480p)",
+      "badge": "★ 鎖構圖最穩主力",
+      "accent": "sky",
+      "flowPreview": ["首幀畫面詞", "Seedream 5.5 出首幀", "首幀驗圖櫃", "HappyWan I2V 5s", "成品版本櫃"],
+      "nodes": [
+        {
+          "localId": "img_prompt",
+          "type": "prompt",
+          "offset": { "x": 60, "y": 40 },
+          "data": {
+            "label": "21:9 首幀定格畫面詞",
+            "sourceTag": "範本預設",
+            "content": "21:9 電影寬銀幕靜止首幀構圖，明確光源方向與三層色調、真實皮膚毛孔與服裝織物細節、清晰景深層次，無任何文字與水印。",
+            "history": []
+          }
+        },
+        {
+          "localId": "img_gen",
+          "type": "image_gen",
+          "offset": { "x": 400, "y": 40 },
+          "data": {
+            "label": "Seedream 5.5 畫 21:9 首幀",
+            "provider": "venice",
+            "presetId": "venice.seedream_v5_5",
+            "mode": "text_to_image",
+            "params": {
+              "aspect_ratio": "21:9",
+              "resolution": "1K",
+              "output_format": "png"
+            }
+          }
+        },
+        {
+          "localId": "img_res",
+          "type": "result",
+          "offset": { "x": 720, "y": 40 },
+          "data": {
+            "label": "首幀驗圖櫃（滿意再跑右邊生片）",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        },
+        {
+          "localId": "vid_prompt",
+          "type": "prompt",
+          "offset": { "x": 720, "y": 300 },
+          "data": {
+            "label": "HappyWan 首幀動態與運鏡詞",
+            "sourceTag": "範本預設",
+            "content": "以首幀為起點一鏡到底，攝影機平穩緩慢推進，保留原人物五官站位與環境光影基調，自然眼神流轉與衣袖微動，環境風聲與細節動作音，無背景音樂、無字幕。",
+            "history": []
+          }
+        },
+        {
+          "localId": "vid_i2v",
+          "type": "video_gen",
+          "offset": { "x": 1080, "y": 140 },
+          "data": {
+            "label": "HappyWan I2V 首幀驅動 (480p初稿)",
+            "provider": "venice",
+            "presetId": "venice.happywan_i2v",
+            "params": {
+              "duration": "5s",
+              "resolution": "480p",
+              "aspect_ratio": "adaptive",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "vid_res",
+          "type": "result",
+          "offset": { "x": 1440, "y": 140 },
+          "data": {
+            "label": "HappyWan I2V 成品櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "img_prompt", "target": "img_gen", "targetHandle": "prompt" },
+        { "source": "img_gen", "target": "img_res", "targetHandle": "takes_in" },
+        { "source": "img_res", "target": "vid_i2v", "targetHandle": "first_frame" },
+        { "source": "vid_prompt", "target": "vid_i2v", "targetHandle": "prompt" },
+        { "source": "vid_i2v", "target": "vid_res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.character_prop_merge",
+      "category": "Stage A · 資產定妝",
+      "name": "角色＋道具多圖合圖減負鏈（Seedream 5.5 Edit）",
+      "summary": "將角色外觀＋服裝＋招牌道具（如復古油燈、手提箱、長大衣）合成單張定妝圖，壓低 HappyWan / Seedance 參考圖張數至 2–3 張內防串臉。",
+      "estimatedUsdHint": "~$0.05 / 次",
+      "badge": "防串臉必備",
+      "accent": "emerald",
+      "flowPreview": ["外觀圖", "服裝/道具圖", "合圖提示詞", "Seedream 5.5 Edit", "定妝版本櫃"],
+      "nodes": [
+        {
+          "localId": "ref1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 40 },
+          "data": {
+            "label": "圖1：角色純淨外貌（請上傳或替換）",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "ref2",
+          "type": "asset",
+          "offset": { "x": 60, "y": 240 },
+          "data": {
+            "label": "圖2：服裝／招牌道具參考圖",
+            "assetRole": "prop",
+            "assetCode": "P01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "prompt",
+          "type": "prompt",
+          "offset": { "x": 380, "y": 140 },
+          "data": {
+            "label": "合圖減負提示詞",
+            "sourceTag": "範本預設",
+            "content": "將圖1的角色純淨外貌與圖2的服裝造型及招牌道具自然合成為一張完整角色設定圖，精準鎖定五官骨相、布料材質與道具握持比例，純素單色無雜物背景，真實細微皮膚毛孔，無任何文字與水印。",
+            "history": []
+          }
+        },
+        {
+          "localId": "img",
+          "type": "image_gen",
+          "offset": { "x": 730, "y": 140 },
+          "data": {
+            "label": "Seedream 5.5 多圖合圖",
+            "provider": "venice",
+            "presetId": "venice.seedream_v5_5_edit",
+            "mode": "multi_edit",
+            "params": {
+              "aspect_ratio": "auto",
+              "output_format": "png",
+              "enhance_prompt": false
+            }
+          }
+        },
+        {
+          "localId": "res",
+          "type": "result",
+          "offset": { "x": 1070, "y": 140 },
+          "data": {
+            "label": "角色合圖版本櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "ref1", "target": "img", "targetHandle": "ref_images", "order": 1 },
+        { "source": "ref2", "target": "img", "targetHandle": "ref_images", "order": 2 },
+        { "source": "prompt", "target": "img", "targetHandle": "prompt" },
+        { "source": "img", "target": "res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.first_frame_lock_pullout",
+      "category": "進階精修 · 換人／鎖站位",
+      "name": "實拍首幀抹人鎖站位 3s 拉遠鏈（HappyWan 核武 SOP）",
+      "summary": "完整落地您的實戰 SOP：先抽站位正確的實拍幀 → Seedream 5.0 Pro Edit 抹除多餘角色 → 結果直連 HappyWan I2V 首幀做 3s 極緩拉遠，站位誤差 0 毫米。",
+      "estimatedUsdHint": "~$0.45 全鏈 (修圖+3s 720p)",
+      "badge": "零位移接鏡 SOP",
+      "accent": "amber",
+      "flowPreview": ["實拍站位幀", "Seedream 5.0 Pro Edit", "鎖定首幀櫃", "HappyWan I2V 3s", "最終成品櫃"],
+      "nodes": [
+        {
+          "localId": "src_frame",
+          "type": "asset",
+          "offset": { "x": 40, "y": 140 },
+          "data": {
+            "label": "上段實拍站位正確幀（1:1 原圖）",
+            "assetRole": "reference_video",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "edit_prompt",
+          "type": "prompt",
+          "offset": { "x": 340, "y": 30 },
+          "data": {
+            "label": "首幀抹人／局部修圖詞",
+            "sourceTag": "範本預設",
+            "content": "精準移除畫面中指定的多餘角色與其地面投影，自然還原原本青石地面、台階與周圍燈光光影，嚴格鎖定保留主角原本站位與背景結構完全不動，無任何文字與水印。",
+            "history": []
+          }
+        },
+        {
+          "localId": "img_edit",
+          "type": "image_gen",
+          "offset": { "x": 680, "y": 100 },
+          "data": {
+            "label": "Seedream 5.0 Pro 首幀精修",
+            "provider": "venice",
+            "presetId": "venice.seedream_v5_pro_edit",
+            "mode": "multi_edit",
+            "params": {
+              "aspect_ratio": "auto",
+              "output_format": "png",
+              "enhance_prompt": false
+            }
+          }
+        },
+        {
+          "localId": "img_res",
+          "type": "result",
+          "offset": { "x": 1000, "y": 100 },
+          "data": {
+            "label": "鎖定首幀驗圖櫃（1:1 確認後再跑右邊）",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        },
+        {
+          "localId": "vid_prompt",
+          "type": "prompt",
+          "offset": { "x": 1000, "y": 350 },
+          "data": {
+            "label": "3s 極緩拉遠運鏡詞",
+            "sourceTag": "範本預設",
+            "content": "單鏡頭一鏡到底，嚴禁剪輯切換。以首幀為起點，攝影機極緩慢平穩向後拉遠，保留原人物站位與光影基調完全不變，冷風微拂衣角與霧氣流動，全程沉默無台詞，無背景音樂，只留極輕環境風聲。",
+            "history": []
+          }
+        },
+        {
+          "localId": "vid_i2v",
+          "type": "video_gen",
+          "offset": { "x": 1350, "y": 180 },
+          "data": {
+            "label": "HappyWan I2V (3s 鎖首幀拉遠)",
+            "provider": "venice",
+            "presetId": "venice.happywan_i2v",
+            "params": {
+              "duration": "3s",
+              "resolution": "720p",
+              "aspect_ratio": "adaptive",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "vid_res",
+          "type": "result",
+          "offset": { "x": 1710, "y": 180 },
+          "data": {
+            "label": "零位移拉遠成品櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "src_frame", "target": "img_edit", "targetHandle": "ref_images", "order": 1 },
+        { "source": "edit_prompt", "target": "img_edit", "targetHandle": "prompt" },
+        { "source": "img_edit", "target": "img_res", "targetHandle": "takes_in" },
+        { "source": "img_res", "target": "vid_i2v", "targetHandle": "first_frame" },
+        { "source": "vid_prompt", "target": "vid_i2v", "targetHandle": "prompt" },
+        { "source": "vid_i2v", "target": "vid_res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.cinema_r2v_main",
+      "category": "Stage B · 細膩特寫專線",
+      "name": "Seedance 2.5 Flash R2V 微表情特寫專線",
+      "summary": "高難度臉部微表情、眼神戲與多輪自然中文對白的進階專線（單價較 HappyWan 高約 35%，建議關鍵重頭文戲特寫時選用）。",
+      "estimatedUsdHint": "~$0.88 / 10s (480p)",
+      "badge": "細膩臉部文戲",
+      "accent": "violet",
+      "flowPreview": ["主體1 角色卡", "主體2 場景/道具", "四段式導演詞", "Seedance 2.5 Flash", "成品版本櫃"],
+      "nodes": [
+        {
+          "localId": "char1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 40 },
+          "data": {
+            "label": "@圖片1：核心主角設定圖",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "scene1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 240 },
+          "data": {
+            "label": "@圖片2：場景空鏡或關鍵道具",
+            "assetRole": "scene",
+            "assetCode": "S05",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "prompt",
+          "type": "prompt",
+          "offset": { "x": 380, "y": 130 },
+          "data": {
+            "label": "Seedance 2.5 融合四段式提示詞",
+            "sourceTag": "範本預設",
+            "content": "【一、素材指代與概述】\n無字幕純淨畫面。將 @圖片1 定義為主體1（鎖定聲線氣質與當下內核，不使用圖中背景）；將 @圖片2 定義為場景環境參考。\n[光影與三層色調]：具體光源方向與三層色調；細膩膠片顆粒、真實皮膚毛孔紋理。\n\n【二、整數秒分鏡情節（10s）】\n鏡頭 1 [0-5s]：景別＋運鏡。具體動作與肉眼可見微表情。終止狀態：[定格落點]。\n鏡頭 2 [5-10s]：硬切轉場，承接上鏡狀態收尾。終止狀態：[最終落點]。\n\n【三、聲音時間線】\n[0-4s] {主體1（@圖片1）用中文低沉語氣說：\"約4字/秒精煉台詞\"}\n<聲音>衣料摩擦與冷風環境音。\n（音樂）無背景音樂。\n\n【四、結尾守則段】\n無字幕純淨畫面，嚴禁中英文字幕與水印；嚴禁背景音樂；normal human eyes, no glowing eyes；嚴禁串臉或增減人數。",
+            "history": []
+          }
+        },
+        {
+          "localId": "vid",
+          "type": "video_gen",
+          "offset": { "x": 740, "y": 130 },
+          "data": {
+            "label": "Seedance 2.5 Flash R2V (480p初稿)",
+            "provider": "venice",
+            "presetId": "venice.seedance_2_5_r2v_flash",
+            "params": {
+              "duration": "10s",
+              "resolution": "480p",
+              "aspect_ratio": "21:9",
+              "audio": true,
+              "omni_reference_task_type": "reference"
+            }
+          }
+        },
+        {
+          "localId": "res",
+          "type": "result",
+          "offset": { "x": 1100, "y": 130 },
+          "data": {
+            "label": "Seedance 特寫成品櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "char1", "target": "vid", "targetHandle": "ref_images", "order": 1 },
+        { "source": "scene1", "target": "vid", "targetHandle": "ref_images", "order": 2 },
+        { "source": "prompt", "target": "vid", "targetHandle": "prompt" },
+        { "source": "vid", "target": "res", "targetHandle": "takes_in" }
+      ]
+    },
+    {
+      "id": "tpl.wan30_uncensored_action",
+      "category": "Stage B · 防軟審核備案",
+      "name": "Wan 3.0 寫實打鬥／暗黑志怪備案鏈",
+      "summary": "遇到暗黑民俗、冷兵器打鬥、妖物或寫實衝突鏡頭擔心誤觸軟審核時，一鍵切走 Wan 3.0 R2V 低限制原生平鋪軌道（與 HappyWan 同價 $0.065/s）。",
+      "estimatedUsdHint": "~$0.65 / 10s (480p)",
+      "badge": "突破軟審核誤殺",
+      "accent": "rose",
+      "flowPreview": ["图1 角色設定", "图2 妖物/對手", "平鋪終態詞", "Wan 3.0 R2V", "成品版本櫃"],
+      "nodes": [
+        {
+          "localId": "ref1",
+          "type": "asset",
+          "offset": { "x": 60, "y": 40 },
+          "data": {
+            "label": "图1：主角設定圖（注意正文用「图1」禁寫@圖片1）",
+            "assetRole": "character",
+            "assetCode": "C01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "ref2",
+          "type": "asset",
+          "offset": { "x": 60, "y": 240 },
+          "data": {
+            "label": "图2：妖物／對手或關鍵場景",
+            "assetRole": "character",
+            "assetCode": "E01",
+            "mediaType": "image",
+            "filePath": ""
+          }
+        },
+        {
+          "localId": "prompt",
+          "type": "prompt",
+          "offset": { "x": 380, "y": 130 },
+          "data": {
+            "label": "Wan 3.0 原生平鋪終態提示詞",
+            "sourceTag": "範本預設",
+            "content": "[总体描述]：写实暗黑电影质感，冷青侧逆光。主体锁定：主角参考图1（采用五官与服装，不使用图1背景）；对手参考图2（不使用图2背景）。\n\n分镜1（00:00-00:05）：中景低角度跟拍。单一核心动作与扎实物理碰撞。无台词。绑定可见物的动作音效。结束状态：[清晰可抽帧检查的定格画面]。\n\n分镜2（00:05-00:10）：硬切转场，承接上一分镜结束状态。单一收尾动作与落点。无bgm，只生成环境音和动作音。\n\n负向清单：不要背景音乐、不要字幕水印、不要人脸变形、不要人物换脸、不要多余人物、不要画面模糊。",
+            "history": []
+          }
+        },
+        {
+          "localId": "vid",
+          "type": "video_gen",
+          "offset": { "x": 740, "y": 130 },
+          "data": {
+            "label": "Wan 3.0 R2V (防軟審核 · 480p初稿)",
+            "provider": "venice",
+            "presetId": "venice.wan_3_0_r2v",
+            "params": {
+              "duration": "10s",
+              "resolution": "480p",
+              "aspect_ratio": "16:9",
+              "audio": true
+            }
+          }
+        },
+        {
+          "localId": "res",
+          "type": "result",
+          "offset": { "x": 1100, "y": 130 },
+          "data": {
+            "label": "Wan 3.0 成品版本櫃",
+            "selectedTakeId": null,
+            "takes": []
+          }
+        }
+      ],
+      "edges": [
+        { "source": "ref1", "target": "vid", "targetHandle": "ref_images", "order": 1 },
+        { "source": "ref2", "target": "vid", "targetHandle": "ref_images", "order": 2 },
+        { "source": "prompt", "target": "vid", "targetHandle": "prompt" },
+        { "source": "vid", "target": "res", "targetHandle": "takes_in" }
+      ]
+    }
+  ]
+}

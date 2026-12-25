@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hant" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#09090B" />
+    <title>Free Studio Canvas｜Offline Scratchpad · 離線連線檢查與靈感速記</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background-color: #09090B;
+        background-image:
+          linear-gradient(to right, rgba(226, 190, 91, 0.045) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(226, 190, 91, 0.045) 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: #FAFAFA;
+        font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+        padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+        display: flex;
+        justify-content: center;
+      }
+      .wrap { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; }
+      .card {
+        background: #18181C;
+        border: 1px solid #5A4926;
+        border-radius: 6px;
+        padding: 16px;
+      }
+      h1 { margin: 0 0 8px; font-size: 16px; color: #F3F3F4; }
+      p { margin: 0; font-size: 13px; line-height: 1.6; color: #A1A1AA; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 4px;
+        border: none;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .btn-primary { background: #8F3A3E; color: #FFFFFF; margin-top: 12px; }
+      .btn-save { background: #B3924D; color: #0A0A0C; margin-top: 10px; }
+      textarea {
+        width: 100%;
+        min-height: 130px;
+        margin-top: 10px;
+        padding: 12px;
+        border-radius: 2px;
+        border: 1px solid #2E2E34;
+        background: #09090B;
+        color: #FAFAFA;
+        font-size: 16px;
+        line-height: 1.5;
+      }
+      .list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .item {
+        background: #111114;
+        border: 1px solid #2E2E34;
+        border-left: 3px solid #E2BE5B;
+        padding: 10px;
+        font-size: 13px;
+        color: #FAFAFA;
+        white-space: pre-wrap;
+      }
+      .meta { font-size: 11px; color: #E2BE5B; margin-bottom: 4px; font-family: monospace; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h1>Server Unreachable · 無法連上工作台伺服器</h1>
+        <p>
+          Check your network, <strong>Tailscale</strong>, or <strong>Cloudflare Tunnel</strong> connection, then tap retry.<br />
+          請確認網路、<strong>Tailscale</strong> 或 <strong>Cloudflare Tunnel</strong> 已開啟，再點擊下方重新連線。
+        </p>
+        <button class="btn btn-primary" onclick="location.reload()">🔄 Retry Connection · 重新連線</button>
+      </div>
+
+      <div class="card">
+        <h1>💡 Offline Idea Scratchpad · 離線靈感速記</h1>
+        <p>
+          Capture ideas offline anytime — drafts stay safely in local storage and appear inside Idea Evolution once back online.<br />
+          離線時可先在此記下草稿，恢復連線後進入「想法演變」即可一鍵匯入，絕不覆蓋原稿。
+        </p>
+        <textarea id="draftInput" placeholder="Jot down scene ideas or dialogue... / 先記下靈感、場次點子或對白..."></textarea>
+        <button class="btn btn-save" onclick="saveOfflineDraft()">💾 Save Local Draft · 暫存離線草稿</button>
+        <div id="draftList" class="list"></div>
+      </div>
+    </div>
+
+    <script>
+      const KEY = "studio_offline_idea_drafts_v1";
+      function loadDrafts() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+      function renderDrafts() {
+        const list = document.getElementById("draftList");
+        const drafts = loadDrafts();
+        list.innerHTML = "";
+        drafts.forEach((d) => {
+          const el = document.createElement("div");
+          el.className = "item";
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          meta.textContent = new Date(d.createdAt).toLocaleString();
+          const body = document.createElement("div");
+          body.textContent = d.text;
+          el.appendChild(meta);
+          el.appendChild(body);
+          list.appendChild(el);
+        });
+      }
+      function saveOfflineDraft() {
+        const input = document.getElementById("draftInput");
+        const text = (input.value || "").trim();
+        if (!text) return;
+        const drafts = loadDrafts();
+        drafts.unshift({
+          id: "off_" + Date.now().toString(36),
+          createdAt: new Date().toISOString(),
+          text,
+        });
+        localStorage.setItem(KEY, JSON.stringify(drafts.slice(0, 30)));
+        input.value = "";
+        renderDrafts();
+      }
+      renderDrafts();
+    </script>
+  </body>
+</html>

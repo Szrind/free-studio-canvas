@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read SKILL.md (For Your AI Agent)
+    url: https://github.com/Szrind/free-studio-canvas/blob/main/SKILL.md
+    about: Paste this repository to your AI Agent first to diagnose install or API setup issues.

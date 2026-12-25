@@ -1,0 +1,16 @@
+name: Feature / Provider Request（功能或新算力建議）
+description: Suggest a new filmmaking workflow, UI tweak, or media provider adapter
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Filmmaking Goal（想解決的創作或手機操作痛點）
+      placeholder: "Describe the workflow you want for 80% mobile / 20% desktop directing..."
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional Details（補充說明）
+      placeholder: "Optional: target API docs link, UI suggestion, or MCP tool idea"

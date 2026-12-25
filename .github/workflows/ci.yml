@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Audit, Build & 19 E2E Tests (Zero-Cost Mock)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg (for zero-cost replication & episode assembly E2E)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run public redline secret & privacy audit
+        run: npm run audit:public
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build shared, server, and web workspaces
+        run: npm run build
+
+      - name: Verify non-localhost empty-token security blocker
+        run: |
+          if timeout 10 env BIND_HOST=0.0.0.0 STUDIO_AUTH_TOKEN= node server/dist/index.js >/tmp/sec.log 2>&1; then
+            echo "ERROR: Server allowed unauthenticated 0.0.0.0 bind!"
+            cat /tmp/sec.log
+            exit 1
+          else
+            grep -q "SECURITY BLOCK" /tmp/sec.log || { cat /tmp/sec.log; exit 1; }
+            echo "OK: Unauthenticated non-localhost bind blocked as expected."
+          fi
+
+      - name: Run 19-item zero-cost E2E smoke test
+        env:
+          PROVIDER_MODE: mock
+          IDEA_AGENT_MODE: mock
+        run: npm run smoke-test

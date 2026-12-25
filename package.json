@@ -1,0 +1,30 @@
+{
+  "name": "free-studio-canvas",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Free Studio Canvas — Mobile-first (80% phone / 20% desktop) self-hosted AI filmmaking studio, infinite node canvas & 26-tool MCP server for your personal AI agents.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "build:shared": "npm run build --workspace=@studio/shared",
+    "build:server": "npm run build --workspace=@studio/server",
+    "build:web": "npm run build --workspace=@studio/web",
+    "build": "npm run build:shared && npm run build:server && npm run build:web",
+    "dev:server": "npm run dev --workspace=@studio/server",
+    "dev:web": "npm run dev --workspace=@studio/web",
+    "start": "node server/dist/index.js",
+    "mcp:stdio": "node server/dist/mcp/stdioProxy.js",
+    "smoke-test": "node server/dist/scripts/smokeTest.js",
+    "audit:public": "node scripts/audit-public.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

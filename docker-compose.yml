@@ -1,0 +1,25 @@
+services:
+  free-studio-canvas:
+    build: .
+    container_name: free-studio-canvas
+    restart: unless-stopped
+    # Bound to localhost by default for safety (pair with Tailscale Serve / Cloudflare Tunnel / Caddy)
+    ports:
+      - "127.0.0.1:${PORT:-41730}:41730"
+    env_file:
+      - .env
+    environment:
+      - BIND_HOST=0.0.0.0
+      - PORT=41730
+      - DATA_DIR=/data
+      - RENOISE_AUTH_FILE=/data/.renoise-oauth.json
+      # Required because container binds 0.0.0.0 inside Docker network (generate via: openssl rand -hex 24)
+      - STUDIO_AUTH_TOKEN=${STUDIO_AUTH_TOKEN:?Please set STUDIO_AUTH_TOKEN in .env first (e.g. openssl rand -hex 24)}
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:41730/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

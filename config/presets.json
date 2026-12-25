@@ -1,0 +1,681 @@
+{
+  "schemaVersion": "1.2.0",
+  "updatedAt": "2026-12-25T08:30:00.000Z",
+  "notes": "已雙軌對齊 Venice AI 線上 /models 與 Renoise 官方 MCP list_models / estimate_cost 實測規格（2026-12-25）。",
+  "presets": [
+    {
+      "id": "venice.seedream_v5_5",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "text_to_image",
+      "modelId": "seedream-v5-5",
+      "displayName": "Venice Seedream 5.5（文生主視覺／首幀母鏡，1K–4K）",
+      "endpoint": "/image/generate",
+      "maxInputImages": 0,
+      "defaults": {
+        "aspect_ratio": "21:9",
+        "resolution": "1K",
+        "output_format": "png"
+      },
+      "supportedResolutions": ["1K", "1.5K", "2K", "4K"],
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.04
+      },
+      "rules": {
+        "forbidGenericQualityTags": true
+      }
+    },
+    {
+      "id": "venice.seedream_v5_5_edit",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "seedream-v5-5-edit",
+      "displayName": "Venice Seedream 5.5 Edit（角色＋服裝＋道具多圖合圖減負）",
+      "endpoint": "/image/multi-edit",
+      "maxInputImages": 3,
+      "maxPayloadMiB": 32,
+      "defaults": {
+        "aspect_ratio": "auto",
+        "output_format": "png",
+        "enhance_prompt": false
+      },
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.05
+      },
+      "rules": {
+        "requireBaseImage": true,
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.seedream_v5_pro_edit",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "seedream-v5-pro-edit",
+      "displayName": "Venice Seedream 5.0 Pro Edit（首幀抹人／鎖站位精修神器）",
+      "endpoint": "/image/multi-edit",
+      "maxInputImages": 3,
+      "maxPayloadMiB": 32,
+      "defaults": {
+        "aspect_ratio": "auto",
+        "output_format": "png",
+        "enhance_prompt": false
+      },
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.06
+      },
+      "rules": {
+        "requireBaseImage": true,
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.nano_banana_3",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "text_to_image",
+      "modelId": "nano-banana-3",
+      "displayName": "Venice Nano Banana 3（高細節文生圖，1K–4K）",
+      "endpoint": "/image/generate",
+      "maxInputImages": 0,
+      "defaults": {
+        "aspect_ratio": "21:9",
+        "resolution": "1K",
+        "output_format": "png"
+      },
+      "supportedResolutions": ["1K", "2K", "4K"],
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.06
+      }
+    },
+    {
+      "id": "venice.nano_banana_3_edit",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "nano-banana-3-edit",
+      "displayName": "Venice Nano Banana 3 Edit（多圖風格一致修圖）",
+      "endpoint": "/image/multi-edit",
+      "maxInputImages": 3,
+      "maxPayloadMiB": 32,
+      "defaults": {
+        "aspect_ratio": "auto",
+        "output_format": "png",
+        "enhance_prompt": false
+      },
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.06
+      },
+      "rules": {
+        "requireBaseImage": true,
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.wan_2_7_pro_image",
+      "provider": "venice",
+      "kind": "image",
+      "mode": "text_to_image",
+      "modelId": "wan-2-7-pro-text-to-image",
+      "displayName": "Venice Wan 2.7 Pro 文生圖（阿里同源）",
+      "endpoint": "/image/generate",
+      "maxInputImages": 0,
+      "defaults": {
+        "aspect_ratio": "16:9",
+        "output_format": "png"
+      },
+      "pricing": {
+        "unit": "per_image",
+        "estimatedUsd": 0.04
+      }
+    },
+    {
+      "id": "renoise.seedream_5_5_cn",
+      "provider": "renoise",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "seedream-5-5-cn",
+      "displayName": "★ Renoise Seedream 5.5（文生／修圖合圖主力，7 積分起・支援 @material）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 10,
+      "defaults": {
+        "aspect_ratio": "21:9",
+        "resolution": "1k"
+      },
+      "supportedResolutions": ["1k", "2k"],
+      "pricing": {
+        "unit": "credits_per_image",
+        "estimatedUsd": 7
+      }
+    },
+    {
+      "id": "renoise.seedream_5_0_pro_cn",
+      "provider": "renoise",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "seedream-5-0-pro-cn",
+      "displayName": "Renoise Seedream 5.0 Pro（首幀抹人／局部精修，1k/2k）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 10,
+      "defaults": {
+        "aspect_ratio": "21:9",
+        "resolution": "1k"
+      },
+      "supportedResolutions": ["1k", "2k"],
+      "pricing": {
+        "unit": "credits_per_image",
+        "estimatedUsd": 7
+      }
+    },
+    {
+      "id": "renoise.re_banana_3_cn",
+      "provider": "renoise",
+      "kind": "image",
+      "mode": "multi_edit",
+      "modelId": "re-banana-3-cn",
+      "displayName": "Renoise Re Banana 3（多參考圖一致精修，1k–8k）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 14,
+      "defaults": {
+        "aspect_ratio": "21:9",
+        "resolution": "1k"
+      },
+      "supportedResolutions": ["1k", "2k", "4k", "8k"],
+      "pricing": {
+        "unit": "credits_per_image",
+        "estimatedUsd": 12
+      }
+    },
+    {
+      "id": "venice.happywan_r2v",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "happywan-reference-to-video",
+      "displayName": "★ Venice HappyWan R2V（主力首選｜品質×價格均衡、21:9、2–45s）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 3,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["3s", "5s", "8s", "10s", "12s", "15s", "20s", "24s", "30s", "45s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.065,
+          "720p": 0.13,
+          "1080p": 0.22
+        }
+      },
+      "rules": {
+        "forbidOmniReferenceTaskType": true,
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.happywan_i2v",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "image_to_video",
+      "modelId": "happywan-image-to-video",
+      "displayName": "★ Venice HappyWan 首幀 I2V（主力鎖首幀｜構圖零漂移／3s 拉遠）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 1,
+      "defaults": {
+        "duration": "5s",
+        "resolution": "480p",
+        "aspect_ratio": "adaptive",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["2s", "3s", "5s", "8s", "10s", "15s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.065,
+          "720p": 0.13,
+          "1080p": 0.22
+        }
+      },
+      "rules": {
+        "forbidOmniReferenceTaskType": true
+      }
+    },
+    {
+      "id": "renoise.happywan_cn",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "happywan-cn",
+      "displayName": "★ Renoise HappyWan（主力均衡｜支援 @material:<ID>・影片換人・2–45s）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 50,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["3s", "5s", "8s", "10s", "12s", "15s", "20s", "24s", "30s", "45s"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "480p": 9,
+          "720p": 18,
+          "1080p": 30
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    },
+    {
+      "id": "renoise.happywan_prime_cn",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "happywan-prime-cn",
+      "displayName": "Renoise HappyWan Prime（高速通道｜同能力更快出片，2–45s）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 50,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["3s", "5s", "8s", "10s", "12s", "15s", "20s", "24s", "30s", "45s"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "480p": 14,
+          "720p": 28,
+          "1080p": 45
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    },
+    {
+      "id": "renoise.seedance_2_5_flash_cn",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "seedance-2.5-flash-cn",
+      "displayName": "Renoise Seedance 2.5 Flash（細膩微表情／影片編輯，480p/720p）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 10,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p"],
+      "supportedDurations": ["4s", "5s", "8s", "10s", "12s", "15s", "20s", "30s", "Auto"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "480p": 10,
+          "720p": 20
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    },
+    {
+      "id": "renoise.seedance_2_6_flash_cn",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "seedance-2.6-flash-cn",
+      "displayName": "Renoise Seedance 2.6 Flash（最新 2.6 世代，720p/1080p）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 10,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "720p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["720p", "1080p"],
+      "supportedDurations": ["4s", "5s", "8s", "10s", "15s", "20s", "30s", "Auto"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "720p": 24,
+          "1080p": 40
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    },
+    {
+      "id": "renoise.wan_3_0_cn",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "wan3.0-video-cn",
+      "displayName": "Renoise Wan 3.0（寫實對口型／單鏡動作，480p–1080p）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 10,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "16:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["2s", "5s", "10s", "15s", "20s", "30s"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "480p": 8,
+          "720p": 16,
+          "1080p": 26
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    },
+    {
+      "id": "renoise.upscale_starlight",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "edit_video",
+      "modelId": "re-upscale-video-pro-v3-cn",
+      "displayName": "Renoise Starlight 2.7 影片超分母帶（1080p / 4K 放大修復）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "maxInputImages": 0,
+      "defaults": {
+        "duration": "Auto",
+        "resolution": "1080p",
+        "audio": true
+      },
+      "supportedResolutions": ["1080p", "4k"],
+      "supportedDurations": ["Auto"],
+      "pricing": {
+        "unit": "credits",
+        "estimatedUsd": 60
+      },
+      "rules": {
+        "durationFromReferenceVideo": true,
+        "requireReferenceVideo": true
+      }
+    },
+    {
+      "id": "venice.seedance_2_5_r2v_flash",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "seedance-2-5-flash-reference-to-video-basic",
+      "displayName": "Venice Seedance 2.5 Flash R2V（細膩特寫／微表情文戲專線，480p/720p）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 3,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true,
+        "omni_reference_task_type": "reference"
+      },
+      "supportedResolutions": ["480p", "720p"],
+      "supportedDurations": ["4s", "5s", "6s", "8s", "10s", "12s", "15s", "20s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.088,
+          "720p": 0.176
+        }
+      },
+      "rules": {
+        "requireOmniReferenceTaskType": "reference",
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.seedance_2_5_r2v_std",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "seedance-2-5-reference-to-video-basic",
+      "displayName": "Venice Seedance 2.5 標準版 R2V（高難度特效／高速動作，最高 4K）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 3,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "21:9",
+        "audio": true,
+        "omni_reference_task_type": "reference"
+      },
+      "supportedResolutions": ["480p", "720p", "1080p", "4k"],
+      "supportedDurations": ["4s", "5s", "6s", "8s", "10s", "12s", "15s", "20s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.134,
+          "720p": 0.268,
+          "1080p": 0.40,
+          "4k": 0.65
+        }
+      },
+      "rules": {
+        "requireOmniReferenceTaskType": "reference",
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.seedance_2_5_i2v",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "image_to_video",
+      "modelId": "seedance-2-5-image-to-video-basic",
+      "displayName": "Venice Seedance 2.5 首尾幀 I2V（自動跟隨首幀比例）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 2,
+      "defaults": {
+        "duration": "5s",
+        "resolution": "480p",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p", "4k"],
+      "supportedDurations": ["4s", "5s", "6s", "8s", "10s", "12s", "15s", "20s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.128,
+          "720p": 0.256,
+          "1080p": 0.38
+        }
+      },
+      "rules": {
+        "omitAspectRatio": true,
+        "forbidEndFrameWithoutFirstFrame": true
+      }
+    },
+    {
+      "id": "venice.seedance_2_5_edit",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "edit_video",
+      "modelId": "seedance-2-5-edit-video-basic",
+      "displayName": "Venice Seedance 2.5 局部編輯（Locked 軌道，MOV 保色溫）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 2,
+      "defaults": {
+        "duration": "Auto",
+        "resolution": "720p",
+        "output_format": "mov",
+        "omni_reference_task_type": "edit"
+      },
+      "supportedResolutions": ["480p", "720p", "1080p", "4k"],
+      "supportedDurations": ["Auto"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.12,
+          "720p": 0.24,
+          "1080p": 0.36
+        }
+      },
+      "rules": {
+        "omitAspectRatio": true,
+        "requireOmniReferenceTaskType": "edit",
+        "requireReferenceVideo": true
+      }
+    },
+    {
+      "id": "venice.seedance_2_6_r2v_flash",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "seedance-2-6-flash-reference-to-video-basic",
+      "displayName": "Venice Seedance 2.6 Flash R2V（最新 2.6 世代，720p/1080p）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 3,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "720p",
+        "aspect_ratio": "21:9",
+        "audio": true,
+        "omni_reference_task_type": "reference"
+      },
+      "supportedResolutions": ["720p", "1080p"],
+      "supportedDurations": ["4s", "5s", "8s", "10s", "15s", "20s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "720p": 0.201,
+          "1080p": 0.32
+        }
+      },
+      "rules": {
+        "requireOmniReferenceTaskType": "reference",
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.wan_3_0_r2v",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "wan-3-0-reference-to-video",
+      "displayName": "Venice Wan 3.0 R2V（低限制寫實／防軟審核／原生 1080P）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 3,
+      "defaults": {
+        "duration": "10s",
+        "resolution": "480p",
+        "aspect_ratio": "16:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["2s", "5s", "10s", "15s", "20s", "25s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.065,
+          "720p": 0.13,
+          "1080p": 0.22
+        }
+      },
+      "rules": {
+        "forbidOmniReferenceTaskType": true,
+        "forbidMixingFirstFrameAndRefImages": true,
+        "recommendedMaxRefImages": 3
+      }
+    },
+    {
+      "id": "venice.wan_3_0_i2v",
+      "provider": "venice",
+      "kind": "video",
+      "mode": "image_to_video",
+      "modelId": "wan-3-0-image-to-video",
+      "displayName": "Venice Wan 3.0 I2V（首幀圖生影片）",
+      "endpoint": "/video/queue",
+      "maxInputImages": 1,
+      "defaults": {
+        "duration": "5s",
+        "resolution": "480p",
+        "aspect_ratio": "adaptive",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["2s", "5s", "10s", "15s", "20s", "25s", "30s"],
+      "pricing": {
+        "unit": "per_second",
+        "usdPerSecByResolution": {
+          "480p": 0.065,
+          "720p": 0.13,
+          "1080p": 0.22
+        }
+      },
+      "rules": {
+        "forbidOmniReferenceTaskType": true,
+        "forbidMixingFirstFrameAndRefImages": true
+      }
+    },
+    {
+      "id": "renoise.happywan_r2v",
+      "provider": "renoise",
+      "kind": "video",
+      "mode": "reference_to_video",
+      "modelId": "happywan-cn",
+      "displayName": "Renoise HappyWan（舊版別名・相容舊節點）",
+      "endpoint": "mcp:renoise",
+      "enabled": true,
+      "defaults": {
+        "duration": "12s",
+        "resolution": "720p",
+        "aspect_ratio": "21:9",
+        "audio": true
+      },
+      "supportedResolutions": ["480p", "720p", "1080p"],
+      "supportedDurations": ["3s", "5s", "8s", "10s", "12s", "15s", "20s", "24s", "30s", "45s"],
+      "pricing": {
+        "unit": "credits_per_second",
+        "usdPerSecByResolution": {
+          "480p": 9,
+          "720p": 18,
+          "1080p": 30
+        }
+      },
+      "rules": {
+        "frameModeOmitsRatio": true,
+        "forbidMixingFramesAndRefs": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+<div align="center">
+
+# Free Studio Canvas
+
+**A Mobile-First (80% Phone / 20% Desktop) Self-Hosted AI Filmmaking Studio, Infinite Node Canvas & 26-Tool MCP Server for Your Personal AI Agents**
+
+[English](./README.md) · [繁體中文](./README.zh-TW.md) · [Agent Skill (`SKILL.md`)](./SKILL.md)
+
+[![CI](https://github.com/Szrind/free-studio-canvas/actions/workflows/ci.yml/badge.svg)](https://github.com/Szrind/free-studio-canvas/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache--2.0-B3924D.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D20-18181C.svg)](#quick-start-zero-cost-sandbox-in-2-minutes)
+[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-26-B3924D.svg)](#26-mcp-tools-for-your-ai-agent)
+[![Memory](https://img.shields.io/badge/Footprint-~60MB%20RAM-18181C.svg)](#why-free-studio-canvas)
+
+</div>
+
+> [!IMPORTANT]
+> **100% Free & Open Source (Apache-2.0)**: The official **Free Studio Canvas** is permanently free here on GitHub. If someone charged you money to download these files, you were overcharged — this repository is the free original source.
+>
+> **Creator-Built, Agent-First & As-Is**: Built by an independent filmmaker collaborating with AI agents, shared freely *as-is* without 1-on-1 free tech support. Since this studio is built for creators who already run an AI Agent (Claude Code, Antigravity, Cursor, Codex, OpenClaw/Hermes, etc.), **paste this repository URL to your own AI Agent and ask it to install, troubleshoot, or extend it for you**.
+
+---
+
+## Visual Tour — 80% Mobile PWA × 20% Desktop Atelier
+
+<p align="center">
+  <img src="./docs/screenshots/desktop-canvas-dark.jpg" alt="Free Studio Canvas — Monochrome & Brushed Antique Gold Infinite Node Canvas with Multi-Layer Parallax" width="100%" />
+  <br />
+  <sub><em>20% Desktop Mode — Monochrome &amp; Brushed Antique Gold infinite node canvas with 3-layer GPU depth parallax, Dark ↔ Light instant toggle, and restrained status indicators.</em></sub>
+</p>
+
+### 80% Mobile Director Shell (Phone / Foldable PWA)
+
+| Live 32 Camera Motions (Animated) | 4-Stage Idea Evolution | One-Tap Video Replication | Dual-Theme & Safety Controls |
+| :---: | :---: | :---: | :---: |
+| <img src="./docs/screenshots/mobile-camera-motions.gif" width="210" alt="Mobile Live Camera Motions GIF" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="Mobile Idea Evolution" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="Mobile Video Replication" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="Mobile Dual Theme & Cost Guard Settings" /> |
+
+### 20% Desktop Director Workbench
+
+| 32 Animated Cinema Camera Viewfinders | FFmpeg Video Replication & Asset Importer |
+| :---: | :---: |
+| <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="Desktop 32 Camera Motions Viewfinder Library" /> | <img src="./docs/screenshots/desktop-replication.png" width="320" alt="Desktop Video Replication Drawer" /> |
+
+---
+
+## Why Free Studio Canvas?
+
+Most AI node tools (like ComfyUI) assume you sit at a desktop GPU all day. Cloud AI video SaaS platforms lock your assets behind steep monthly subscriptions and can't talk to your own AI Agent.
+
+**Free Studio Canvas** is built for indie AI filmmakers who have **their own APIs, their own AI Agent, an always-on VPS or home PC, and operate 80% from their phone & 20% from their desktop**:
+
+| Capability | What You Get Out of the Box |
+| --- | --- |
+| **80% Mobile-First PWA** | Dedicated 4-tab mobile shell (`Idea Evolution` / `Cost Approvals` / `Video Replication` / `21:9 Review Room`), fold-friendly zero-state-loss layout, Android Share Target, and zero-LLM deep-link mobile push via Telegram Bot API or Webhook (Discord / ntfy / Bark). |
+| **20% Desktop Infinite Canvas** | React Flow v12 orthogonal stepped-polyline node graph (`01·AST` → `02·PRM` → `03·IMG` → `04·VID` → `05·RES`), 8 one-click filmmaking workflow templates, real-time SSE sync, and optimistic locking (`409 REVISION_CONFLICT`). |
+| **26 MCP Tools + Human Cost Gate** | Let your AI Agent write storyboards, lay out nodes, and estimate quotes overnight — **paid image/video runs automatically pause in your mobile Approval Queue (`AWAITING_APPROVAL`)** until you tap approve. |
+| **4-Stage Idea Evolution** | Draft → Prose → Script → Storyboard → Compiled Prompts powered by **any OpenAI-Compatible LLM API** (OpenAI, OpenRouter, Gemini, DeepSeek, Venice, or local Ollama) with locked-shot protection and 3-way diff merge. |
+| **Cinema Visual Library & Production Suite** | **34 film & anime looks × 32 live 60fps animated camera-motion diagrams**, 8-aspect-ratio Storyboard Keyframe Wall, dual-library Character + Prop Compositor, and **zero-cost local CPU FFmpeg Episode Assembler** (hard cut / fade-to-black / crossfade MP4 export). |
+| **Monochrome & Brushed Antique Gold UI** | Dual-mode **Dark Gold ↔ Light Alabaster Gold** & **Bilingual `EN / 繁體中文`** auto-detect + one-click switcher, multi-layer GPU depth parallax (`0.14x` → `0.34x` → `0.72x` → `1.0x`), zero database, zero native Node addons, **~60 MB RAM**. |
+
+---
+
+## Quick Start (Zero-Cost Sandbox in 2 Minutes)
+
+### Option 1 · Agent-Installable Skill (Recommended)
+Paste this repository link to your AI Agent (Claude Code, Antigravity, Cursor, Codex, OpenClaw/Hermes) and say:
+> *"Read `SKILL.md` in this repository, install Free Studio Canvas on my machine/VPS in zero-cost MOCK mode, set up `STUDIO_AUTH_TOKEN`, connect the 26 MCP tools to yourself, and give me the mobile HTTPS setup steps."*
+
+### Option 2 · Bare-Metal Node (>= 20; install `ffmpeg` for replication & MP4 assembly)
+```bash
+git clone https://github.com/Szrind/free-studio-canvas.git
+cd free-studio-canvas
+bash scripts/install.sh
+npm start
+```
+Open `http://127.0.0.1:41730` (if `install.sh` generated a `STUDIO_AUTH_TOKEN` in `.env`, paste it into the lock screen to unlock). Both **Media Generation** and **Idea Evolution** default to **`mock` mode** so you can explore every single screen, generate mock shots, assemble real FFmpeg MP4s, and test all 26 MCP tools at **$0 cost**.
+
+### Option 3 · Docker Compose (Includes Node 22 + FFmpeg + yt-dlp)
+```bash
+# Required for Docker (container binds 0.0.0.0 internally): generate an access token
+grep -v '^STUDIO_AUTH_TOKEN=' .env.example > .env
+printf 'STUDIO_AUTH_TOKEN=%s\n' "$(openssl rand -hex 24)" >> .env
+docker compose up -d --build
+```
+Copy `STUDIO_AUTH_TOKEN` from `.env` to unlock `http://127.0.0.1:41730`.
+
+---
+
+## 26 MCP Tools for Your AI Agent
+
+Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp`) or stdio proxy (`npm run mcp:stdio`). Ready-to-paste configs for Claude Code, Antigravity, Cursor, Codex, and Hermes live in [`references/mcp-client-configs.md`](./references/mcp-client-configs.md).
+
+- **Projects & Infinite Canvas (7)**: `list_projects`, `create_project`, `get_project_state`, `get_canvas`, `upsert_nodes`, `connect_edges`, `import_asset`
+- **Replication, Paid Runs & Media (6)**: `analyze_reference_video`, `build_canvas_from_analysis`, `quote_generation`, `run_node`, `get_job_status`, `get_media_path`
+- **4-Stage Idea Evolution (6)**: `list_ideas`, `get_idea_bundle`, `create_idea`, `patch_idea_stage`, `run_idea_stage`, `export_idea_prompts_to_canvas`
+- **Visual Style & Camera Motions (2)**: `list_style_presets`, `set_project_style`
+- **Advanced Production Suite (5)**: `generate_shot_keyframes`, `assemble_episode_video`, `list_episode_assemblies`, `list_renoise_subjects`, `composite_character_prop`
+
+---
+
+## Bring Your Own APIs & Providers
+
+- **Text Director (Idea Evolution)**: Works out of the box with **any OpenAI-Compatible API** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`).
+- **Built-In Live Media Drivers**: **Venice AI** (`VENICE_API_KEY`) and **Renoise AI** (official MCP OAuth 2.1 login directly in the UI). You can configure zero, one, or both.
+- **Want Fal.ai, Replicate, Kling, Runway, Veo, or local ComfyUI?** Hand [`references/custom-provider-guide.md`](./references/custom-provider-guide.md) to your AI Agent to add a custom `MediaProvider` cleanly.
+- **Mobile Push Notifications**: Set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` or `NOTIFY_WEBHOOK_URL` (Discord / ntfy / Bark / Slack).
+
+---
+
+## Security & Legal Disclaimers
+
+1. **API Billing & Cost Control**: The app starts in zero-cost `mock` mode. Switching to `live` mode calls your configured third-party APIs at your own expense. Always set hard monthly spending caps on your API provider dashboards.
+2. **Remote Access Security**: By default the server binds strictly to `127.0.0.1`. If you bind to a non-localhost address without `STUDIO_AUTH_TOKEN`, startup is automatically blocked to protect your API credits. For 80% mobile use, pair with **Tailscale Serve** or **Cloudflare Tunnel** ([`references/mobile-https-setup.md`](./references/mobile-https-setup.md)).
+3. **Copyright & Replication**: The optional `yt-dlp` / FFmpeg analysis tools contain no DRM circumvention. Users are solely responsible for complying with platform terms and local copyright law.
+
+---
+
+## Security, Contributing & License
+
+- **Security Policy**: Read [`SECURITY.md`](./SECURITY.md) for deployment checklists, token hygiene, and responsible disclosure.
+- **Contributing**: PRs for new media provider drivers, translations, and bug fixes are welcome — see [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+- **License**: Licensed under the [Apache License 2.0](./LICENSE).

@@ -1,0 +1,334 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   黑白灰 × 沉穩拉絲暗金雙模式設計系統（Monochrome Atelier × Brushed Antique Gold）
+   - 預設深黑暗金（dark）：黑曜霧灰底 ＋ 潔白主字 ＋ 拉絲暗金 #B3924D ＋ 極克制暗酒紅微點
+   - 可切換淺白暗金（light）：霧白冷灰底 ＋ 墨黑主字 ＋ 古銅暗金 #8A6B2D ＋ 極克制暗酒紅微點
+   ========================================================================== */
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --c-obsidian: 10 10 12;
+  --c-surface: 18 18 21;
+  --c-panel: 24 24 28;
+  --c-panel-high: 34 34 40;
+  --c-stroke: 46 46 53;
+  --c-ink: 243 243 244;
+
+  --c-gold: 179 146 77;
+  --c-gold-light: 204 176 116;
+  --c-gold-deep: 138 109 50;
+  --c-gold-border: 90 73 38;
+  --c-gold-muted: 71 57 30;
+
+  /* 極克制低飽和暗酒紅：僅供 LIVE 紅點、報錯與不可逆刪除標記 */
+  --c-signal: 143 58 62;
+  --c-signal-bright: 181 86 91;
+  --c-signal-dark: 89 34 37;
+
+  --c-zinc-50: 250 250 250;
+  --c-zinc-100: 244 244 245;
+  --c-zinc-200: 226 226 230;
+  --c-zinc-300: 200 200 208;
+  --c-zinc-400: 150 150 160;
+  --c-zinc-500: 112 112 122;
+  --c-zinc-600: 82 82 91;
+  --c-zinc-700: 61 61 69;
+  --c-zinc-800: 39 39 46;
+  --c-zinc-900: 24 24 29;
+  --c-zinc-950: 10 10 12;
+
+  --c-grid-line: rgba(179, 146, 77, 0.045);
+  --c-edge-default: #8E743C;
+  --c-edge-output: #B3924D;
+  --c-edge-selected: #D4BA82;
+  --c-card-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --c-obsidian: 243 243 241;
+  --c-surface: 250 250 250;
+  --c-panel: 255 255 255;
+  --c-panel-high: 236 236 232;
+  --c-stroke: 214 214 209;
+  --c-ink: 20 20 23;
+
+  --c-gold: 138 107 45;
+  --c-gold-light: 112 86 34;
+  --c-gold-deep: 100 76 29;
+  --c-gold-border: 194 168 112;
+  --c-gold-muted: 168 141 82;
+
+  /* 淺底同樣維持低飽和暗酒紅 */
+  --c-signal: 135 45 50;
+  --c-signal-bright: 110 34 38;
+  --c-signal-dark: 84 25 28;
+
+  /* 淺白模式中性冷灰反轉刻度（確保所有灰階文字在白底皆具備高對比可讀性） */
+  --c-zinc-50: 17 17 20;
+  --c-zinc-100: 24 24 28;
+  --c-zinc-200: 39 39 45;
+  --c-zinc-300: 62 62 70;
+  --c-zinc-400: 94 94 104;
+  --c-zinc-500: 118 118 128;
+  --c-zinc-600: 144 144 154;
+  --c-zinc-700: 200 200 206;
+  --c-zinc-800: 228 228 232;
+  --c-zinc-900: 240 240 238;
+  --c-zinc-950: 250 250 249;
+
+  --c-grid-line: rgba(138, 107, 45, 0.075);
+  --c-edge-default: #A68D57;
+  --c-edge-output: #8A6B2D;
+  --c-edge-selected: #644C1D;
+  --c-card-shadow: 0 8px 24px rgba(20, 20, 23, 0.08);
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--c-stroke));
+  }
+  body {
+    margin: 0;
+    background-color: rgb(var(--c-obsidian));
+    color: rgb(var(--c-ink));
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    overflow: hidden;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+}
+
+/* 暗金極簡電影後期工作台專屬字體與網格工具類 */
+.font-mono-tech {
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display-tech {
+  font-family: "Space Grotesk", "Noto Sans TC", system-ui, sans-serif;
+}
+
+.obsidian-grid {
+  background-color: rgb(var(--c-obsidian));
+  background-image:
+    linear-gradient(to right, var(--c-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--c-grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* 俐落極簡微圓角細線（取代重度 45° 機甲切角，偏向精品電影後期調色台質感） */
+.chamfer-card {
+  border-radius: 6px;
+}
+
+.chamfer-sm {
+  border-radius: 4px;
+}
+
+.gold-border-glow {
+  box-shadow:
+    0 0 0 1px rgb(var(--c-gold) / 0.5),
+    0 6px 22px rgb(var(--c-gold) / 0.14);
+}
+
+.signal-border-glow {
+  box-shadow:
+    0 0 0 1px rgb(var(--c-signal) / 0.55),
+    0 4px 16px rgb(var(--c-signal) / 0.14);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 自訂中性石墨／暗金捲軸 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgb(var(--c-obsidian));
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-stroke));
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--c-gold-border));
+}
+
+/* React Flow 暗金極簡工作台 × 直角折線客製（透明底透出三層景深視差場） */
+.react-flow__background {
+  background-color: transparent;
+}
+
+/* 三層景深視差背景樣式（Layer 1 遠景光暈 → Layer 2 中景建築基準線 → Layer 3 近景暗金點陣） */
+.parallax-layer-far {
+  background-image:
+    radial-gradient(640px circle at 20% 22%, rgb(var(--c-gold) / 0.11), transparent 64%),
+    radial-gradient(540px circle at 82% 78%, rgb(var(--c-gold-deep) / 0.09), transparent 60%),
+    radial-gradient(420px circle at 54% 48%, rgb(var(--c-ink) / 0.025), transparent 65%);
+}
+
+html[data-theme="light"] .parallax-layer-far {
+  background-image:
+    radial-gradient(680px circle at 20% 22%, rgb(var(--c-gold) / 0.095), transparent 64%),
+    radial-gradient(560px circle at 82% 78%, rgb(var(--c-gold-deep) / 0.075), transparent 60%),
+    radial-gradient(480px circle at 50% 45%, rgba(255, 255, 255, 0.55), transparent 65%);
+}
+
+.parallax-layer-mid {
+  background-image:
+    linear-gradient(to right, rgb(var(--c-gold) / 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--c-gold) / 0.075) 1px, transparent 1px),
+    radial-gradient(circle at 0 0, rgb(var(--c-gold) / 0.32) 1.5px, transparent 1.7px);
+  background-size: 112px 112px;
+}
+
+html[data-theme="light"] .parallax-layer-mid {
+  background-image:
+    linear-gradient(to right, rgb(var(--c-gold) / 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--c-gold) / 0.09) 1px, transparent 1px),
+    radial-gradient(circle at 0 0, rgb(var(--c-gold) / 0.34) 1.5px, transparent 1.7px);
+  background-size: 112px 112px;
+}
+
+.parallax-layer-near {
+  background-image: radial-gradient(
+    circle,
+    rgb(var(--c-gold) / 0.22) 1px,
+    transparent 1.15px
+  );
+  background-size: 28px 28px;
+}
+
+html[data-theme="light"] .parallax-layer-near {
+  background-image: radial-gradient(
+    circle,
+    rgb(var(--c-gold) / 0.26) 1px,
+    transparent 1.15px
+  );
+  background-size: 28px 28px;
+}
+
+.parallax-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    rgba(0, 0, 0, 0.42) 100%
+  );
+}
+
+html[data-theme="light"] .parallax-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 58%,
+    rgba(20, 20, 23, 0.07) 100%
+  );
+}
+
+/* 卡片多層視差微懸浮（21:9 電影風格預覽卡／主導引卡，純 GPU 變換） */
+.parallax-card {
+  position: relative;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 260ms ease;
+}
+.parallax-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+.parallax-card .parallax-card-media {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.parallax-card:hover .parallax-card-media {
+  transform: scale(1.045) translate3d(0, -2px, 0);
+}
+.parallax-card .parallax-card-float {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.parallax-card:hover .parallax-card-float {
+  transform: translate3d(0, -1.5px, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parallax-card:hover,
+  .parallax-card:hover .parallax-card-media,
+  .parallax-card:hover .parallax-card-float {
+    transform: none;
+  }
+}
+
+.react-flow__controls {
+  background: rgb(var(--c-surface)) !important;
+  border: 1px solid rgb(var(--c-stroke)) !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+  box-shadow: var(--c-card-shadow) !important;
+}
+.react-flow__controls-button {
+  background: rgb(var(--c-panel)) !important;
+  border-bottom: 1px solid rgb(var(--c-stroke)) !important;
+  fill: rgb(var(--c-zinc-400)) !important;
+}
+.react-flow__controls-button:hover {
+  background: rgb(var(--c-panel-high)) !important;
+  fill: rgb(var(--c-gold)) !important;
+}
+
+.react-flow__minimap {
+  background: rgb(var(--c-surface)) !important;
+  border: 1px solid rgb(var(--c-stroke)) !important;
+  border-radius: 6px !important;
+  box-shadow: var(--c-card-shadow) !important;
+}
+
+.react-flow__edge-path {
+  stroke: var(--c-edge-default);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--c-edge-selected);
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 5px rgb(var(--c-gold) / 0.45));
+}
+
+.react-flow__handle {
+  width: 10px !important;
+  height: 10px !important;
+  border: 2px solid rgb(var(--c-panel)) !important;
+  border-radius: 9999px !important;
+}
+
+/* 淺色模式下柔化卡片陰影，避免深色陰影過重 */
+html[data-theme="light"] .shadow-2xl {
+  --tw-shadow: 0 12px 32px -6px rgba(20, 20, 23, 0.12), 0 2px 8px -2px rgba(20, 20, 23, 0.06);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+html[data-theme="light"] .shadow-xl {
+  --tw-shadow: 0 8px 22px -4px rgba(20, 20, 23, 0.1), 0 2px 6px -2px rgba(20, 20, 23, 0.05);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
+@media (max-width: 768px) {
+  .react-flow__handle {
+    width: 14px !important;
+    height: 14px !important;
+  }
+  .react-flow__minimap {
+    display: none !important;
+  }
+  .react-flow__controls {
+    bottom: 72px !important;
+  }
+}

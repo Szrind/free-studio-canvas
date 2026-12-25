@@ -1,0 +1,32 @@
+name: Bug Report（問題回報）
+description: Report a reproducible bug after checking with your own AI Agent
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Free Studio Canvas is maintained by an independent filmmaker working with AI agents (no 1-on-1 free tech support).
+        **Please paste the error message to your own AI Agent first** before opening an issue.
+  - type: checkboxes
+    id: agent_checked
+    attributes:
+      label: Pre-flight Checklist（提問前必勾）
+      options:
+        - label: I have already asked my own AI Agent to diagnose this error using SKILL.md, and it still looks like a repo bug.
+          required: true
+        - label: I have removed all API keys, tokens, private IPs, and personal URLs from my logs below.
+          required: true
+  - type: input
+    id: env
+    attributes:
+      label: Host Environment & Agent（作業系統 / Node / 使用的 Agent）
+      placeholder: "e.g., Ubuntu 24.04 VPS, Node 22, Docker, Claude Code + Tailscale Serve"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps & Error Logs（重現步驟與錯誤紀錄）
+      placeholder: "Paste sanitized error output and what your AI Agent already tried..."
+    validations:
+      required: true

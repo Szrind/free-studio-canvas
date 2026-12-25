@@ -1,0 +1,33 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+**/dist/
+*.tsbuildinfo
+
+# Secrets & local environment (NEVER commit!)
+.env
+.env.*
+!.env.example
+.renoise-oauth.json
+.audit-local-rules.json
+*secret*
+*credential*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime data, media outputs & archives
+data/
+**/data/
+tmp/
+*.tar.gz
+*.zip
+*.log
+npm-debug.log*
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

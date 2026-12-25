@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+data
+.env
+.env.*
+!.env.example
+.renoise-oauth.json
+.audit-local-rules.json
+docs/screenshots
+*.log
+*.tar.gz

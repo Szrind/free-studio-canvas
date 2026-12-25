@@ -1,0 +1,1576 @@
+import React from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Bell,
+  CheckCircle2,
+  ChevronDown,
+  Clapperboard,
+  ClipboardPaste,
+  FileJson,
+  Film,
+  Grid2x2,
+  Image as ImageIcon,
+  Lightbulb,
+  Link2,
+  Loader2,
+  Lock,
+  Map as MapIcon,
+  Monitor,
+  Moon,
+  Music,
+  PanelLeft,
+  Play,
+  Plus,
+  Radio,
+  RefreshCw,
+  Scissors,
+  Send,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Sun,
+  Upload,
+  Wand2,
+  X,
+  XCircle,
+} from "lucide-react";
+import { api, type PipelineTakeItem } from "../api";
+import { useI18n } from "../i18n";
+import { useStudioStore } from "../store";
+import { useIdeaStore, type DisplayModePref } from "../ideaStore";
+import { CircularBalanceIcon } from "./CircularBalanceGauge";
+import { ParallaxBackdrop } from "./ParallaxBackdrop";
+import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
+import { TemplateLibraryModal } from "./TemplateLibraryModal";
+import { RenoiseMediaBrowser } from "./RenoiseMediaBrowser";
+import { LazyChunkErrorBoundary } from "./LazyChunkErrorBoundary";
+
+const LazyDesktopCanvasView = React.lazy(() => import("./DesktopCanvasView"));
+
+/**
+ * 專屬行動端薄殼（MobileShell — 黑金工作台版｜`<1024px` 同 React 樹，摺疊機展開 0 狀態蒸發！）
+ * 4 主底欄：💡 演變 / 🛡️ 審核 / ✂️ 復刻 / 🎬 審片（含 Pipeline-First 成片流與畫布逃生門）
+ * 100% 共用 useStudioStore / useIdeaStore / api.ts，零 /api/mobile/*，零 window.confirm
+ */
+export function MobileShell() {
+  const {
+    health,
+    veniceStatus,
+    renoiseStatus,
+    projects,
+    currentProjectId,
+    projectMeta,
+    episodes,
+    currentEpisodeId,
+    revision,
+    pendingApprovals,
+    analyses,
+    manifest,
+    presets,
+    activeStyle,
+    sseConnected,
+    sidebarOpen,
+    bootstrap,
+    refreshProject,
+    createNewProject,
+    setSidebarOpen,
+    setPlatformsModalOpen,
+    setTemplateModalOpen,
+    setStyleModalOpen,
+    setProductionModalOpen,
+    pushToast,
+    uiTheme,
+    setUiTheme,
+    toggleUiTheme,
+  } = useStudioStore();
+  const { t, lang, isEn, setUiLang, toggleUiLang } = useI18n();
+
+  const {
+    displayMode,
+    activeMobileTab,
+    pendingSharePayload,
+    currentIdeaId,
+    activeRunsByStage,
+    bundle,
+    setDisplayMode,
+    setActiveMobileTab,
+    setPendingSharePayload,
+    setInputDraft,
+    setActiveStage,
+    createIdeaAndSelect,
+    openReviewRoom,
+    openLightbox,
+  } = useIdeaStore();
+
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [liveConfirmOpen, setLiveConfirmOpen] = React.useState(false);
+  const [newProjectTitle, setNewProjectTitle] = React.useState("");
+  const [keyboardOpen, setKeyboardOpen] = React.useState(false);
+
+  // 成片審片流本地狀態（嚴格零 <video> 列表，點卡才進 21:9 審片室掛載播片）
+  const [takeScope, setTakeScope] = React.useState<"episode" | "all">("episode");
+  const [pipelineTakes, setPipelineTakes] = React.useState<PipelineTakeItem[]>([]);
+  const [loadingTakes, setLoadingTakes] = React.useState(false);
+
+  // 復刻與資產分頁本地狀態
+  const [repSubTab, setRepSubTab] = React.useState<"analyze" | "results" | "assets">("analyze");
+  const [assetSubView, setAssetSubView] = React.useState<"renoise" | "local">("renoise");
+  const [sourceUrl, setSourceUrl] = React.useState("");
+  const [busyRep, setBusyRep] = React.useState(false);
+  const [renoiseMapText, setRenoiseMapText] = React.useState("");
+  const [busyApproveId, setBusyApproveId] = React.useState<string | null>(null);
+  const [confirmApproveJobId, setConfirmApproveJobId] = React.useState<string | null>(null);
+  const [busyTg, setBusyTg] = React.useState(false);
+  const [testingTg, setTestingTg] = React.useState(false);
+
+  const loadPipelineTakes = React.useCallback(async () => {
+    if (!currentProjectId) return;
+    setLoadingTakes(true);
+    try {
+      const scopeParam = takeScope === "all" ? "all" : currentEpisodeId;
+      const res = await api.listProjectTakes(currentProjectId, scopeParam);
+      setPipelineTakes(res.takes);
+    } catch (err) {
+      pushToast(
+        "error",
+        `載入成片審片流失敗：${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setLoadingTakes(false);
+    }
+  }, [currentProjectId, currentEpisodeId, takeScope, pushToast]);
+
+  React.useEffect(() => {
+    if (activeMobileTab === "review" && currentProjectId) {
+      void loadPipelineTakes();
+    }
+  }, [activeMobileTab, currentProjectId, revision, loadPipelineTakes]);
+
+  // visualViewport 偵測虛擬鍵盤彈出，自動收起底部 4-Tab 列防 iOS/Android 遮字
+  React.useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      const drop = window.innerHeight - vv.height;
+      setKeyboardOpen(drop > 140);
+    };
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, []);
+
+  const videoPresets = React.useMemo(
+    () => presets.filter((p) => p.kind === "video" && p.enabled !== false),
+    [presets]
+  );
+  const [videoPresetId, setVideoPresetId] = React.useState("venice.happywan_r2v");
+
+  const hasActiveRun = Object.keys(activeRunsByStage).length > 0;
+  const hasPendingDiff = Boolean(bundle?.pendingProposal);
+
+  const handlePasteClipboardAndFill = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      const match = text.match(/https?:\/\/[^\s"'<>]+/i);
+      const extracted = match ? match[0] : text;
+      if (!extracted) {
+        pushToast("warn", "剪貼簿目前為空，請先複製影片連結");
+        return;
+      }
+      setSourceUrl(extracted);
+      pushToast("success", "已貼上連結，確認後點擊「開始拉片拆解」！");
+    } catch {
+      pushToast("warn", "瀏覽器未授權直接讀取剪貼簿，請直接長按下方輸入框貼上");
+    }
+  };
+
+  const handleAnalyzeUrl = async (urlToAnalyze: string) => {
+    if (!currentProjectId || !urlToAnalyze.trim()) return;
+    setBusyRep(true);
+    try {
+      const res = await api.analyzeVideoUrlOrPath(currentProjectId, {
+        sourceUrl: urlToAnalyze.trim(),
+        sceneThreshold: 0.28,
+        minShotDurationSec: 0.8,
+      });
+      await refreshProject(currentProjectId, true);
+      setSourceUrl("");
+      setRepSubTab("results");
+      pushToast(
+        "success",
+        `拉片完成！切出 ${res.shots.length} 鏡與 ${res.contactSheets.length} 張 2x2 拼圖`
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyRep(false);
+    }
+  };
+
+  const handleUploadVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentProjectId) return;
+    setBusyRep(true);
+    try {
+      const fd = new FormData();
+      fd.append("sceneThreshold", "0.28");
+      fd.append("minShotDurationSec", "0.8");
+      fd.append("file", file);
+      const res = await api.analyzeVideoUpload(currentProjectId, fd);
+      await refreshProject(currentProjectId, true);
+      setRepSubTab("results");
+      pushToast("success", `上傳拉片完成！偵測 ${res.shots.length} 鏡`);
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyRep(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleApproveJob = async (jobId: string) => {
+    if (!currentProjectId) return;
+    setBusyApproveId(jobId);
+    try {
+      await api.approveJob(currentProjectId, jobId);
+      await refreshProject(currentProjectId, true);
+      setConfirmApproveJobId(null);
+      pushToast("success", `已核准任務 ${jobId}，開始生成！`);
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyApproveId(null);
+    }
+  };
+
+  const handleRejectJob = async (jobId: string) => {
+    if (!currentProjectId) return;
+    setBusyApproveId(jobId);
+    try {
+      await api.rejectJob(currentProjectId, jobId, "使用者於行動端審核頁駁回");
+      await refreshProject(currentProjectId, true);
+      pushToast("info", `已駁回任務 ${jobId}（未扣款）`);
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyApproveId(null);
+    }
+  };
+
+  const handleToggleProviderMode = async (next: "mock" | "live") => {
+    try {
+      await api.setProviderMode(next);
+      await bootstrap();
+      setLiveConfirmOpen(false);
+      pushToast(
+        next === "live" ? "warn" : "info",
+        next === "live" ? "已切換至 LIVE 正式扣費模式" : "已切回 MOCK 零扣費測試模式"
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleShareToReplication = async () => {
+    if (!pendingSharePayload) return;
+    const targetUrl = pendingSharePayload.url;
+    setPendingSharePayload(null);
+    setActiveMobileTab("replication");
+    setRepSubTab("analyze");
+    setSourceUrl(targetUrl);
+    await handleAnalyzeUrl(targetUrl);
+  };
+
+  const handleShareToIdeaDraft = async () => {
+    if (!pendingSharePayload || !currentProjectId) return;
+    const text = [pendingSharePayload.title, pendingSharePayload.rawText, pendingSharePayload.url]
+      .filter(Boolean)
+      .join("\n");
+    setPendingSharePayload(null);
+    setActiveMobileTab("ideas");
+    let targetIdeaId = currentIdeaId;
+    if (!targetIdeaId) {
+      targetIdeaId = await createIdeaAndSelect(
+        currentProjectId,
+        pendingSharePayload.title.slice(0, 24) || "分享靈感草稿"
+      );
+    }
+    if (targetIdeaId) {
+      const prev = useIdeaStore.getState().inputDrafts[`${targetIdeaId}:prose`] || "";
+      setInputDraft(targetIdeaId, "prose", prev ? `${prev}\n\n${text}` : text);
+      setActiveStage("prose");
+      pushToast("success", "已將分享連結與筆記存入想法演變草稿！");
+    }
+  };
+
+  const activeProjectName =
+    projects.find((p) => p.projectId === currentProjectId)?.name ||
+    projectMeta?.name ||
+    "選擇專案";
+  const activeEpisodeName =
+    episodes.find((e) => e.episodeId === currentEpisodeId)?.name || "主畫布";
+  const veniceConnected = Boolean(veniceStatus?.configured ?? health?.veniceConfigured);
+
+  return (
+    <div className="flex h-[100dvh] w-screen flex-col bg-obsidian text-ink overflow-hidden">
+      {/* 行動端黑金極簡單列頂部 HUD（側面欄＋專案／集數＋圓形餘額環＋LIVE＋設定，絕不擠壓位移） */}
+      <header className="z-30 shrink-0 border-b border-stroke bg-surface/95 backdrop-blur pt-[env(safe-area-inset-top)]">
+        <div className="flex h-12 items-center justify-between gap-1.5 px-2.5">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              title="開啟側面欄（專案與集數子畫布）"
+              className={`chamfer-sm inline-flex items-center justify-center border p-2 shrink-0 min-h-[36px] min-w-[36px] transition-colors ${
+                sidebarOpen
+                  ? "border-gold bg-gold text-obsidian"
+                  : "border-stroke bg-panel text-zinc-200 hover:border-gold-border hover:text-gold"
+              }`}
+            >
+              <PanelLeft className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="chamfer-sm flex items-center gap-1 border border-stroke bg-obsidian px-2 py-1.5 text-xs text-ink min-w-0 max-w-full hover:border-gold-border transition-colors"
+            >
+              <span className="truncate font-bold max-w-[100px] sm:max-w-[180px]">
+                {activeProjectName}
+              </span>
+              <span className="text-zinc-500 shrink-0">/</span>
+              <span className="truncate border border-gold-border/60 bg-gold/15 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-gold max-w-[96px] sm:max-w-[180px]">
+                {activeEpisodeName}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPlatformsModalOpen(true)}
+              title="查看 Venice 與 Renoise 雙平台實時餘額"
+              className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-panel px-2 py-1.5 text-[11px] font-semibold text-gold hover:bg-gold/15 transition-colors"
+            >
+              <CircularBalanceIcon
+                veniceActive={veniceConnected}
+                renoiseActive={Boolean(renoiseStatus?.connected)}
+                className="h-4 w-4 shrink-0"
+              />
+              <span className="hidden sm:inline">餘額</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (health?.providerMode === "live") {
+                  void handleToggleProviderMode("mock");
+                } else {
+                  setLiveConfirmOpen(true);
+                }
+              }}
+              className={`chamfer-sm inline-flex items-center gap-1 px-2 py-1 font-mono-tech text-[10px] uppercase border transition-colors ${
+                health?.providerMode === "live"
+                  ? "border-stroke bg-panel text-ink font-bold"
+                  : "border-stroke bg-panel text-zinc-400"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health?.providerMode === "live" ? "bg-signal" : "bg-zinc-500"
+                }`}
+              />
+              {health?.providerMode === "live" ? "LIVE" : "MOCK"}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleUiLang}
+              title={t("切換英文 (EN)", "Switch to 繁中")}
+              className="chamfer-sm border border-stroke bg-panel px-1.5 py-1 font-mono-tech text-[10px] font-bold text-gold hover:border-gold-border transition-colors"
+            >
+              {lang === "en" ? "繁中" : "EN"}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleUiTheme}
+              title={uiTheme === "dark" ? t("切換淺白暗金模式", "Light Mode") : t("切換深黑暗金模式", "Dark Mode")}
+              className="chamfer-sm border border-stroke bg-panel p-1.5 text-gold hover:border-gold-border transition-colors"
+            >
+              {uiTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
+              title="顯示模式與專案設定"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 主分頁工作區（同樹零卸載，底層掛載輕量多層視差光場） */}
+      <main className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <ParallaxBackdrop showCinemaGuides={false} />
+        <div className="relative z-10 h-full w-full">
+        {activeMobileTab === "ideas" && (
+          <IdeaEvolutionModal
+            displayVariant="embedded"
+            onExportedToCanvas={() => setActiveMobileTab("canvas")}
+          />
+        )}
+
+        {activeMobileTab === "approvals" && (
+          <div className="h-full overflow-y-auto p-3 sm:p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-gold">
+                <ShieldAlert className="h-4 w-4 text-gold" />
+                {t("扣費人工核准佇列", "Cost-Approval Queue")} ({pendingApprovals.length})
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshProject(undefined, false)}
+                className="chamfer-sm border border-stroke bg-panel px-2.5 py-1 text-xs text-zinc-300 hover:border-gold-border hover:text-gold"
+              >
+                {t("刷新", "Refresh")}
+              </button>
+            </div>
+
+            {pendingApprovals.length === 0 ? (
+              <div className="chamfer-card border border-dashed border-stroke py-16 text-center text-xs text-zinc-500">
+                {t("目前沒有待核准的付費生圖／生片請求。", "No pending paid generation requests.")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {pendingApprovals.map((job) => (
+                  <div
+                    key={job.jobId}
+                    className="chamfer-card gold-border-glow border border-gold-border bg-panel p-4 space-y-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-ink">
+                          {job.nodeId} · {job.modelId}
+                        </div>
+                        <div className="font-mono-tech text-[11px] text-zinc-400">
+                          發起：<span className="text-gold">{job.requestedBy}</span> ·{" "}
+                          {job.providerMode.toUpperCase()}
+                        </div>
+                      </div>
+                      <div className="chamfer-sm border border-gold-border bg-gold/10 px-2.5 py-1 text-right">
+                        <div className="font-mono-tech font-bold text-gold">
+                          {job.provider === "renoise" && typeof job.estimatedCredits === "number"
+                            ? `${job.estimatedCredits} 積分`
+                            : `$${job.estimatedUsd.toFixed(4)}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {job.quoteSnapshot.warnings.length > 0 && (
+                      <div className="border border-gold-border/60 bg-gold/10 p-2 text-[11px] text-ink space-y-1">
+                        {job.quoteSnapshot.warnings.map((w, i) => (
+                          <div key={i} className="flex items-start gap-1">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-gold" />
+                            <span>{w}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="max-h-28 overflow-y-auto whitespace-pre-wrap border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-200">
+                      {job.quoteSnapshot.resolvedPrompt || "（無提示詞）"}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={busyApproveId === job.jobId}
+                        onClick={() => void handleRejectJob(job.jobId)}
+                        className="chamfer-sm inline-flex items-center justify-center gap-1 border border-signal/60 bg-signal/15 py-2.5 font-semibold text-signal-bright min-h-[44px] hover:bg-signal/25"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        駁回
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyApproveId === job.jobId}
+                        onClick={() => setConfirmApproveJobId(job.jobId)}
+                        className="chamfer-sm inline-flex items-center justify-center gap-1 bg-gold py-2.5 font-bold text-obsidian min-h-[44px] hover:bg-gold-light"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        核准執行
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeMobileTab === "replication" && (
+          <div className="flex h-full flex-col">
+            <div className="grid grid-cols-3 border-b border-stroke bg-surface text-xs shrink-0">
+              {(
+                [
+                  ["analyze", "1. 拉片"],
+                  ["results", `2. 拆解 (${analyses.length})`],
+                  ["assets", `3. 資產 (${manifest?.assets.length ?? 0})`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setRepSubTab(k)}
+                  className={`py-2.5 font-semibold transition-colors ${
+                    repSubTab === k
+                      ? "border-b-2 border-gold text-gold"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs">
+              {repSubTab === "analyze" && (
+                <>
+                  {/* 手機一鍵貼上剪貼簿連結（iOS 無 Share Target 零阻力替代） */}
+                  <button
+                    type="button"
+                    onClick={() => void handlePasteClipboardAndFill()}
+                    className="chamfer-sm flex w-full items-center justify-center gap-2 border border-gold-border bg-gold/15 py-3.5 text-sm font-bold text-gold-light min-h-[48px] hover:bg-gold/25 transition-colors"
+                  >
+                    <ClipboardPaste className="h-4 w-4 text-gold" />
+                    貼上剪貼簿影片連結
+                  </button>
+
+                  <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5">
+                    <div className="font-bold text-ink flex items-center gap-1.5">
+                      <Link2 className="h-4 w-4 text-gold" />
+                      影片連結拉片（VPS yt-dlp + FFmpeg）
+                    </div>
+                    <input
+                      value={sourceUrl}
+                      onChange={(e) => setSourceUrl(e.target.value)}
+                      placeholder="https://...（支援抖音／B站／YouTube）"
+                      className="w-full border border-stroke bg-obsidian px-3 py-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyRep || !sourceUrl.trim()}
+                      onClick={() => void handleAnalyzeUrl(sourceUrl)}
+                      className="chamfer-sm flex w-full items-center justify-center gap-2 bg-gold py-3 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 min-h-[44px] transition-colors"
+                    >
+                      {busyRep && <Loader2 className="h-4 w-4 animate-spin" />}
+                      開始下載並自動拉片拆解
+                    </button>
+                  </div>
+
+                  <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2">
+                    <div className="font-bold text-ink flex items-center gap-1.5">
+                      <Upload className="h-4 w-4 text-gold" />
+                      上傳手機本地影片（.mp4 / .mov）
+                    </div>
+                    <label className="flex cursor-pointer items-center justify-center border border-dashed border-stroke bg-obsidian py-6 text-zinc-300 hover:border-gold-border hover:text-gold transition-colors">
+                      {busyRep ? "處理中..." : "點擊選擇手機相簿影片"}
+                      <input
+                        type="file"
+                        accept="video/*"
+                        disabled={busyRep}
+                        onChange={handleUploadVideo}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {repSubTab === "results" && (
+                <div className="space-y-3">
+                  {analyses.length === 0 ? (
+                    <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-zinc-500">
+                      尚無拉片紀錄。
+                    </div>
+                  ) : (
+                    analyses.map((a) => (
+                      <div
+                        key={a.analysisId}
+                        className="chamfer-card border border-stroke bg-panel p-3.5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-bold text-ink truncate">
+                            {a.sourceFileName}
+                          </div>
+                          <span className="font-mono-tech text-gold shrink-0">
+                            {a.shots.length} 鏡 · {a.meta.durationSec}s
+                          </span>
+                        </div>
+                        {a.audioTrackUrl && (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1 text-[11px] text-zinc-400">
+                              <Music className="h-3.5 w-3.5 text-zinc-200" /> 分離音軌
+                            </div>
+                            <audio src={a.audioTrackUrl} controls className="w-full h-9" />
+                          </div>
+                        )}
+                        {a.contactSheets.map((g) => (
+                          <div key={g.index} className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                              <span className="inline-flex items-center gap-1">
+                                <Grid2x2 className="h-3.5 w-3.5 text-gold" />
+                                2x2 拼圖 #{g.index}
+                              </span>
+                              <span className="text-[10px] text-gold">點擊放大燈箱</span>
+                            </div>
+                            <img
+                              src={g.httpUrl}
+                              alt={`Grid ${g.index}`}
+                              onClick={() =>
+                                openLightbox({
+                                  url: g.httpUrl,
+                                  title: `${a.sourceFileName} · 2x2 拼圖 #${g.index}`,
+                                  subtitle: g.shotIndices?.length
+                                    ? `涵蓋鏡次：Shots ${g.shotIndices.join(", ")}`
+                                    : undefined,
+                                })
+                              }
+                              className="w-full border border-stroke cursor-zoom-in hover:border-gold transition-colors"
+                            />
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {videoPresets.length > 0 && (
+                            <select
+                              value={videoPresetId}
+                              onChange={(e) => setVideoPresetId(e.target.value)}
+                              className="flex-1 border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink"
+                            >
+                              {videoPresets.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.displayName}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyRep || !currentProjectId}
+                            onClick={async () => {
+                              if (!currentProjectId) return;
+                              setBusyRep(true);
+                              try {
+                                const res = await api.buildCanvasFromAnalysis(
+                                  currentProjectId,
+                                  a.analysisId,
+                                  {
+                                    expectedRevision: revision,
+                                    episodeId: currentEpisodeId,
+                                    includeImageNodes: false,
+                                    includeVideoNodes: true,
+                                    defaultVideoPresetId: videoPresetId,
+                                  }
+                                );
+                                await refreshProject(currentProjectId, true);
+                                pushToast(
+                                  "success",
+                                  `已展開 ${res.createdNodeIds.length} 個畫布節點！`
+                                );
+                                setActiveMobileTab("canvas");
+                              } catch (err) {
+                                pushToast("error", err instanceof Error ? err.message : String(err));
+                              } finally {
+                                setBusyRep(false);
+                              }
+                            }}
+                            className="chamfer-sm inline-flex items-center justify-center gap-1.5 bg-gold px-3.5 py-2.5 font-bold text-obsidian hover:bg-gold-light min-h-[44px] transition-colors"
+                          >
+                            <Wand2 className="h-4 w-4" />
+                            展開畫布
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {repSubTab === "assets" && (
+                <div className="space-y-3">
+                  {/* 子切換：Renoise 雲端素材庫 vs 本地 JSON 對照表與已註冊清單 */}
+                  <div className="grid grid-cols-2 gap-1.5 border border-stroke bg-surface p-1">
+                    <button
+                      type="button"
+                      onClick={() => setAssetSubView("renoise")}
+                      className={`chamfer-sm py-2 text-xs font-semibold transition-colors border ${
+                        assetSubView === "renoise"
+                          ? "border-gold-border bg-gold/15 text-gold"
+                          : "border-transparent text-zinc-400"
+                      }`}
+                    >
+                      ☁️ Renoise 雲端庫
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssetSubView("local")}
+                      className={`chamfer-sm py-2 text-xs font-semibold transition-colors border ${
+                        assetSubView === "local"
+                          ? "border-white/40 bg-panel-high text-ink"
+                          : "border-transparent text-zinc-400"
+                      }`}
+                    >
+                      📦 本地資產 ({manifest?.assets.length ?? 0})
+                    </button>
+                  </div>
+
+                  {assetSubView === "renoise" ? (
+                    <RenoiseMediaBrowser compact />
+                  ) : (
+                    <>
+                      <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2">
+                        <div className="flex items-center gap-1.5 font-bold text-gold">
+                          <FileJson className="h-4 w-4" />
+                          匯入 Renoise_素材ID對照表.json
+                        </div>
+                        <textarea
+                          rows={4}
+                          value={renoiseMapText}
+                          onChange={(e) => setRenoiseMapText(e.target.value)}
+                          placeholder='{ "characters": { "C01_Hero": "material:100001" } }'
+                          className="w-full border border-stroke bg-obsidian p-2.5 font-mono-tech text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyRep || !renoiseMapText.trim() || !currentProjectId}
+                          onClick={async () => {
+                            if (!currentProjectId) return;
+                            setBusyRep(true);
+                            try {
+                              const parsed = JSON.parse(renoiseMapText) as Record<string, unknown>;
+                              const res = await api.importRenoiseMap(
+                                currentProjectId,
+                                parsed,
+                                true,
+                                currentEpisodeId
+                              );
+                              await refreshProject(currentProjectId, true);
+                              setRenoiseMapText("");
+                              pushToast("success", `成功匯入 ${res.importedCount} 筆 Renoise 資產！`);
+                            } catch (err) {
+                              pushToast("error", err instanceof Error ? err.message : String(err));
+                            } finally {
+                              setBusyRep(false);
+                            }
+                          }}
+                          className="chamfer-sm w-full bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors"
+                        >
+                          匯入對照表
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="font-semibold text-zinc-300">
+                          已註冊資產 ({manifest?.assets.length ?? 0})
+                        </div>
+                        {(manifest?.assets ?? []).map((a) => (
+                          <div
+                            key={a.assetId}
+                            className="chamfer-sm flex items-center justify-between border border-stroke bg-panel px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-ink">{a.label}</div>
+                              <div className="font-mono-tech text-[10px] text-zinc-400">
+                                {a.assetRole}{" "}
+                                {a.externalRefs?.renoiseMaterialId ? (
+                                  <span className="text-gold">
+                                    · @{a.externalRefs.renoiseMaterialId}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 第 4 格：Pipeline-First 成片審片流（嚴禁掛載 <video>，點卡才進 21:9 審片室） */}
+        {activeMobileTab === "review" && (
+          <div className="flex h-full flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stroke bg-surface/95 px-3 py-2.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex border border-stroke bg-obsidian p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setTakeScope("episode")}
+                    className={`chamfer-sm px-2.5 py-1 font-semibold transition-colors ${
+                      takeScope === "episode"
+                        ? "bg-signal text-white"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    本集
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTakeScope("all")}
+                    className={`chamfer-sm px-2.5 py-1 font-semibold transition-colors ${
+                      takeScope === "all"
+                        ? "bg-signal text-white"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    全專案
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loadingTakes}
+                  onClick={() => void loadPipelineTakes()}
+                  title="重新整理成片列表"
+                  className="chamfer-sm border border-stroke bg-panel p-2 text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-40 transition-colors"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingTakes ? "animate-spin" : ""}`} />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setProductionModalOpen(true, "assembly")}
+                  className="chamfer-sm inline-flex items-center gap-1.5 bg-gold px-3 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light min-h-[36px] transition-colors"
+                >
+                  <Film className="h-3.5 w-3.5" />
+                  串片匯出 MP4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMobileTab("canvas")}
+                  className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-gold/15 px-2.5 py-1.5 text-xs font-bold text-gold-light hover:bg-gold/25 min-h-[36px] transition-colors"
+                >
+                  <MapIcon className="h-3.5 w-3.5 text-gold" />
+                  畫布
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
+              {loadingTakes && pipelineTakes.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-xs text-zinc-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-gold" />
+                  正在讀取成片審片流...
+                </div>
+              ) : pipelineTakes.length === 0 ? (
+                <div className="chamfer-card border border-dashed border-stroke bg-panel/50 px-4 py-14 text-center space-y-3">
+                  <Clapperboard className="mx-auto h-8 w-8 text-gold" />
+                  <div className="text-sm font-bold text-ink">
+                    {takeScope === "episode"
+                      ? "本集尚無生成的成片版本"
+                      : "本專案尚無生成的成片版本"}
+                  </div>
+                  <p className="text-xs text-zinc-400 max-w-xs mx-auto leading-relaxed">
+                    可先在「演變」完成分鏡與完整提示詞並展開至畫布，或切到無限畫布送出生圖／生片任務，成品會自動匯聚至此。
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveMobileTab("ideas")}
+                      className="chamfer-sm bg-gold px-3.5 py-2 text-xs font-bold text-obsidian hover:bg-gold-light"
+                    >
+                      前往想法演變
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMobileTab("canvas")}
+                      className="chamfer-sm border border-stroke bg-panel px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold-border hover:text-gold"
+                    >
+                      開啟無限畫布
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {pipelineTakes.map((item) => {
+                    const { take } = item;
+                    const posterSrc =
+                      take.thumbUrl || (take.mediaType === "image" ? take.httpUrl : undefined);
+                    return (
+                      <button
+                        key={`${item.episodeId}:${item.nodeId}:${take.takeId}`}
+                        type="button"
+                        onClick={() =>
+                          openReviewRoom({
+                            projectId: item.projectId,
+                            episodeId: item.episodeId,
+                            episodeName: item.episodeName,
+                            nodeId: item.nodeId,
+                            nodeLabel: item.nodeLabel,
+                            originMeta: item.originMeta,
+                            take,
+                          })
+                        }
+                        className="chamfer-card parallax-card group flex flex-col overflow-hidden border border-stroke bg-panel text-left transition-all hover:border-gold-border active:scale-[0.99]"
+                      >
+                        {/* 靜態 poster／圖示區（嚴禁掛載 <video> 防偷吃行動流量） */}
+                        <div className="relative aspect-[21/9] w-full bg-black overflow-hidden border-b border-stroke">
+                          {posterSrc ? (
+                            <img
+                              src={posterSrc}
+                              alt={take.takeId}
+                              loading="lazy"
+                              className="parallax-card-media h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-obsidian text-zinc-400">
+                              {take.mediaType === "audio" ? (
+                                <Music className="h-6 w-6 text-zinc-200" />
+                              ) : take.mediaType === "image" ? (
+                                <ImageIcon className="h-6 w-6 text-zinc-200" />
+                              ) : (
+                                <Film className="h-6 w-6 text-gold" />
+                              )}
+                              <span className="text-[11px] text-zinc-400">
+                                點擊進入 21:9 審片室檢視
+                              </span>
+                            </div>
+                          )}
+
+                          {/* 中央播放徽章（影片類型） */}
+                          {take.mediaType === "video" && (
+                            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/10 transition-colors">
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/80 text-[#D4BA82] border border-[#B3924D]/70 shadow-lg">
+                                <Play className="h-4 w-4 fill-[#D4BA82] ml-0.5" />
+                              </span>
+                            </div>
+                          )}
+
+                          {/* 左上角精選與集數徽章（固定深底淺字，不隨淺色模式反黑） */}
+                          <div className="parallax-card-float absolute top-2 left-2 flex flex-wrap items-center gap-1">
+                            {item.selected && (
+                              <span className="inline-flex items-center gap-0.5 rounded-sm bg-[#B3924D] px-1.5 py-0.5 text-[10px] font-bold text-[#0A0A0C]">
+                                <Star className="h-2.5 w-2.5 fill-[#0A0A0C]" />
+                                精選
+                              </span>
+                            )}
+                            <span className="rounded-sm bg-black/80 px-1.5 py-0.5 text-[10px] text-[#F3F3F4] border border-white/15">
+                              {item.episodeName}
+                            </span>
+                            {item.originMeta?.clipId && (
+                              <span className="rounded-sm border border-[#B3924D]/70 bg-black/85 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#D4BA82]">
+                                {item.originMeta.clipId}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* 右下角規格與費用膠囊 */}
+                          <div className="parallax-card-float absolute bottom-2 right-2 flex items-center gap-1 font-mono-tech text-[10px]">
+                            {take.resolution && (
+                              <span className="rounded-sm bg-black/80 px-1.5 py-0.5 text-[#F3F3F4] border border-white/15">
+                                {take.resolution}
+                              </span>
+                            )}
+                            {typeof take.durationSec === "number" && (
+                              <span className="rounded-sm bg-black/80 px-1.5 py-0.5 text-[#F3F3F4] border border-white/15">
+                                {take.durationSec}s
+                              </span>
+                            )}
+                            {typeof take.costCredits === "number" ? (
+                              <span className="rounded-sm bg-[#B3924D] px-1.5 py-0.5 font-bold text-[#0A0A0C]">
+                                {take.costCredits}積分
+                              </span>
+                            ) : typeof take.costUsd === "number" ? (
+                              <span className="rounded-sm bg-[#B3924D] px-1.5 py-0.5 font-bold text-[#0A0A0C]">
+                                ${take.costUsd.toFixed(2)}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {/* 卡片資訊底部 */}
+                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-ink">
+                              {item.nodeLabel}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono-tech">
+                              <span className="text-gold">{take.takeId}</span>
+                              {take.modelId && (
+                                <span className="truncate max-w-[140px]">· {take.modelId}</span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="chamfer-sm shrink-0 border border-gold-border bg-gold/15 px-2.5 py-1 text-[11px] font-bold text-gold-light">
+                            21:9 審片 →
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 第 4 格畫布逃生門：按需 React.lazy 載入 React Flow，頂部保留返回成片審片流 */}
+        {activeMobileTab === "canvas" && (
+          <div className="flex h-full flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-stroke bg-surface/95 px-3 py-2 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveMobileTab("review")}
+                className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-gold/15 px-3 py-1.5 font-bold text-gold-light hover:bg-gold hover:text-obsidian min-h-[36px] transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                返回成片審片流
+              </button>
+              <span className="truncate font-mono-tech text-[11px] text-gold">
+                無限畫布 · {activeEpisodeName}
+              </span>
+            </div>
+
+            <div className="relative flex-1 min-h-0">
+              <LazyChunkErrorBoundary>
+                <React.Suspense
+                  fallback={
+                    <div className="flex h-full items-center justify-center gap-2 text-xs text-zinc-400">
+                      <Loader2 className="h-4 w-4 animate-spin text-gold" />
+                      正在按需載入無限節點畫布...
+                    </div>
+                  }
+                >
+                  <LazyDesktopCanvasView embeddedInMobile />
+                </React.Suspense>
+              </LazyChunkErrorBoundary>
+            </div>
+          </div>
+        )}
+        </div>
+      </main>
+
+      {/* 底部 4 主分頁列（黑金機密終端版｜虛擬鍵盤彈出時自動隱藏防遮字，補 safe-area-inset-bottom） */}
+      {!keyboardOpen && (
+        <nav className="z-30 grid grid-cols-4 border-t border-stroke bg-surface/95 backdrop-blur pb-[env(safe-area-inset-bottom)] text-[11px] shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("ideas")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[54px] transition-colors ${
+              activeMobileTab === "ideas" ? "text-gold font-bold" : "text-zinc-400"
+            }`}
+          >
+            {hasActiveRun ? (
+              <Loader2 className="h-5 w-5 animate-spin text-gold" />
+            ) : (
+              <Lightbulb className="h-5 w-5" />
+            )}
+            <span>{t("演變", "Ideas")}</span>
+            {hasPendingDiff && (
+              <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-gold" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("approvals")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[54px] transition-colors ${
+              activeMobileTab === "approvals"
+                ? "text-gold font-bold"
+                : pendingApprovals.length > 0
+                ? "text-gold-light"
+                : "text-zinc-400"
+            }`}
+          >
+            <ShieldAlert
+              className={`h-5 w-5 ${pendingApprovals.length > 0 ? "animate-pulse" : ""}`}
+            />
+            <span>{t("審核", "Approve")} ({pendingApprovals.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("replication")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[54px] transition-colors ${
+              activeMobileTab === "replication" ? "text-gold font-bold" : "text-zinc-400"
+            }`}
+          >
+            <Scissors className="h-5 w-5" />
+            <span>{t("復刻", "Replicate")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("review")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[54px] transition-colors ${
+              activeMobileTab === "review" || activeMobileTab === "canvas"
+                ? "text-gold font-bold"
+                : "text-zinc-400"
+            }`}
+          >
+            <Clapperboard className="h-5 w-5" />
+            <span>{t("審片", "Review")}</span>
+          </button>
+        </nav>
+      )}
+
+      {/* 設定 Bottom Sheet（語言 / 雙模式配色 / 顯示模式 / 雙平台餘額 / 人工核准 / 推播） */}
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[88dvh] overflow-y-auto border-t border-gold-border bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom))] space-y-3.5 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-ink">
+                {t("工作台設定與檢視模式", "Studio Settings & Display")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="chamfer-sm border border-stroke bg-panel p-1 text-zinc-400 hover:border-gold-border hover:text-gold"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-zinc-400">
+                {t("介面語言（Language）", "Interface Language")}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUiLang("en")}
+                  className={`chamfer-sm border py-2 font-semibold transition-colors ${
+                    isEn
+                      ? "border-gold bg-gold/15 text-gold-light"
+                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUiLang("zh-TW")}
+                  className={`chamfer-sm border py-2 font-semibold transition-colors ${
+                    !isEn
+                      ? "border-gold bg-gold/15 text-gold-light"
+                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                  }`}
+                >
+                  繁體中文
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-zinc-400">
+                {t("介面配色主題（黑白灰 × 拉絲暗金）", "Theme (Monochrome × Brushed Gold)")}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUiTheme("dark")}
+                  className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                    uiTheme === "dark"
+                      ? "border-gold bg-gold/15 text-gold-light"
+                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                  }`}
+                >
+                  <Moon className="h-3.5 w-3.5" />
+                  {t("深黑暗金（預設）", "Dark Obsidian Gold")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUiTheme("light")}
+                  className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                    uiTheme === "light"
+                      ? "border-gold bg-gold/15 text-gold-light"
+                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                  }`}
+                >
+                  <Sun className="h-3.5 w-3.5" />
+                  {t("淺白暗金", "Light Alabaster Gold")}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-zinc-400">
+                {t(
+                  "顯示模式（摺疊機外屏↔內屏自動無縫切換，亦可手動鎖定）",
+                  "Layout Mode (Auto mobile/foldable ↔ full desktop canvas)"
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["auto", t("自動偵測", "Auto")],
+                    ["mobile", t("鎖定行動流", "Mobile Shell")],
+                    ["desktop", t("鎖定完整畫布", "Full Canvas")],
+                  ] as Array<[DisplayModePref, string]>
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setDisplayMode(m);
+                      setSettingsOpen(false);
+                    }}
+                    className={`chamfer-sm border py-2.5 font-semibold transition-colors ${
+                      displayMode === m
+                        ? "border-gold bg-gold/15 text-gold-light"
+                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                    }`}
+                  >
+                    {m === "desktop" && <Monitor className="mx-auto mb-0.5 h-3.5 w-3.5" />}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border border-stroke bg-obsidian px-3 py-2 text-[11px] text-zinc-400">
+              <span className="inline-flex items-center gap-1.5">
+                <Radio
+                  className={`h-3.5 w-3.5 ${sseConnected ? "text-gold" : "text-signal"}`}
+                />
+                SSE 即時同步：{sseConnected ? "已連線" : "重連中"}
+              </span>
+              <span className="font-mono-tech text-gold">rev #{revision}</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setPlatformsModalOpen(true);
+                }}
+                className="chamfer-sm flex items-center justify-center gap-1.5 border border-gold-border bg-gold/10 py-2.5 font-semibold text-gold-light hover:bg-gold/20 transition-colors"
+              >
+                <CircularBalanceIcon
+                  veniceActive={veniceConnected}
+                  renoiseActive={Boolean(renoiseStatus?.connected)}
+                  className="h-4 w-4 shrink-0"
+                />
+                雙平台實時餘額
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setTemplateModalOpen(true);
+                }}
+                className="chamfer-sm flex items-center justify-center gap-1.5 border border-stroke bg-panel py-2.5 font-semibold text-ink hover:border-gold-border hover:text-gold transition-colors"
+              >
+                工作流範本庫
+              </button>
+            </div>
+
+            {/* 電影風格 × 鏡頭語言視覺預覽庫入口 */}
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setStyleModalOpen(true);
+              }}
+              className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 font-bold text-gold">
+                  <Film className="h-4 w-4 shrink-0" />
+                  <span>電影風格 × 鏡頭預覽庫</span>
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-ink">
+                  {activeStyle?.activeFilmLook ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Lock className="h-3 w-3 text-gold shrink-0" />
+                      {activeStyle.activeFilmLook.name}
+                      {(activeStyle.activeCameraStyles.length ?? 0) > 0
+                        ? ` ＋ ${activeStyle.activeCameraStyles.length} 種運鏡`
+                        : ""}
+                    </span>
+                  ) : (activeStyle?.activeCameraStyles.length ?? 0) > 0 ? (
+                    `已鎖定 ${activeStyle?.activeCameraStyles.length} 種主力運鏡（點擊選影調）`
+                  ) : (
+                    "點擊視覺預覽 34 套實拍/動漫風格 × 32 種動態運鏡"
+                  )}
+                </div>
+              </div>
+              <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
+                開啟 →
+              </span>
+            </button>
+
+            {/* 黑金製片工坊（角色道具合圖減負 ＆ 完整單集 FFmpeg 零扣費串片） */}
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setProductionModalOpen(true, "composite");
+              }}
+              className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 font-bold text-gold">
+                  <Wand2 className="h-4 w-4 shrink-0" />
+                  <span>製片工坊（合圖 ＆ 串片）</span>
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-ink">
+                  雙庫多圖合圖減負入庫 · 單集 FFmpeg 零扣費串片 MP4
+                </div>
+              </div>
+              <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
+                開啟 →
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                if (!currentProjectId || !projectMeta) return;
+                const next = !projectMeta.settings.requireApprovalForPaidRuns;
+                await api.updateSettings(currentProjectId, { requireApprovalForPaidRuns: next });
+                await refreshProject(currentProjectId, true);
+                pushToast("info", next ? "人工核准閘門已開啟" : "人工核准閘門已關閉");
+              }}
+              className={`chamfer-sm flex w-full items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                projectMeta?.settings.requireApprovalForPaidRuns
+                  ? "border-gold-border bg-gold/10 text-gold-light"
+                  : "border-stroke bg-panel text-zinc-300"
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              外部 Agent 扣費人工核准：
+              {projectMeta?.settings.requireApprovalForPaidRuns ? "ON（安全）" : "OFF"}
+            </button>
+
+            {/* Telegram 零 LLM 深層推播開關與測試按鈕 */}
+            {currentProjectId && projectMeta && (
+              <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+                    <Bell className="h-4 w-4 text-gold" />
+                    Telegram 深層通知（零 LLM）
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyTg}
+                    onClick={async () => {
+                      const next = !projectMeta.settings.telegramNotifyEnabled;
+                      setBusyTg(true);
+                      try {
+                        await api.updateSettings(currentProjectId, {
+                          telegramNotifyEnabled: next,
+                        });
+                        await refreshProject(currentProjectId, true);
+                        pushToast(
+                          "info",
+                          next
+                            ? "已開啟 Telegram 深層推播（審核／成片／演變完成）"
+                            : "已關閉本專案 Telegram 推播"
+                        );
+                      } catch (err) {
+                        pushToast("error", err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusyTg(false);
+                      }
+                    }}
+                    className={`chamfer-sm px-3 py-1 font-mono-tech text-[11px] font-bold transition-colors border ${
+                      projectMeta.settings.telegramNotifyEnabled
+                        ? "border-gold-border bg-gold/20 text-gold"
+                        : "border-stroke bg-obsidian text-zinc-400"
+                    }`}
+                  >
+                    {projectMeta.settings.telegramNotifyEnabled ? "● ON" : "○ OFF"}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                  <span>10 秒防抖，附帶直達審核／審片深層連結</span>
+                  <button
+                    type="button"
+                    disabled={testingTg}
+                    onClick={async () => {
+                      setTestingTg(true);
+                      try {
+                        const res = await api.testTelegramNotify(currentProjectId);
+                        if (res.sent) {
+                          pushToast("success", "已透過 hermes send 發送測試深層連結至 Telegram！");
+                        } else {
+                          pushToast("warn", res.skippedReason || "測試推播未送出");
+                        }
+                      } catch (err) {
+                        pushToast("error", err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setTestingTg(false);
+                      }
+                    }}
+                    className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold/20 disabled:opacity-40 shrink-0 transition-colors"
+                  >
+                    <Send className="h-3 w-3" />
+                    {testingTg ? "發送中..." : "測試推播"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newProjectTitle.trim()) return;
+                await createNewProject(newProjectTitle.trim());
+                setNewProjectTitle("");
+                setSettingsOpen(false);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                value={newProjectTitle}
+                onChange={(e) => setNewProjectTitle(e.target.value)}
+                placeholder="建立新專案名稱..."
+                className="flex-1 border border-stroke bg-obsidian px-3 py-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!newProjectTitle.trim()}
+                className="chamfer-sm inline-flex items-center gap-1 bg-gold px-3.5 py-2 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" />
+                新建
+              </button>
+            </form>
+
+            <div className="border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-400 leading-relaxed">
+              💡{" "}
+              <strong className="text-gold">
+                {t("手機安裝 PWA 建議", "Install Mobile PWA Tip")}
+              </strong>
+              ：
+              {t(
+                "Android（手機／摺疊機）請使用 Chrome →「安裝應用程式」即可啟用全螢幕與系統分享選單；iOS 請用 Safari「加入主畫面」。",
+                "On Android (phones & foldables), use Chrome → 'Install app' for fullscreen & Share Target; on iOS, use Safari → 'Add to Home Screen'."
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 自建 LIVE 切換確認 Bottom Sheet（零 window.confirm） */}
+      {liveConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
+          <div className="chamfer-card signal-border-glow w-full max-w-md border border-signal bg-surface p-4 space-y-3 text-xs">
+            <div className="font-bold text-sm text-signal-bright">切換至 LIVE 正式扣費模式？</div>
+            <p className="text-zinc-300 leading-relaxed">
+              切換後將真實呼叫 Venice AI / Renoise 生成圖片與影片並扣除餘額（想法演變純文字編導不受此開關影響；外部 Agent 送單仍受人工核准保護）。
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setLiveConfirmOpen(false)}
+                className="chamfer-sm border border-stroke py-2.5 text-zinc-300"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleProviderMode("live")}
+                className="chamfer-sm bg-signal py-2.5 font-bold text-white hover:bg-signal-bright"
+              >
+                確認切換 LIVE
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 自建核准扣費二次確認 Bottom Sheet */}
+      {confirmApproveJobId && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
+          <div className="chamfer-card gold-border-glow w-full max-w-md border border-gold-border bg-surface p-4 space-y-3 text-xs">
+            <div className="font-bold text-sm text-gold">確認核准此付費生成任務？</div>
+            <p className="text-zinc-300">
+              核准後將送出任務{" "}
+              <code className="font-mono-tech text-gold-light">{confirmApproveJobId}</code>{" "}
+              執行並產生真實費用／積分消耗。
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmApproveJobId(null)}
+                className="chamfer-sm border border-stroke py-2.5 text-zinc-300"
+              >
+                返回檢查
+              </button>
+              <button
+                type="button"
+                disabled={busyApproveId === confirmApproveJobId}
+                onClick={() => void handleApproveJob(confirmApproveJobId)}
+                className="chamfer-sm bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light"
+              >
+                確定核准執行
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Android Web Share Target 確認 Bottom Sheet（嚴禁自動觸發 yt-dlp 下載！） */}
+      {pendingSharePayload && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
+          <div className="chamfer-card gold-border-glow w-full max-w-md border border-gold-border bg-surface p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-sm text-gold">收到系統分享連結（尚未自動下載）</span>
+              <button
+                type="button"
+                onClick={() => setPendingSharePayload(null)}
+                className="text-zinc-400 hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="border border-stroke bg-obsidian p-2.5 font-mono-tech text-[11px] text-zinc-200 break-all">
+              {pendingSharePayload.url || pendingSharePayload.rawText}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {pendingSharePayload.url && (
+                <button
+                  type="button"
+                  onClick={() => void handleShareToReplication()}
+                  className="chamfer-sm bg-gold py-3 font-bold text-obsidian hover:bg-gold-light min-h-[44px]"
+                >
+                  ✂️ 開始拉片拆解
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleShareToIdeaDraft()}
+                className="chamfer-sm border border-gold-border bg-panel py-3 font-bold text-gold-light hover:bg-gold/15 min-h-[44px]"
+              >
+                💡 存入想法演變草稿
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <TemplateLibraryModal />
+    </div>
+  );
+}
