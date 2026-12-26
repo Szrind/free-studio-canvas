@@ -31,15 +31,19 @@
 
 ### 80% 手機優先導演台（支援摺疊機與全螢幕 PWA）
 
-| 32 種動態運鏡預覽（實機錄影） | 四段想法演變編導 | 一鍵貼連結拉片拆解 | 雙模式配色與人工核准設定 |
+| 34 風格 × 32 運鏡滑動實錄（動圖） | 四段想法演變編導 | 一鍵貼連結拉片拆解 | 雙模式配色與人工核准設定 |
 | :---: | :---: | :---: | :---: |
-| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="手機動態運鏡預覽動圖" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="手機想法演變" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="手機拉片復刻" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="手機雙模式與安全設定" /> |
+| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="手機風格庫與動態運鏡預覽動圖" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="手機想法演變" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="手機拉片復刻" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="手機雙模式與安全設定" /> |
 
 ### 20% 桌機進階視角
 
-| 32 種 60fps 電影鏡頭運鏡圖解庫 | 純 CPU FFmpeg 復刻工作室＆資產匯入 |
+| 34 套電影＆動漫視覺風格庫（21:9 實景卡） | 32 種 60fps 電影鏡頭運鏡圖解庫 |
 | :---: | :---: |
-| <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="桌機 32 運鏡圖解庫" /> | <img src="./docs/screenshots/desktop-replication.png" width="320" alt="桌機復刻工作室" /> |
+| <img src="./docs/screenshots/desktop-film-looks.jpg" alt="桌機 34 套電影與動漫視覺風格庫" /> | <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="桌機 32 運鏡圖解庫" /> |
+
+| 製片工坊（角色道具多圖合圖 ＆ 免費串片） | 純 CPU FFmpeg 復刻工作室＆資產匯入 |
+| :---: | :---: |
+| <img src="./docs/screenshots/desktop-production-studio.jpg" alt="桌機製片工坊角色道具合圖與單集串片" /> | <img src="./docs/screenshots/desktop-replication.png" width="320" alt="桌機復刻工作室" /> |
 
 ---
 

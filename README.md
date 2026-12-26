@@ -31,15 +31,19 @@
 
 ### 80% Mobile Director Shell (Phone / Foldable PWA)
 
-| Live 32 Camera Motions (Animated) | 4-Stage Idea Evolution | One-Tap Video Replication | Dual-Theme & Safety Controls |
+| 34 Looks × 32 Motions (Animated) | 4-Stage Idea Evolution | One-Tap Video Replication | Dual-Theme & Safety Controls |
 | :---: | :---: | :---: | :---: |
-| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="Mobile Live Camera Motions Preview" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="Mobile Idea Evolution" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="Mobile Video Replication" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="Mobile Dual Theme & Cost Guard Settings" /> |
+| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="Mobile Film Looks and Live Camera Motions Preview" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="Mobile Idea Evolution" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="Mobile Video Replication" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="Mobile Dual Theme & Cost Guard Settings" /> |
 
 ### 20% Desktop Director Workbench
 
-| 32 Animated Cinema Camera Viewfinders | FFmpeg Video Replication & Asset Importer |
+| 34 Film & Anime Visual Looks (21:9 Stills) | 32 Animated Cinema Camera Viewfinders |
 | :---: | :---: |
-| <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="Desktop 32 Camera Motions Viewfinder Library" /> | <img src="./docs/screenshots/desktop-replication.png" width="320" alt="Desktop Video Replication Drawer" /> |
+| <img src="./docs/screenshots/desktop-film-looks.jpg" alt="Desktop 34 Film and Anime Visual Style Library" /> | <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="Desktop 32 Camera Motions Viewfinder Library" /> |
+
+| Production Studio (Compositor & Free MP4 Export) | FFmpeg Video Replication & Asset Importer |
+| :---: | :---: |
+| <img src="./docs/screenshots/desktop-production-studio.jpg" alt="Desktop Production Studio Character and Prop Compositor" /> | <img src="./docs/screenshots/desktop-replication.png" width="320" alt="Desktop Video Replication Drawer" /> |
 
 ---
 
