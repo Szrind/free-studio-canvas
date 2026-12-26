@@ -32,7 +32,7 @@
       "kind": "image",
       "mode": "multi_edit",
       "modelId": "seedream-v5-5-edit",
-      "displayName": "Venice Seedream 5.5 Edit（角色＋服裝＋道具多圖合圖減負）",
+      "displayName": "Venice Seedream 5.5 Edit（角色＋服裝＋道具多圖合圖定妝）",
       "endpoint": "/image/multi-edit",
       "maxInputImages": 3,
       "maxPayloadMiB": 32,

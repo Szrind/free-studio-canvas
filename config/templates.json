@@ -380,7 +380,7 @@
     {
       "id": "tpl.character_prop_merge",
       "category": "Stage A · 資產定妝",
-      "name": "角色＋道具多圖合圖減負鏈（Seedream 5.5 Edit）",
+      "name": "角色＋道具多圖合圖定妝鏈（Seedream 5.5 Edit）",
       "summary": "將角色外觀＋服裝＋招牌道具（如復古油燈、手提箱、長大衣）合成單張定妝圖，壓低 HappyWan / Seedance 參考圖張數至 2–3 張內防串臉。",
       "estimatedUsdHint": "~$0.05 / 次",
       "badge": "防串臉必備",
@@ -416,7 +416,7 @@
           "type": "prompt",
           "offset": { "x": 380, "y": 140 },
           "data": {
-            "label": "合圖減負提示詞",
+            "label": "多圖合圖提示詞",
             "sourceTag": "範本預設",
             "content": "將圖1的角色純淨外貌與圖2的服裝造型及招牌道具自然合成為一張完整角色設定圖，精準鎖定五官骨相、布料材質與道具握持比例，純素單色無雜物背景，真實細微皮膚毛孔，無任何文字與水印。",
             "history": []

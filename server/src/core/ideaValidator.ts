@@ -225,7 +225,7 @@ function evaluateShotRisks(
       code: "REF_IMAGE_OVERFLOW",
       severity: "warn",
       message: `單鏡引用 ${refImages.length} 張參考圖（建議 ≤3 張以防臉漂移）`,
-      suggestedFix: "可先以 Seedream 5.5 Edit 合圖減負或拆鏡",
+      suggestedFix: "可先以 Seedream 5.5 Edit 進行多圖合圖定妝或拆鏡",
     });
   }
 

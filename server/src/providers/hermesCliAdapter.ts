@@ -11,7 +11,7 @@ import {
 
 /**
  * Optional Headless Local CLI Agent Adapter (Hermes-compatible CLI, stream-json oneshot mode)
- * - Runs stateless single-turn text generation inside an isolated temp directory with built-in tools & MCP disabled.
+ * - Runs stateless single-turn text generation inside an isolated temp directory; optional toolset can be pinned via HERMES_CLI_TOOLSET.
  */
 export async function invokeHermesCli(
   config: AppConfig,
@@ -27,7 +27,7 @@ export async function invokeHermesCli(
   if (profile && profile !== "default") {
     args.push("-p", profile);
   }
-  const cliToolset = (process.env.HERMES_CLI_TOOLSET || "no_mcp").trim();
+  const cliToolset = (process.env.HERMES_CLI_TOOLSET || "").trim();
   args.push(
     "chat",
     "--query-file",

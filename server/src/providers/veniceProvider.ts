@@ -135,7 +135,7 @@ export class VeniceProvider implements MediaProvider {
       ctx.refImagePaths.length > rules.recommendedMaxRefImages
     ) {
       warnings.push(
-        `參考圖張數 (${ctx.refImagePaths.length}) 超過實戰建議上限 ${rules.recommendedMaxRefImages} 張，建議先以 seedream-v5-5-edit 合圖減負以免串臉。`
+        `參考圖張數 (${ctx.refImagePaths.length}) 超過建議上限 ${rules.recommendedMaxRefImages} 張，建議先用多圖合圖定妝合併參考圖以免人物變形。`
       );
     }
     if (
@@ -257,7 +257,7 @@ export class VeniceProvider implements MediaProvider {
     if (!this.config.veniceApiKey) {
       throw new StudioError(
         "PROVIDER_ERROR",
-        "已啟用正式扣費模式 (LIVE)，但 VPS .env 尚未設定 VENICE_API_KEY。",
+        "已啟用正式扣費模式 (LIVE)，但主機 .env 尚未設定 VENICE_API_KEY。",
         502
       );
     }

@@ -223,7 +223,9 @@ export function ReplicationDrawer() {
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">最短鏡頭秒數</span>
+                <span className="text-[11px] text-zinc-400">
+                  {t("最短鏡頭秒數", "Min Shot (s)")}
+                </span>
                 <input
                   value={minShot}
                   onChange={(e) => setMinShot(e.target.value)}
@@ -237,16 +239,16 @@ export function ReplicationDrawer() {
             <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <Upload className="h-3.5 w-3.5 text-gold" />
-                上傳本地影片（.mp4 / .mov）
+                {t("上傳本地影片（.mp4 / .mov）", "Upload Local Video (.mp4 / .mov)")}
               </div>
               <label className="flex cursor-pointer items-center justify-center rounded-sm border border-dashed border-stroke bg-obsidian/80 py-5 text-zinc-400 hover:border-gold hover:text-ink transition-colors duration-100">
                 {busy ? (
                   <span className="inline-flex items-center gap-2 text-gold">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    正在拆鏡與打包 2x2 拼圖...
+                    {t("正在拆鏡與打包 2x2 拼圖...", "Detecting cuts & building 2x2 sheets...")}
                   </span>
                 ) : (
-                  <span>點擊選擇本地 .mp4 檔案開始拆解</span>
+                  <span>{t("點擊選擇本地 .mp4 檔案開始拆解", "Click to select a local .mp4 file")}</span>
                 )}
                 <input
                   type="file"
@@ -275,7 +277,7 @@ export function ReplicationDrawer() {
                 onClick={() => handleAnalyzeUrlOrPath("url")}
                 className="chamfer-sm w-full bg-gold py-2 font-semibold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors duration-100"
               >
-                {busy ? "處理中..." : "下載並自動拉片拆解"}
+                {busy ? t("處理中...", "Processing...") : t("下載並自動影片拆解", "Download & Start Breakdown")}
               </button>
             </div>
 

@@ -71,6 +71,7 @@ curl -fsS http://127.0.0.1:41730/api/health
 - **Renoise OAuth or `run_node` approval link points to `127.0.0.1` on phone**: Set `PUBLIC_BASE_URL` in `.env` to your actual HTTPS studio URL (e.g., `https://studio.yourdomain.com` or your Tailscale Serve HTTPS URL) and **restart the server** before clicking **Connect Renoise**.
 - **Canvas SSE freezes or `<video>` / `<img>` returns `401` behind Nginx / Caddy**:
   - Pass `X-Forwarded-Proto $scheme` (so the `fsc_auth` HttpOnly cookie gets the `Secure` attribute cleanly over HTTPS).
+  - Have your proxy set `X-Forwarded-Host` to the public host. Same-host proxies (Tailscale Serve / local Caddy arriving over loopback) are trusted automatically; if a non-loopback proxy (Docker bridge or separate VM) **rewrites `Host` to a loopback address**, also set `TRUST_PROXY=true` in `.env` so browser requests carrying `Origin` are not blocked with `403 FORBIDDEN_ORIGIN`.
   - Disable proxy buffering on `/api/` so SSE real-time events stream immediately (`proxy_buffering off;` and `proxy_read_timeout 3600s;` in Nginx).
   - Never strip `Set-Cookie` headers on `/api/` responses.
 - **API rejects `?token=` in query strings (`401`)**:

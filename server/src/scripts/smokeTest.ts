@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { StoryboardPayload } from "@studio/shared";
 import { createAppServer } from "../index.js";
+import { sanitizeClientErrorMessage } from "../core/errorSanitize.js";
+import { isBlockedIp, resolveSafeRedirectChain } from "../core/externalUrlGuard.js";
 import { runMediaTool } from "../core/execTool.js";
 import { StudioEventBus } from "../core/eventBus.js";
 import { IdeaStore } from "../core/ideaStore.js";
@@ -134,7 +136,140 @@ async function main() {
         200,
         "帶 fsc_auth HttpOnly Cookie 呼叫 API 應通過認證"
       );
+
+      // 0c. X-Forwarded-Host 信任邊界：預設 TRUST_PROXY=false 時，非 loopback 來源偽造 Origin + XFH 必須 403；loopback 代理同源應放行 200
+      if (!config.trustProxy) {
+        const spoofXfh = await app.inject({
+          method: "GET",
+          url: "/api/projects",
+          remoteAddress: "203.0.113.50",
+          headers: {
+            host: "127.0.0.1:41730",
+            origin: "https://spoof.example",
+            "x-forwarded-host": "spoof.example",
+            authorization: `Bearer ${config.authToken}`,
+          },
+        });
+        assert.equal(
+          spoofXfh.statusCode,
+          403,
+          "非 loopback peer 偽造 Origin + X-Forwarded-Host（TRUST_PROXY=false）必須回 403"
+        );
+
+        const loopbackXfh = await app.inject({
+          method: "GET",
+          url: "/api/projects",
+          remoteAddress: "127.0.0.1",
+          headers: {
+            host: "127.0.0.1:41730",
+            origin: "https://studio.example.com",
+            "x-forwarded-host": "studio.example.com",
+            authorization: `Bearer ${config.authToken}`,
+          },
+        });
+        assert.equal(
+          loopbackXfh.statusCode,
+          200,
+          "本機 loopback 反向代理帶匹配 Origin + X-Forwarded-Host 應放行 200"
+        );
+
+        const ipv4MappedLoopbackXfh = await app.inject({
+          method: "GET",
+          url: "/api/projects",
+          remoteAddress: "::ffff:127.0.0.1",
+          headers: {
+            host: "127.0.0.1:41730",
+            origin: "https://studio.example.com",
+            "x-forwarded-host": "studio.example.com",
+            authorization: `Bearer ${config.authToken}`,
+          },
+        });
+        assert.equal(
+          ipv4MappedLoopbackXfh.statusCode,
+          200,
+          "IPv4-mapped loopback peer (::ffff:127.0.0.1) 帶匹配 Origin + XFH 應放行 200"
+        );
+      }
     }
+
+    // 0d. Fastify 原生 4xx 保留、未知路由 404、錯誤脫敏與 SSRF 強化檢查
+    const malformedJsonRes = await fetch(`${address}/api/projects`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad json",
+    });
+    assert.equal(
+      malformedJsonRes.status,
+      400,
+      "malformed JSON 必須保留 Fastify 原生 400，不可吞成 500"
+    );
+    const malformedBody = (await malformedJsonRes.json()) as {
+      error?: { code?: string; requestId?: string };
+    };
+    assert.equal(malformedBody.error?.code, "FST_ERR_CTP_INVALID_JSON_BODY");
+    assert.ok(malformedBody.error?.requestId, "4xx 錯誤回應應附帶 requestId");
+
+    const badMediaTypeRes = await fetch(`${address}/api/projects`, {
+      method: "POST",
+      headers: { "Content-Type": "text/xml" },
+      body: "<project/>",
+    });
+    assert.equal(badMediaTypeRes.status, 415, "不支援的 Content-Type (text/xml) 應回 415");
+
+    const unknownRouteRes = await fetch(`${address}/api/does-not-exist-xyz`);
+    assert.equal(unknownRouteRes.status, 404, "未知 API 路由應回 404");
+
+    const sampleForwardWin = ["D:", "Work", "demo", "forward.txt"].join("/");
+    const sampleBasicAuth = `https://demo:${"secretpass"}@proxy.example.com/bot123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ123/send?token=abc123&refresh_token=ref999&client_secret=sec888`;
+    const sanitized = sanitizeClientErrorMessage(
+      new Error(
+        `spawn failed at /root/secret/a.txt and /proc/self/environ and /app/data/x and C:\\Users\\demo\\k.txt and ${sampleForwardWin} and \\\\srv\\share\\f and ../../.env and /custom-vol/studio/file.txt via ${sampleBasicAuth} Bearer SuperSecretToken99`
+      ),
+      [tmpData, "/custom-vol/studio"]
+    );
+    assert.ok(!sanitized.includes("/root/secret"), "錯誤脫敏應移除 /root 路徑");
+    assert.ok(!sanitized.includes("/proc/self"), "錯誤脫敏應移除 /proc 路徑");
+    assert.ok(!sanitized.includes("/app/data"), "錯誤脫敏應移除 /app 路徑");
+    assert.ok(!sanitized.includes("C:\\Users\\demo"), "錯誤脫敏應移除 Windows 反斜線路徑");
+    assert.ok(!sanitized.includes(sampleForwardWin), "錯誤脫敏應移除 Windows 正斜線路徑");
+    assert.ok(!sanitized.includes("\\\\srv\\share"), "錯誤脫敏應移除 UNC 路徑");
+    assert.ok(!sanitized.includes("../../.env"), "錯誤脫敏應移除相對遍歷路徑");
+    assert.ok(!sanitized.includes("/custom-vol/studio"), "錯誤脫敏應移除自訂 extraPaths 路徑");
+    assert.ok(!sanitized.includes("secretpass"), "錯誤脫敏應遮蔽 URL Basic Auth 帳密");
+    assert.ok(!sanitized.includes("ABCDEFGHIJKLMNOPQRSTUVWXYZ123"), "錯誤脫敏應遮蔽 Telegram Bot Token");
+    assert.ok(
+      !sanitized.includes("abc123") && !sanitized.includes("ref999") && !sanitized.includes("sec888"),
+      "錯誤脫敏應遮蔽查詢 token / refresh_token / client_secret"
+    );
+    assert.ok(!sanitized.includes("SuperSecretToken99"), "錯誤脫敏應遮蔽 Bearer 憑證");
+    assert.ok(!sanitized.includes("http<path>"), "Windows 路徑正則不可誤毀 https:// URL");
+    assert.ok(
+      sanitized.includes(
+        "https://<redacted>@proxy.example.com/bot<redacted>/send?token=<redacted>&refresh_token=<redacted>&client_secret=<redacted>"
+      ),
+      `錯誤脫敏應完整保留 URL 結構並精準遮蔽各憑證段落，實際輸出：${sanitized}`
+    );
+
+    for (const blockedIp of [
+      "192.0.2.1",
+      "198.51.100.1",
+      "203.0.113.1",
+      "192.88.99.1",
+      "2001:db8::1",
+      "2001::1",
+      "2002::1",
+      "::ffff:0:127.0.0.1",
+      "8abc.8.8.8",
+      "127.0.0.1",
+      "169.254.169.254",
+      "64:ff9b::169.254.169.254",
+    ]) {
+      assert.equal(isBlockedIp(blockedIp), true, `SSRF 防護應阻擋 ${blockedIp}`);
+    }
+    await assert.rejects(
+      () => resolveSafeRedirectChain("http://192.0.2.1/video.mp4"),
+      /SSRF|拒絕|攔截/
+    );
 
     // 1. Health, Presets & Venice Status
     const health = await rawFetch(`${address}/api/health`).then((r) => r.json()) as {

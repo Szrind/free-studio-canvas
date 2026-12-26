@@ -58,7 +58,7 @@ Follow these exact steps when helping a user install Free Studio Canvas on their
    - **4-Stage Idea Evolution (text director)**: Set `IDEA_AGENT_MODE=live`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in `.env` (works with OpenAI, OpenRouter, Gemini OpenAI endpoint, DeepSeek, Venice text models, or local Ollama/vLLM).
    - **Media Generation (optional)**:
      - Venice AI: set `VENICE_API_KEY` in `.env` (`chmod 600 .env`).
-     - Renoise AI: click **Platforms & Balance → Connect Renoise** in the web UI for official OAuth 2.1 login.
+     - Renoise AI: click **Provider Connections & Balances** (`平台餘額`) **→ Connect Renoise** in the web UI for official OAuth 2.1 login.
      - Other platforms (Fal / Replicate / Kling / ComfyUI): jump to **Mode 3**.
    - **Mobile Push Notifications (optional, zero-LLM)**: Set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (or `NOTIFY_WEBHOOK_URL` for Discord/ntfy/Bark) and `PUBLIC_BASE_URL`, then restart the server.
 
@@ -68,7 +68,7 @@ Follow these exact steps when helping a user install Free Studio Canvas on their
    - **NEVER** expose an unauthenticated server on `0.0.0.0` (the server blocks startup automatically with `[SECURITY BLOCK] Refusing to bind 0.0.0.0 without STUDIO_AUTH_TOKEN.`).
 
 6. **Register the 26 MCP tools in the user's Agent**
-   - Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp` locally or `https://YOUR_STUDIO_URL/mcp` remotely with `Authorization: Bearer <STUDIO_AUTH_TOKEN>`) or stdio proxy (`npm run mcp:stdio`, which forwards directly to `/mcp` with identical input/output contracts). Copy templates from `references/mcp-client-configs.md`.
+   - Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp` locally or `YOUR_STUDIO_URL/mcp` remotely — `YOUR_STUDIO_URL` already includes the scheme, e.g. `https://studio.yourdomain.com` — with `Authorization: Bearer <STUDIO_AUTH_TOKEN>`) or stdio proxy (`npm run mcp:stdio`, which forwards directly to `/mcp` with identical input/output contracts). Copy templates from `references/mcp-client-configs.md`.
 
 ---
 

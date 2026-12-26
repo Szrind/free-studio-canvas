@@ -98,7 +98,7 @@ class StdioMcpHarness {
     const res = await this.request("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "mcp-contract-test", version: "0.1.2" },
+      clientInfo: { name: "mcp-contract-test", version: "0.1.3" },
     });
     assert.ok(res.result, "stdio MCP initialize 應成功回傳 result");
     this.notify("notifications/initialized");
@@ -164,7 +164,7 @@ async function createHttpMcpClient(baseUrl: string, token: string) {
       params: {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "http-contract-test", version: "0.1.2" },
+        clientInfo: { name: "http-contract-test", version: "0.1.3" },
       },
     }),
   });

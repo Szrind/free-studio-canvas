@@ -214,7 +214,7 @@ export class AgentRunManager {
           ? "MOCK 測試模式就緒"
           : !hermesBinOk
           ? `找不到 Hermes CLI (${cfg.hermesBin})`
-          : `本機 CLI 無工具隔離模式 · 預設 ${cfg.hermesDefaultModel}`,
+          : `本機 CLI 單輪隔離模式 · 預設 ${cfg.hermesDefaultModel}`,
         lastCheckedAt: checkedAt,
       });
     }
@@ -222,9 +222,9 @@ export class AgentRunManager {
     if (cfg.agyBin) {
       const agyBinOk = isMock ? true : await fileExists(cfg.agyBin);
       let proxyOk = true;
-      if (!isMock && cfg.agyWarpProxyUrl) {
+      if (!isMock && cfg.cliHttpProxyUrl) {
         try {
-          const u = new URL(cfg.agyWarpProxyUrl);
+          const u = new URL(cfg.cliHttpProxyUrl);
           const defaultPort = u.protocol === "https:" ? 443 : 80;
           proxyOk = await checkTcpOpen(u.hostname, Number(u.port) || defaultPort, 300);
         } catch {
@@ -253,7 +253,7 @@ export class AgentRunManager {
           : !agyBinOk
           ? `找不到 AGY CLI (${cfg.agyBin})`
           : !proxyOk
-          ? `選配代理 (${cfg.agyWarpProxyUrl}) 未就緒`
+          ? `選配代理 (${cfg.cliHttpProxyUrl}) 未就緒`
           : `本機沙盒唯讀模式 · 預設 ${cfg.agyDefaultModel}`,
         lastCheckedAt: checkedAt,
       });

@@ -106,7 +106,7 @@ docker compose up -d --build
 
 ## 26 支 MCP 工具一覽
 
-可透過 Streamable HTTP（本機 `http://127.0.0.1:41730/mcp` 或遠端 `https://YOUR_STUDIO_URL/mcp`）或 stdio 代理（`npm run mcp:stdio`，與 HTTP 共用完全相同的嚴格輸入驗證與輸出契約）接入。各家 Agent 即貼即用設定檔見 [`references/mcp-client-configs.md`](./references/mcp-client-configs.md)。
+可透過 Streamable HTTP（本機 `http://127.0.0.1:41730/mcp` 或遠端 `YOUR_STUDIO_URL/mcp`，其中 `YOUR_STUDIO_URL` 已含協定如 `https://studio.yourdomain.com`）或 stdio 代理（`npm run mcp:stdio`，與 HTTP 共用完全相同的嚴格輸入驗證與輸出契約）接入。各家 Agent 即貼即用設定檔見 [`references/mcp-client-configs.md`](./references/mcp-client-configs.md)。
 
 - **專案與無限畫布（7 支）**：`list_projects`、`create_project`、`get_project_state`、`get_canvas`、`upsert_nodes`、`connect_edges`、`import_asset`
 - **拉片復刻、扣費審核與媒體讀取（6 支）**：`analyze_reference_video`、`build_canvas_from_analysis`、`quote_generation`、`run_node`、`get_job_status`、`get_media_path`

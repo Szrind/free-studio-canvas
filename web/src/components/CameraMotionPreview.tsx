@@ -1035,12 +1035,12 @@ export function CameraMotionPreview({
         )}
       </svg>
 
-      {/* HUD 微型標牌 */}
-      <div className="pointer-events-none absolute top-1.5 left-2 flex items-center gap-1.5 font-mono-tech text-[9px]">
+      {/* HUD 微型標牌（內縮避開四角戰術折角線，避免文字與角標重疊） */}
+      <div className="pointer-events-none absolute top-2.5 left-3.5 flex items-center gap-1.5 font-mono-tech text-[9px] leading-none">
         <span className="h-1.5 w-1.5 rounded-full bg-signal animate-pulse" />
         <span className="text-gold font-bold tracking-wider">{hud.code}</span>
       </div>
-      <div className="pointer-events-none absolute bottom-1.5 right-2 font-mono-tech text-[9px] text-zinc-400">
+      <div className="pointer-events-none absolute bottom-2.5 right-3.5 font-mono-tech text-[9px] leading-none text-zinc-400">
         {hud.view} · 21:9
       </div>
     </div>

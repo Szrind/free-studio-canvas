@@ -4,6 +4,7 @@ import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createStudioMcpServer, type McpServerDeps } from "./tools.js";
+import { sanitizeClientErrorMessage } from "../core/errorSanitize.js";
 
 interface McpSessionEntry {
   server: Server;
@@ -11,7 +12,7 @@ interface McpSessionEntry {
 }
 
 /**
- * 掛載 Streamable HTTP MCP 端點至 `/mcp`（支援多客戶端並發 session，例如 Hermes + AGY 同時連線）
+ * 掛載 Streamable HTTP MCP 端點至 `/mcp`（支援多客戶端並發 session，例如 Claude Code / Cursor / Hermes 同時連線）
  */
 export async function registerMcpHttpEndpoint(
   app: FastifyInstance,
@@ -81,6 +82,7 @@ export async function registerMcpHttpEndpoint(
         })
       );
     } catch (err) {
+      app.log.error({ err, reqId: req.id }, "unhandled mcp error");
       if (!rawRes.headersSent) {
         rawRes.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
         rawRes.end(
@@ -88,7 +90,8 @@ export async function registerMcpHttpEndpoint(
             jsonrpc: "2.0",
             error: {
               code: -32603,
-              message: err instanceof Error ? err.message : "MCP 伺服器內部錯誤",
+              message: sanitizeClientErrorMessage(err, [deps.store.config.dataDir]),
+              data: { requestId: String(req.id) },
             },
             id: null,
           })

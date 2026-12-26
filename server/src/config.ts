@@ -20,6 +20,8 @@ export interface AppConfig {
   port: number;
   authToken: string;
   allowUnauthRemote: boolean;
+  /** 僅在服務位於信任的反向代理之後時為 true；為 false 時只採信來自本機 (loopback) 的 X-Forwarded-Host */
+  trustProxy: boolean;
   allowedOrigins: string[];
   publicBaseUrl: string;
   dataDir: string;
@@ -50,8 +52,8 @@ export interface AppConfig {
   agyBin: string;
   hermesDefaultModel: string;
   agyDefaultModel: string;
-  agyWarpProxyUrl: string;
-  agyWarpSocksUrl: string;
+  cliHttpProxyUrl: string;
+  cliSocksProxyUrl: string;
   // 原生手機通知（零 LLM，支援標準 Telegram Bot API 或通用 Webhook）
   telegramBotToken: string;
   telegramChatId: string;
@@ -101,6 +103,7 @@ export function loadConfig(): AppConfig {
     port,
     authToken: (process.env.STUDIO_AUTH_TOKEN || "").trim(),
     allowUnauthRemote: process.env.ALLOW_UNAUTH_REMOTE === "true",
+    trustProxy: process.env.TRUST_PROXY === "true",
     allowedOrigins,
     publicBaseUrl: (
       process.env.PUBLIC_BASE_URL || `http://127.0.0.1:${port}`
@@ -142,8 +145,8 @@ export function loadConfig(): AppConfig {
     agyBin: (process.env.AGY_BIN || "").trim(),
     hermesDefaultModel: (process.env.HERMES_DEFAULT_MODEL || "default").trim(),
     agyDefaultModel: (process.env.AGY_DEFAULT_MODEL || "default").trim(),
-    agyWarpProxyUrl: (process.env.AGY_WARP_PROXY_URL || "").trim(),
-    agyWarpSocksUrl: (process.env.AGY_WARP_SOCKS_URL || "").trim(),
+    cliHttpProxyUrl: (process.env.CLI_HTTP_PROXY_URL || "").trim(),
+    cliSocksProxyUrl: (process.env.CLI_SOCKS_PROXY_URL || "").trim(),
     telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || "").trim(),
     telegramChatId: (process.env.TELEGRAM_CHAT_ID || "").trim(),
     notifyWebhookUrl: (process.env.NOTIFY_WEBHOOK_URL || "").trim(),

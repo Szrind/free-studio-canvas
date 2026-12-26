@@ -429,7 +429,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         analyses: state.analyses,
         manifest: state.manifest,
         activeStyle: state.activeStyle ?? null,
-        lastSyncNotice: `已同步 rev #${canvas.revision}（${canvas.updatedBy}）`,
+        lastSyncNotice: `已同步 v${canvas.revision}（${canvas.updatedBy}）`,
       });
     } catch (err) {
       get().pushToast(

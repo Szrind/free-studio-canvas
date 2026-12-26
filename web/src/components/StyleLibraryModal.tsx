@@ -508,7 +508,7 @@ export function StyleLibraryModal() {
                   )}
                   <div className="min-w-0">
                     <div className="truncate text-[11px] font-bold text-ink max-w-[180px]">
-                      {lockedLook.name}
+                      {isEn && lockedLook.enName ? lockedLook.enName : lockedLook.name}
                     </div>
                     <div className="truncate font-mono-tech text-[9px] text-gold max-w-[180px]">
                       {lockedLook.mediumType === "anime_2d"
@@ -533,10 +533,10 @@ export function StyleLibraryModal() {
                   disabled={busy}
                   onClick={() => void handleToggleCamera(cam.id)}
                   title="點擊移除此運鏡"
-                  className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-2 py-1 text-[11px] font-semibold text-gold-light hover:bg-signal/15 hover:border-signal hover:text-signal-bright transition-colors"
+                  className="chamfer-sm inline-flex items-center gap-1 whitespace-nowrap border border-gold-border bg-gold/15 px-2 py-1 text-[11px] font-semibold text-gold-light hover:bg-signal/15 hover:border-signal hover:text-signal-bright transition-colors"
                 >
                   <Camera className="h-3 w-3" />
-                  <span>{cam.name}</span>
+                  <span>{isEn && cam.enName ? cam.enName : cam.name}</span>
                   <X className="h-3 w-3 opacity-80" />
                 </button>
               ))}
@@ -583,41 +583,41 @@ export function StyleLibraryModal() {
           <button
             type="button"
             onClick={() => setTab("looks")}
-            className={`flex items-center justify-center gap-1.5 py-2.5 font-bold transition-colors ${
+            className={`flex items-center justify-center gap-1 px-1.5 py-2.5 font-bold transition-colors whitespace-nowrap text-[11px] sm:text-xs ${
               tab === "looks"
                 ? "border-b-2 border-gold bg-gold/10 text-gold"
                 : "text-zinc-400 hover:text-ink"
             }`}
           >
-            <Film className="h-3.5 w-3.5" />
-            <span>{t("電影＆動漫風格", "Film & Anime Looks")} ({allLooks.length})</span>
+            <Film className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("電影動漫風格", "Film Looks")} ({allLooks.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("cameras")}
-            className={`flex items-center justify-center gap-1.5 py-2.5 font-bold transition-colors ${
+            className={`flex items-center justify-center gap-1 px-1.5 py-2.5 font-bold transition-colors whitespace-nowrap text-[11px] sm:text-xs ${
               tab === "cameras"
                 ? "border-b-2 border-gold bg-gold/10 text-gold"
                 : "text-zinc-400 hover:text-ink"
             }`}
           >
-            <Camera className="h-3.5 w-3.5" />
-            <span>
-              {t("鏡頭運鏡語言", "Camera Motions")} ({allCameras.length})
+            <Camera className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {t("鏡頭運鏡", "Cameras")} ({allCameras.length})
               {lockedCameraIds.length > 0 ? ` · ${lockedCameraIds.length}/${MAX_LOCKED_CAMERAS}` : ""}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setTab("custom")}
-            className={`flex items-center justify-center gap-1.5 py-2.5 font-bold transition-colors ${
+            className={`flex items-center justify-center gap-1 px-1.5 py-2.5 font-bold transition-colors whitespace-nowrap text-[11px] sm:text-xs ${
               tab === "custom"
                 ? "border-b-2 border-gold bg-gold/10 text-gold"
                 : "text-zinc-400 hover:text-ink"
             }`}
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>自訂風格 ＆ 導演補充</span>
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("自訂風格", "Custom")}</span>
           </button>
         </div>
 
@@ -1130,8 +1130,8 @@ export function StyleLibraryModal() {
                         </div>
 
                         <div className="flex w-full items-center justify-between gap-2 border-t border-stroke/80 bg-obsidian/60 px-3 py-2 text-[11px] font-bold">
-                          <span className={isSelected ? "text-gold" : "text-zinc-400"}>
-                            {isSelected ? "✓ 已鎖定為主力運鏡" : "點擊加入主力運鏡"}
+                          <span className={`whitespace-nowrap ${isSelected ? "text-gold" : "text-zinc-400"}`}>
+                            {isSelected ? t("✓ 已鎖定", "✓ Locked") : t("點擊加入主力運鏡", "Click to lock")}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
                             <button

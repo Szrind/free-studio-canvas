@@ -39,6 +39,7 @@ import { api, type PipelineTakeItem } from "../api";
 import { useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore, type DisplayModePref } from "../ideaStore";
+import { formatFriendlyModelName, resolveFriendlyModelName } from "../utils/modelDisplay";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
 import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
@@ -132,9 +133,11 @@ export function MobileShell() {
       const res = await api.listProjectTakes(currentProjectId, scopeParam);
       setPipelineTakes(res.takes);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const enNow = useStudioStore.getState().uiLang === "en";
       pushToast(
         "error",
-        `載入成片審片流失敗：${err instanceof Error ? err.message : String(err)}`
+        enNow ? `Failed to load review takes: ${msg}` : `載入成片審片流失敗：${msg}`
       );
     } finally {
       setLoadingTakes(false);
@@ -174,13 +177,13 @@ export function MobileShell() {
       const match = text.match(/https?:\/\/[^\s"'<>]+/i);
       const extracted = match ? match[0] : text;
       if (!extracted) {
-        pushToast("warn", "剪貼簿目前為空，請先複製影片連結");
+        pushToast("warn", t("剪貼簿目前為空，請先複製影片連結", "Clipboard is empty — copy a video link first"));
         return;
       }
       setSourceUrl(extracted);
-      pushToast("success", "已貼上連結，確認後點擊「開始拉片拆解」！");
+      pushToast("success", t("已貼上連結，確認後點擊「開始影片拆解」！", "Link pasted — tap 'Start Video Breakdown' when ready!"));
     } catch {
-      pushToast("warn", "瀏覽器未授權直接讀取剪貼簿，請直接長按下方輸入框貼上");
+      pushToast("warn", t("瀏覽器未授權直接讀取剪貼簿，請直接長按下方輸入框貼上", "Clipboard read blocked — long-press the input box below to paste"));
     }
   };
 
@@ -198,7 +201,10 @@ export function MobileShell() {
       setRepSubTab("results");
       pushToast(
         "success",
-        `拉片完成！切出 ${res.shots.length} 鏡與 ${res.contactSheets.length} 張 2x2 拼圖`
+        t(
+          `拆解完成！切出 ${res.shots.length} 鏡與 ${res.contactSheets.length} 張 2x2 拼圖`,
+          `Breakdown complete! ${res.shots.length} shots & ${res.contactSheets.length} 2x2 contact sheets`
+        )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -219,7 +225,10 @@ export function MobileShell() {
       const res = await api.analyzeVideoUpload(currentProjectId, fd);
       await refreshProject(currentProjectId, true);
       setRepSubTab("results");
-      pushToast("success", `上傳拉片完成！偵測 ${res.shots.length} 鏡`);
+      pushToast(
+        "success",
+        t(`上傳拆解完成！偵測 ${res.shots.length} 鏡`, `Upload breakdown complete! ${res.shots.length} shots detected`)
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -235,7 +244,7 @@ export function MobileShell() {
       await api.approveJob(currentProjectId, jobId);
       await refreshProject(currentProjectId, true);
       setConfirmApproveJobId(null);
-      pushToast("success", `已核准任務 ${jobId}，開始生成！`);
+      pushToast("success", t(`已核准任務 ${jobId}，開始生成！`, `Approved job ${jobId} — generation started!`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -247,9 +256,13 @@ export function MobileShell() {
     if (!currentProjectId) return;
     setBusyApproveId(jobId);
     try {
-      await api.rejectJob(currentProjectId, jobId, "使用者於行動端審核頁駁回");
+      await api.rejectJob(
+        currentProjectId,
+        jobId,
+        t("使用者於行動端審核頁駁回", "Rejected by user from mobile approval queue")
+      );
       await refreshProject(currentProjectId, true);
-      pushToast("info", `已駁回任務 ${jobId}（未扣款）`);
+      pushToast("info", t(`已駁回任務 ${jobId}（未扣款）`, `Rejected job ${jobId} (no charge)`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -264,7 +277,9 @@ export function MobileShell() {
       setLiveConfirmOpen(false);
       pushToast(
         next === "live" ? "warn" : "info",
-        next === "live" ? "已切換至 LIVE 正式扣費模式" : "已切回 MOCK 零扣費測試模式"
+        next === "live"
+          ? t("已切換至 LIVE 正式扣費模式", "Switched to LIVE paid mode")
+          : t("已切回 MOCK 零扣費測試模式", "Switched back to zero-cost MOCK mode")
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -292,23 +307,23 @@ export function MobileShell() {
     if (!targetIdeaId) {
       targetIdeaId = await createIdeaAndSelect(
         currentProjectId,
-        pendingSharePayload.title.slice(0, 24) || "分享靈感草稿"
+        pendingSharePayload.title.slice(0, 24) || t("分享靈感草稿", "Shared Idea Draft")
       );
     }
     if (targetIdeaId) {
       const prev = useIdeaStore.getState().inputDrafts[`${targetIdeaId}:prose`] || "";
       setInputDraft(targetIdeaId, "prose", prev ? `${prev}\n\n${text}` : text);
       setActiveStage("prose");
-      pushToast("success", "已將分享連結與筆記存入想法演變草稿！");
+      pushToast("success", t("已將分享連結與筆記存入想法演變草稿！", "Saved shared link & notes into Idea Draft!"));
     }
   };
 
   const activeProjectName =
     projects.find((p) => p.projectId === currentProjectId)?.name ||
     projectMeta?.name ||
-    "選擇專案";
+    t("選擇專案", "Select Project");
   const activeEpisodeName =
-    episodes.find((e) => e.episodeId === currentEpisodeId)?.name || "主畫布";
+    episodes.find((e) => e.episodeId === currentEpisodeId)?.name || t("主畫布", "Main Canvas");
   const veniceConnected = Boolean(veniceStatus?.configured ?? health?.veniceConfigured);
 
   return (
@@ -320,7 +335,7 @@ export function MobileShell() {
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              title="開啟側面欄（專案與集數子畫布）"
+              title={t("開啟側面欄（專案與集數子畫布）", "Toggle Sidebar (Projects & Episodes)")}
               className={`chamfer-sm inline-flex items-center justify-center border p-2 shrink-0 min-h-[36px] min-w-[36px] transition-colors ${
                 sidebarOpen
                   ? "border-gold bg-gold text-obsidian"
@@ -454,19 +469,19 @@ export function MobileShell() {
                     className="chamfer-card gold-border-glow border border-gold-border bg-panel p-4 space-y-3 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-ink">
-                          {job.nodeId} · {job.modelId}
+                      <div className="min-w-0">
+                        <div className="font-bold text-ink truncate" title={`${job.nodeId} · ${job.modelId}`}>
+                          {job.nodeId} · {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
                         </div>
                         <div className="font-mono-tech text-[11px] text-zinc-400">
-                          發起：<span className="text-gold">{job.requestedBy}</span> ·{" "}
+                          {t("發起：", "By: ")}<span className="text-gold">{job.requestedBy}</span> ·{" "}
                           {job.providerMode.toUpperCase()}
                         </div>
                       </div>
-                      <div className="chamfer-sm border border-gold-border bg-gold/10 px-2.5 py-1 text-right">
+                      <div className="chamfer-sm border border-gold-border bg-gold/10 px-2.5 py-1 text-right shrink-0">
                         <div className="font-mono-tech font-bold text-gold">
                           {job.provider === "renoise" && typeof job.estimatedCredits === "number"
-                            ? `${job.estimatedCredits} 積分`
+                            ? `${job.estimatedCredits} ${t("積分", "pts")}`
                             : `$${job.estimatedUsd.toFixed(4)}`}
                         </div>
                       </div>
@@ -484,7 +499,7 @@ export function MobileShell() {
                     )}
 
                     <div className="max-h-28 overflow-y-auto whitespace-pre-wrap border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-200">
-                      {job.quoteSnapshot.resolvedPrompt || "（無提示詞）"}
+                      {job.quoteSnapshot.resolvedPrompt || t("（無提示詞）", "(No prompt)")}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
@@ -495,7 +510,7 @@ export function MobileShell() {
                         className="chamfer-sm inline-flex items-center justify-center gap-1 border border-signal/60 bg-signal/15 py-2.5 font-semibold text-signal-bright min-h-[44px] hover:bg-signal/25"
                       >
                         <XCircle className="h-4 w-4" />
-                        駁回
+                        {t("駁回", "Reject")}
                       </button>
                       <button
                         type="button"
@@ -504,7 +519,7 @@ export function MobileShell() {
                         className="chamfer-sm inline-flex items-center justify-center gap-1 bg-gold py-2.5 font-bold text-obsidian min-h-[44px] hover:bg-gold-light"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        核准執行
+                        {t("核准執行", "Approve")}
                       </button>
                     </div>
                   </div>
@@ -519,9 +534,9 @@ export function MobileShell() {
             <div className="grid grid-cols-3 border-b border-stroke bg-surface text-xs shrink-0">
               {(
                 [
-                  ["analyze", "1. 拉片"],
-                  ["results", `2. 拆解 (${analyses.length})`],
-                  ["assets", `3. 資產 (${manifest?.assets.length ?? 0})`],
+                  ["analyze", t("1. 拆解", "1. Import")],
+                  ["results", `${t("2. 分鏡圖", "2. Shots")} (${analyses.length})`],
+                  ["assets", `${t("3. 資產", "3. Assets")} (${manifest?.assets.length ?? 0})`],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -549,7 +564,7 @@ export function MobileShell() {
                     className="chamfer-sm flex w-full items-center justify-center gap-2 border border-gold-border bg-gold/15 py-3.5 text-sm font-bold text-gold-light min-h-[48px] hover:bg-gold/25 transition-colors"
                   >
                     <ClipboardPaste className="h-4 w-4 text-gold" />
-                    貼上剪貼簿影片連結
+                    {t("貼上剪貼簿影片連結", "Paste Video Link from Clipboard")}
                   </button>
 
                   <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5">
@@ -560,7 +575,7 @@ export function MobileShell() {
                     <input
                       value={sourceUrl}
                       onChange={(e) => setSourceUrl(e.target.value)}
-                      placeholder="https://...（支援抖音／B站／YouTube）"
+                      placeholder={t("https://...（支援抖音／B站／YouTube）", "https://... (YouTube, Bilibili, Douyin, etc.)")}
                       className="w-full border border-stroke bg-obsidian px-3 py-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                     />
                     <button
@@ -570,17 +585,19 @@ export function MobileShell() {
                       className="chamfer-sm flex w-full items-center justify-center gap-2 bg-gold py-3 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 min-h-[44px] transition-colors"
                     >
                       {busyRep && <Loader2 className="h-4 w-4 animate-spin" />}
-                      開始下載並自動拉片拆解
+                      {t("開始下載並自動影片拆解", "Download & Start Video Breakdown")}
                     </button>
                   </div>
 
                   <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2">
                     <div className="font-bold text-ink flex items-center gap-1.5">
                       <Upload className="h-4 w-4 text-gold" />
-                      上傳手機本地影片（.mp4 / .mov）
+                      {t("上傳手機本地影片（.mp4 / .mov）", "Upload Local Video (.mp4 / .mov)")}
                     </div>
                     <label className="flex cursor-pointer items-center justify-center border border-dashed border-stroke bg-obsidian py-6 text-zinc-300 hover:border-gold-border hover:text-gold transition-colors">
-                      {busyRep ? "處理中..." : "點擊選擇手機相簿影片"}
+                      {busyRep
+                        ? t("處理中...", "Processing...")
+                        : t("點擊選擇手機相簿影片", "Tap to Choose Video from Device")}
                       <input
                         type="file"
                         accept="video/*"
@@ -597,7 +614,7 @@ export function MobileShell() {
                 <div className="space-y-3">
                   {analyses.length === 0 ? (
                     <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-zinc-500">
-                      尚無拉片紀錄。
+                      {t("尚無影片拆解紀錄。", "No video breakdowns yet.")}
                     </div>
                   ) : (
                     analyses.map((a) => (
@@ -610,13 +627,13 @@ export function MobileShell() {
                             {a.sourceFileName}
                           </div>
                           <span className="font-mono-tech text-gold shrink-0">
-                            {a.shots.length} 鏡 · {a.meta.durationSec}s
+                            {a.shots.length} {t("鏡", "shots")} · {a.meta.durationSec}s
                           </span>
                         </div>
                         {a.audioTrackUrl && (
                           <div className="space-y-1">
                             <div className="flex items-center gap-1 text-[11px] text-zinc-400">
-                              <Music className="h-3.5 w-3.5 text-zinc-200" /> 分離音軌
+                              <Music className="h-3.5 w-3.5 text-zinc-200" /> {t("分離音軌", "Extracted Audio Track")}
                             </div>
                             <audio src={a.audioTrackUrl} controls className="w-full h-9" />
                           </div>
@@ -626,9 +643,9 @@ export function MobileShell() {
                             <div className="flex items-center justify-between text-[11px] text-zinc-400">
                               <span className="inline-flex items-center gap-1">
                                 <Grid2x2 className="h-3.5 w-3.5 text-gold" />
-                                2x2 拼圖 #{g.index}
+                                {t("2x2 拼圖", "2x2 Sheet")} #{g.index}
                               </span>
-                              <span className="text-[10px] text-gold">點擊放大燈箱</span>
+                              <span className="text-[10px] text-gold">{t("點擊放大檢視", "Tap to Zoom")}</span>
                             </div>
                             <img
                               src={g.httpUrl}
@@ -636,9 +653,9 @@ export function MobileShell() {
                               onClick={() =>
                                 openLightbox({
                                   url: g.httpUrl,
-                                  title: `${a.sourceFileName} · 2x2 拼圖 #${g.index}`,
+                                  title: `${a.sourceFileName} · ${t("2x2 拼圖", "2x2 Sheet")} #${g.index}`,
                                   subtitle: g.shotIndices?.length
-                                    ? `涵蓋鏡次：Shots ${g.shotIndices.join(", ")}`
+                                    ? `${t("涵蓋鏡次：", "Shots: ")}${g.shotIndices.join(", ")}`
                                     : undefined,
                                 })
                               }
@@ -655,7 +672,7 @@ export function MobileShell() {
                             >
                               {videoPresets.map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {p.displayName}
+                                  {isEn ? formatFriendlyModelName(p, p.id) : p.displayName}
                                 </option>
                               ))}
                             </select>
@@ -681,7 +698,10 @@ export function MobileShell() {
                                 await refreshProject(currentProjectId, true);
                                 pushToast(
                                   "success",
-                                  `已展開 ${res.createdNodeIds.length} 個畫布節點！`
+                                  t(
+                                    `已展開 ${res.createdNodeIds.length} 個畫布節點！`,
+                                    `Built ${res.createdNodeIds.length} canvas nodes!`
+                                  )
                                 );
                                 setActiveMobileTab("canvas");
                               } catch (err) {
@@ -693,7 +713,7 @@ export function MobileShell() {
                             className="chamfer-sm inline-flex items-center justify-center gap-1.5 bg-gold px-3.5 py-2.5 font-bold text-obsidian hover:bg-gold-light min-h-[44px] transition-colors"
                           >
                             <Wand2 className="h-4 w-4" />
-                            展開畫布
+                            {t("展開畫布", "Build Canvas")}
                           </button>
                         </div>
                       </div>
@@ -715,7 +735,7 @@ export function MobileShell() {
                           : "border-transparent text-zinc-400"
                       }`}
                     >
-                      ☁️ Renoise 雲端庫
+                      {t("☁️ Renoise 雲端庫", "☁️ Renoise Cloud")}
                     </button>
                     <button
                       type="button"
@@ -726,7 +746,7 @@ export function MobileShell() {
                           : "border-transparent text-zinc-400"
                       }`}
                     >
-                      📦 本地資產 ({manifest?.assets.length ?? 0})
+                      {t("📦 本地資產", "📦 Local Assets")} ({manifest?.assets.length ?? 0})
                     </button>
                   </div>
 
@@ -737,7 +757,7 @@ export function MobileShell() {
                       <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2">
                         <div className="flex items-center gap-1.5 font-bold text-gold">
                           <FileJson className="h-4 w-4" />
-                          匯入 Renoise_素材ID對照表.json
+                          {t("匯入 Renoise 素材對照表（JSON）", "Import Renoise Asset Map (JSON)")}
                         </div>
                         <textarea
                           rows={4}
@@ -762,7 +782,13 @@ export function MobileShell() {
                               );
                               await refreshProject(currentProjectId, true);
                               setRenoiseMapText("");
-                              pushToast("success", `成功匯入 ${res.importedCount} 筆 Renoise 資產！`);
+                              pushToast(
+                                "success",
+                                t(
+                                  `成功匯入 ${res.importedCount} 筆 Renoise 資產！`,
+                                  `Imported ${res.importedCount} Renoise assets!`
+                                )
+                              );
                             } catch (err) {
                               pushToast("error", err instanceof Error ? err.message : String(err));
                             } finally {
@@ -771,13 +797,13 @@ export function MobileShell() {
                           }}
                           className="chamfer-sm w-full bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors"
                         >
-                          匯入對照表
+                          {t("匯入對照表", "Import Map")}
                         </button>
                       </div>
 
                       <div className="space-y-1.5">
                         <div className="font-semibold text-zinc-300">
-                          已註冊資產 ({manifest?.assets.length ?? 0})
+                          {t("已註冊資產", "Registered Assets")} ({manifest?.assets.length ?? 0})
                         </div>
                         {(manifest?.assets ?? []).map((a) => (
                           <div
@@ -821,7 +847,7 @@ export function MobileShell() {
                         : "text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    本集
+                    {t("本集", "Episode")}
                   </button>
                   <button
                     type="button"
@@ -832,7 +858,7 @@ export function MobileShell() {
                         : "text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    全專案
+                    {t("全專案", "All")}
                   </button>
                 </div>
 
@@ -840,7 +866,7 @@ export function MobileShell() {
                   type="button"
                   disabled={loadingTakes}
                   onClick={() => void loadPipelineTakes()}
-                  title="重新整理成片列表"
+                  title={t("重新整理成片列表", "Refresh Takes")}
                   className="chamfer-sm border border-stroke bg-panel p-2 text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-40 transition-colors"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingTakes ? "animate-spin" : ""}`} />
@@ -854,7 +880,7 @@ export function MobileShell() {
                   className="chamfer-sm inline-flex items-center gap-1.5 bg-gold px-3 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light min-h-[36px] transition-colors"
                 >
                   <Film className="h-3.5 w-3.5" />
-                  串片匯出 MP4
+                  {t("串片匯出 MP4", "Export MP4")}
                 </button>
                 <button
                   type="button"
@@ -862,7 +888,7 @@ export function MobileShell() {
                   className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-gold/15 px-2.5 py-1.5 text-xs font-bold text-gold-light hover:bg-gold/25 min-h-[36px] transition-colors"
                 >
                   <MapIcon className="h-3.5 w-3.5 text-gold" />
-                  畫布
+                  {t("畫布", "Canvas")}
                 </button>
               </div>
             </div>
@@ -871,18 +897,21 @@ export function MobileShell() {
               {loadingTakes && pipelineTakes.length === 0 ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-xs text-zinc-400">
                   <Loader2 className="h-4 w-4 animate-spin text-gold" />
-                  正在讀取成片審片流...
+                  {t("正在讀取成片審片流...", "Loading takes...")}
                 </div>
               ) : pipelineTakes.length === 0 ? (
                 <div className="chamfer-card border border-dashed border-stroke bg-panel/50 px-4 py-14 text-center space-y-3">
                   <Clapperboard className="mx-auto h-8 w-8 text-gold" />
                   <div className="text-sm font-bold text-ink">
                     {takeScope === "episode"
-                      ? "本集尚無生成的成片版本"
-                      : "本專案尚無生成的成片版本"}
+                      ? t("本集尚無生成的成片版本", "No rendered takes in this episode yet")
+                      : t("本專案尚無生成的成片版本", "No rendered takes in this project yet")}
                   </div>
                   <p className="text-xs text-zinc-400 max-w-xs mx-auto leading-relaxed">
-                    可先在「演變」完成分鏡與完整提示詞並展開至畫布，或切到無限畫布送出生圖／生片任務，成品會自動匯聚至此。
+                    {t(
+                      "可先在「靈感」完成分鏡與完整提示詞並展開至畫布，或切到無限畫布送出生圖／生片任務，成品會自動匯聚至此。",
+                      "Build your storyboard & prompts in Ideas, or run nodes on the Infinite Canvas — finished takes appear here automatically."
+                    )}
                   </p>
                   <div className="flex flex-wrap justify-center gap-2 pt-1">
                     <button
@@ -890,14 +919,14 @@ export function MobileShell() {
                       onClick={() => setActiveMobileTab("ideas")}
                       className="chamfer-sm bg-gold px-3.5 py-2 text-xs font-bold text-obsidian hover:bg-gold-light"
                     >
-                      前往想法演變
+                      {t("前往靈感編導", "Go to Ideas")}
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveMobileTab("canvas")}
                       className="chamfer-sm border border-stroke bg-panel px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold-border hover:text-gold"
                     >
-                      開啟無限畫布
+                      {t("開啟無限畫布", "Open Canvas")}
                     </button>
                   </div>
                 </div>
@@ -943,7 +972,7 @@ export function MobileShell() {
                                 <Film className="h-6 w-6 text-gold" />
                               )}
                               <span className="text-[11px] text-zinc-400">
-                                點擊進入 21:9 審片室檢視
+                                {t("點擊進入 21:9 審片室檢視", "Tap to open 21:9 Review Room")}
                               </span>
                             </div>
                           )}
@@ -962,7 +991,7 @@ export function MobileShell() {
                             {item.selected && (
                               <span className="inline-flex items-center gap-0.5 rounded-sm bg-[#B3924D] px-1.5 py-0.5 text-[10px] font-bold text-[#0A0A0C]">
                                 <Star className="h-2.5 w-2.5 fill-[#0A0A0C]" />
-                                精選
+                                {t("精選", "Pick")}
                               </span>
                             )}
                             <span className="rounded-sm bg-black/80 px-1.5 py-0.5 text-[10px] text-[#F3F3F4] border border-white/15">
@@ -989,7 +1018,7 @@ export function MobileShell() {
                             )}
                             {typeof take.costCredits === "number" ? (
                               <span className="rounded-sm bg-[#B3924D] px-1.5 py-0.5 font-bold text-[#0A0A0C]">
-                                {take.costCredits}積分
+                                {take.costCredits} {t("積分", "pts")}
                               </span>
                             ) : typeof take.costUsd === "number" ? (
                               <span className="rounded-sm bg-[#B3924D] px-1.5 py-0.5 font-bold text-[#0A0A0C]">
@@ -1008,12 +1037,14 @@ export function MobileShell() {
                             <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono-tech">
                               <span className="text-gold">{take.takeId}</span>
                               {take.modelId && (
-                                <span className="truncate max-w-[140px]">· {take.modelId}</span>
+                                <span className="truncate max-w-[140px]" title={take.modelId}>
+                                  · {resolveFriendlyModelName(presets, take.modelId)}
+                                </span>
                               )}
                             </div>
                           </div>
                           <span className="chamfer-sm shrink-0 border border-gold-border bg-gold/15 px-2.5 py-1 text-[11px] font-bold text-gold-light">
-                            21:9 審片 →
+                            {t("21:9 審片 →", "21:9 Review →")}
                           </span>
                         </div>
                       </button>
@@ -1035,10 +1066,10 @@ export function MobileShell() {
                 className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-gold/15 px-3 py-1.5 font-bold text-gold-light hover:bg-gold hover:text-obsidian min-h-[36px] transition-colors"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                返回成片審片流
+                {t("返回成片審片流", "Back to Review")}
               </button>
               <span className="truncate font-mono-tech text-[11px] text-gold">
-                無限畫布 · {activeEpisodeName}
+                {t("無限畫布", "Canvas")} · {activeEpisodeName}
               </span>
             </div>
 
@@ -1048,7 +1079,7 @@ export function MobileShell() {
                   fallback={
                     <div className="flex h-full items-center justify-center gap-2 text-xs text-zinc-400">
                       <Loader2 className="h-4 w-4 animate-spin text-gold" />
-                      正在按需載入無限節點畫布...
+                      {t("正在按需載入無限節點畫布...", "Loading Infinite Node Canvas...")}
                     </div>
                   }
                 >
@@ -1171,9 +1202,11 @@ export function MobileShell() {
                     {activeStyle?.activeFilmLook ? (
                       <span className="inline-flex items-center gap-1">
                         <Lock className="h-3 w-3 text-gold shrink-0" />
-                        {isEn ? activeStyle.activeFilmLook.enName : activeStyle.activeFilmLook.name}
+                        {isEn && activeStyle.activeFilmLook.enName
+                          ? activeStyle.activeFilmLook.enName
+                          : activeStyle.activeFilmLook.name}
                         {(activeStyle.activeCameraStyles.length ?? 0) > 0
-                          ? ` ＋ ${activeStyle.activeCameraStyles.length} ${t("種運鏡", "motions")}`
+                          ? `${t(" ＋ ", " + ")}${activeStyle.activeCameraStyles.length} ${t("種運鏡", "motions")}`
                           : ""}
                       </span>
                     ) : (activeStyle?.activeCameraStyles.length ?? 0) > 0 ? (
@@ -1511,7 +1544,7 @@ export function MobileShell() {
               <strong className="text-gold">
                 {t("手機安裝 PWA 建議", "Install Mobile PWA Tip")}
               </strong>
-              ：
+              {t("：", ": ")}
               {t(
                 "Android（手機／摺疊機）請使用 Chrome →「安裝應用程式」即可啟用全螢幕與系統分享選單；iOS 請用 Safari「加入主畫面」。",
                 "On Android (phones & foldables), use Chrome → 'Install app' for fullscreen & Share Target; on iOS, use Safari → 'Add to Home Screen'."
@@ -1525,9 +1558,14 @@ export function MobileShell() {
       {liveConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
           <div className="chamfer-card signal-border-glow w-full max-w-md border border-signal bg-surface p-4 space-y-3 text-xs">
-            <div className="font-bold text-sm text-signal-bright">切換至 LIVE 正式扣費模式？</div>
+            <div className="font-bold text-sm text-signal-bright">
+              {t("切換至 LIVE 正式扣費模式？", "Switch to LIVE Paid Mode?")}
+            </div>
             <p className="text-zinc-300 leading-relaxed">
-              切換後將真實呼叫 Venice AI / Renoise 生成圖片與影片並扣除餘額（想法演變純文字編導不受此開關影響；外部 Agent 送單仍受人工核准保護）。
+              {t(
+                "切換後將真實呼叫 Venice AI / Renoise 生成圖片與影片並扣除餘額（想法演變純文字編導不受此開關影響；外部 Agent 送單仍受人工核准保護）。",
+                "Image and video runs will call your configured Venice AI / Renoise APIs and spend real balance (Idea Evolution text engine is separate, and external AI Agent runs still require your approval)."
+              )}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -1535,14 +1573,14 @@ export function MobileShell() {
                 onClick={() => setLiveConfirmOpen(false)}
                 className="chamfer-sm border border-stroke py-2.5 text-zinc-300"
               >
-                取消
+                {t("取消", "Cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => void handleToggleProviderMode("live")}
                 className="chamfer-sm bg-signal py-2.5 font-bold text-white hover:bg-signal-bright"
               >
-                確認切換 LIVE
+                {t("確認切換 LIVE", "Confirm LIVE")}
               </button>
             </div>
           </div>
@@ -1553,11 +1591,13 @@ export function MobileShell() {
       {confirmApproveJobId && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
           <div className="chamfer-card gold-border-glow w-full max-w-md border border-gold-border bg-surface p-4 space-y-3 text-xs">
-            <div className="font-bold text-sm text-gold">確認核准此付費生成任務？</div>
+            <div className="font-bold text-sm text-gold">
+              {t("確認核准此付費生成任務？", "Approve Paid Generation Job?")}
+            </div>
             <p className="text-zinc-300">
-              核准後將送出任務{" "}
-              <code className="font-mono-tech text-gold-light">{confirmApproveJobId}</code>{" "}
-              執行並產生真實費用／積分消耗。
+              {t("核准後將送出任務 ", "Approving will submit job ")}
+              <code className="font-mono-tech text-gold-light">{confirmApproveJobId}</code>
+              {t(" 執行並產生真實費用／積分消耗。", " for real paid generation.")}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -1565,7 +1605,7 @@ export function MobileShell() {
                 onClick={() => setConfirmApproveJobId(null)}
                 className="chamfer-sm border border-stroke py-2.5 text-zinc-300"
               >
-                返回檢查
+                {t("返回檢查", "Back")}
               </button>
               <button
                 type="button"
@@ -1573,7 +1613,7 @@ export function MobileShell() {
                 onClick={() => void handleApproveJob(confirmApproveJobId)}
                 className="chamfer-sm bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light"
               >
-                確定核准執行
+                {t("確定核准執行", "Confirm & Run")}
               </button>
             </div>
           </div>
@@ -1585,7 +1625,9 @@ export function MobileShell() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3">
           <div className="chamfer-card gold-border-glow w-full max-w-md border border-gold-border bg-surface p-4 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-sm text-gold">收到系統分享連結（尚未自動下載）</span>
+              <span className="font-bold text-sm text-gold">
+                {t("收到系統分享連結（尚未自動下載）", "Shared Link Received (Not Downloaded Yet)")}
+              </span>
               <button
                 type="button"
                 onClick={() => setPendingSharePayload(null)}
@@ -1604,7 +1646,7 @@ export function MobileShell() {
                   onClick={() => void handleShareToReplication()}
                   className="chamfer-sm bg-gold py-3 font-bold text-obsidian hover:bg-gold-light min-h-[44px]"
                 >
-                  ✂️ 開始拉片拆解
+                  {t("🎬 開始影片拆解", "🎬 Start Video Breakdown")}
                 </button>
               )}
               <button
@@ -1612,7 +1654,7 @@ export function MobileShell() {
                 onClick={() => void handleShareToIdeaDraft()}
                 className="chamfer-sm border border-gold-border bg-panel py-3 font-bold text-gold-light hover:bg-gold/15 min-h-[44px]"
               >
-                💡 存入想法演變草稿
+                {t("💡 存入想法演變草稿", "💡 Save to Idea Draft")}
               </button>
             </div>
           </div>

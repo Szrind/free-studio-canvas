@@ -346,10 +346,20 @@ export async function registerApiRoutes(
       })
       .default({});
     const body = BodySchema.parse(req.body ?? {});
-    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "http")
+    const peerAddr = String(req.socket?.remoteAddress || "").toLowerCase();
+    const plainPeer = peerAddr.startsWith("::ffff:") ? peerAddr.slice(7) : peerAddr;
+    const isLoopback = plainPeer === "::1" || plainPeer === "127.0.0.1" || plainPeer.startsWith("127.");
+    const trustForwarded = store.config.trustProxy || isLoopback;
+    const proto = String(
+      (trustForwarded ? req.headers["x-forwarded-proto"] : undefined) || req.protocol || "http"
+    )
       .split(",")[0]
       .trim();
-    const host = String(req.headers["x-forwarded-host"] || req.headers.host || `127.0.0.1:${store.config.port}`)
+    const host = String(
+      (trustForwarded ? req.headers["x-forwarded-host"] : undefined) ||
+        req.headers.host ||
+        `127.0.0.1:${store.config.port}`
+    )
       .split(",")[0]
       .trim();
     const fallbackOrigin = `${proto}://${host}`;

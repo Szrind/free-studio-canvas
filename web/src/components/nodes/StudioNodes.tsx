@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { useStudioStore } from "../../store";
+import { formatFriendlyModelName } from "../../utils/modelDisplay";
 
 function estimateCardCost(
   preset: Preset | undefined,
@@ -50,12 +51,6 @@ function estimateCardCost(
     }
   }
   return null;
-}
-
-function formatFriendlyModelName(preset: Preset | undefined, fallbackId: string): string {
-  if (!preset?.displayName) return fallbackId;
-  const base = preset.displayName.split("（")[0].split("(")[0].trim();
-  return base || preset.displayName;
 }
 
 function useCopyText() {

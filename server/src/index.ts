@@ -8,6 +8,7 @@ import fastifyStatic from "@fastify/static";
 import { ZodError } from "zod";
 import { StudioError } from "@studio/shared";
 import { loadConfig, type AppConfig } from "./config.js";
+import { sanitizeClientErrorMessage } from "./core/errorSanitize.js";
 import { StudioEventBus } from "./core/eventBus.js";
 import { ProjectStore } from "./core/store.js";
 import { ReplicationService } from "./core/replicationService.js";
@@ -77,6 +78,12 @@ function isAllowedHostInUnauthMode(rawHostHeader: string, config: AppConfig): bo
   return false;
 }
 
+export function isLoopbackPeer(req: FastifyRequest): boolean {
+  const addr = String(req.socket?.remoteAddress || "").toLowerCase();
+  const plain = addr.startsWith("::ffff:") ? addr.slice(7) : addr;
+  return plain === "::1" || plain === "127.0.0.1" || plain.startsWith("127.");
+}
+
 function isAllowedOrigin(
   originHeader: string,
   req: FastifyRequest,
@@ -115,10 +122,12 @@ function isAllowedOrigin(
   // When auth token is NOT set, do NOT trust arbitrary Host headers to defend against DNS rebinding.
   if (config.authToken || config.allowUnauthRemote) {
     const rawHost = normalizeHostHeader(String(req.headers.host || ""), parsed.protocol);
-    const rawFwdHost = normalizeHostHeader(
-      String(req.headers["x-forwarded-host"] || ""),
-      parsed.protocol
-    );
+    // X-Forwarded-Host 只在本機反向代理（loopback peer）或明確設定 TRUST_PROXY=true 時才採信，
+    // 避免遠端客戶端以偽造 Origin + X-Forwarded-Host 繞過同源檢查。
+    const trustFwdHost = config.trustProxy || isLoopbackPeer(req);
+    const rawFwdHost = trustFwdHost
+      ? normalizeHostHeader(String(req.headers["x-forwarded-host"] || ""), parsed.protocol)
+      : "";
     const originHost = parsed.host.toLowerCase();
     if ((rawHost && originHost === rawHost) || (rawFwdHost && originHost === rawFwdHost)) {
       return true;
@@ -256,8 +265,8 @@ export async function createAppServer() {
     authLockEnabled: Boolean(config.authToken),
   }));
 
-  // 統一錯誤格式轉換（StudioError / ZodError）
-  app.setErrorHandler((err, _req, reply) => {
+  // 統一錯誤格式轉換（StudioError / ZodError / Fastify 原生 4xx / 500 脫敏）
+  app.setErrorHandler((err, request, reply) => {
     if (err instanceof StudioError) {
       return reply.code(err.statusCode).send(err.toJSON());
     }
@@ -267,14 +276,31 @@ export async function createAppServer() {
           code: "VALIDATION_ERROR",
           message: "參數格式驗證失敗",
           details: { issues: err.issues },
+          requestId: String(request.id),
         },
       });
     }
-    app.log.error(err);
+    // 僅預期 Fastify 原生 4xx（例如 malformed JSON 的 FST_ERR_CTP_INVALID_JSON_BODY、415 等）；
+    // 若未來第三方套件以 4xx 拋出敏感細節，請改為固定文案而非 err.message。
+    const errObj = err && typeof err === "object" ? (err as { statusCode?: unknown; code?: unknown }) : null;
+    const errStatus = errObj?.statusCode;
+    if (typeof errStatus === "number" && Number.isInteger(errStatus) && errStatus >= 400 && errStatus < 500) {
+      app.log.warn({ err, reqId: request.id }, "client request error");
+      return reply.code(errStatus).send({
+        error: {
+          code: typeof errObj?.code === "string" ? errObj.code : "BAD_REQUEST",
+          message: sanitizeClientErrorMessage(err, [config.dataDir]),
+          requestId: String(request.id),
+        },
+      });
+    }
+    app.log.error({ err, reqId: request.id }, "unhandled server error");
     return reply.code(500).send({
       error: {
         code: "INTERNAL_ERROR",
-        message: err instanceof Error ? err.message : "伺服器未預期錯誤",
+        // 脫敏降噪：隱藏本機絕對路徑與過長子進程輸出，附帶 requestId 供對照伺服器日誌
+        message: sanitizeClientErrorMessage(err, [config.dataDir]),
+        requestId: String(request.id),
       },
     });
   });

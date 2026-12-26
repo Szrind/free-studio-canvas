@@ -110,7 +110,7 @@ Copy `STUDIO_AUTH_TOKEN` from `.env` to unlock `http://127.0.0.1:41730` — then
 
 ## 26 MCP Tools for Your AI Agent
 
-Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp` locally or `https://YOUR_STUDIO_URL/mcp` remotely) or stdio proxy (`npm run mcp:stdio` — shares the exact same validation and output schema). Ready-to-paste configs for Claude Code, Antigravity, Cursor, Codex, and Hermes live in [`references/mcp-client-configs.md`](./references/mcp-client-configs.md).
+Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp` locally or `YOUR_STUDIO_URL/mcp` remotely, where `YOUR_STUDIO_URL` already includes the scheme such as `https://studio.yourdomain.com`) or stdio proxy (`npm run mcp:stdio` — shares the exact same validation and output schema). Ready-to-paste configs for Claude Code, Antigravity, Cursor, Codex, and Hermes live in [`references/mcp-client-configs.md`](./references/mcp-client-configs.md).
 
 - **Projects & Infinite Canvas (7)**: `list_projects`, `create_project`, `get_project_state`, `get_canvas`, `upsert_nodes`, `connect_edges`, `import_asset`
 - **Replication, Paid Runs & Media (6)**: `analyze_reference_video`, `build_canvas_from_analysis`, `quote_generation`, `run_node`, `get_job_status`, `get_media_path`

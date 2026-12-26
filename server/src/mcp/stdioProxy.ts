@@ -128,7 +128,7 @@ async function ensureSession(): Promise<string> {
         params: {
           protocolVersion: "2025-03-26",
           capabilities: {},
-          clientInfo: { name: "studio-canvas-mcp-stdio", version: "0.1.2" },
+          clientInfo: { name: "studio-canvas-mcp-stdio", version: "0.1.3" },
         },
       }),
     });
@@ -285,7 +285,7 @@ function closeUpstreamSession(): Promise<void> {
 }
 
 const server = new Server(
-  { name: "studio-canvas-mcp-stdio", version: "0.1.2" },
+  { name: "studio-canvas-mcp-stdio", version: "0.1.3" },
   { capabilities: { tools: {} } }
 );
 

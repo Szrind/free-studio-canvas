@@ -49,13 +49,13 @@ export async function invokeAgyCli(
       env: {
         ...process.env,
         HOME: process.env.HOME || os.homedir(),
-        ...(config.agyWarpProxyUrl
+        ...(config.cliHttpProxyUrl
           ? {
-              HTTPS_PROXY: config.agyWarpProxyUrl,
-              HTTP_PROXY: config.agyWarpProxyUrl,
+              HTTPS_PROXY: config.cliHttpProxyUrl,
+              HTTP_PROXY: config.cliHttpProxyUrl,
             }
           : {}),
-        ...(config.agyWarpSocksUrl ? { ALL_PROXY: config.agyWarpSocksUrl } : {}),
+        ...(config.cliSocksProxyUrl ? { ALL_PROXY: config.cliSocksProxyUrl } : {}),
         NO_PROXY: process.env.NO_PROXY || "localhost,127.0.0.1,::1",
         NO_COLOR: "1",
         TERM: "dumb",

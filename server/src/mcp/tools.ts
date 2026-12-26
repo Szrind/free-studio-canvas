@@ -22,6 +22,7 @@ import {
   RenoiseSubjectKindSchema,
   StudioError,
 } from "@studio/shared";
+import { sanitizeClientErrorMessage } from "../core/errorSanitize.js";
 import type { ProductionService } from "../core/productionService.js";
 import type { RouteDeps } from "../routes/api.js";
 import {
@@ -112,7 +113,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "import_asset",
-    description: "從 VPS 白名單目錄匯入參考圖/片/音訊至 02_人設與場景資產，並可選擇同步掛載為畫布資產節點",
+    description: "從主機白名單目錄匯入參考圖/片/音訊至 02_人設與場景資產，並可選擇同步掛載為畫布資產節點",
     inputSchema: {
       type: "object",
       properties: {
@@ -208,7 +209,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "get_media_path",
-    description: "取得成品 take、資產或拉片結果的 VPS 絕對路徑與 HTTP 串流網址（跨機 Agent 可帶 includeBase64Thumb）",
+    description: "取得成品 take、資產或拉片結果的主機絕對路徑與 HTTP 串流網址（跨機 Agent 可帶 includeBase64Thumb）",
     inputSchema: {
       type: "object",
       properties: {
@@ -380,7 +381,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
       required: ["projectId"],
     },
   },
-  // === Phase 5 進階製片三件套：5 支視覺首幀／FFmpeg 單集串片／雙庫合圖減負工具 ===
+  // === Phase 5 進階製片三件套：5 支視覺首幀／FFmpeg 單集串片／角色道具多圖合圖工具 ===
   {
     name: "generate_shot_keyframes",
     description:
@@ -438,7 +439,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "assemble_episode_video",
     description:
-      "使用 VPS 本機 FFmpeg 將多段影片 Take 正規化並一鍵串片匯出為完整單集 MP4（全程零 API 扣費，無音軌自動補靜音，支援硬切／黑場淡入淡出／平滑疊化）",
+      "使用本機 FFmpeg 將多段影片 Take 正規化並一鍵串片匯出為完整單集 MP4（全程零 API 扣費，無音軌自動補靜音，支援硬切／黑場淡入淡出／平滑疊化）",
     inputSchema: {
       type: "object",
       properties: {
@@ -516,7 +517,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "composite_character_prop",
     description:
-      "角色＋服裝＋招牌道具雙庫合圖減負（混選 1–4 張 Renoise 角色／產品庫與 VPS 本機資產合成單張定妝圖；支援 8 種畫幅比例、dryRun:true 免費報價，生成後自動入庫至專案 manifest，並可鋪上畫布與雙向寫回 Renoise 庫）",
+      "角色＋服裝＋招牌道具多圖合成定妝（混選 1–4 張 Renoise 角色／產品庫與本機專案資產合成單張定妝圖；支援 8 種畫幅比例、dryRun:true 免費報價，生成後自動入庫至專案 manifest，並可鋪上畫布與雙向寫回 Renoise 庫）",
     inputSchema: {
       type: "object",
       properties: {
@@ -525,7 +526,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
           type: "array",
           minItems: 1,
           maxItems: 4,
-          description: "1–4 個參考圖槽位（可混選 Renoise subject/material 與 VPS 本地資產）",
+          description: "1–4 個參考圖槽位（可混選 Renoise subject/material 與本機專案資產）",
           items: {
             type: "object",
             properties: {
@@ -545,7 +546,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
             required: ["source"],
           },
         },
-        prompt: { type: "string", description: "合圖減負提示詞（1–3000 字）" },
+        prompt: { type: "string", description: "角色與道具合成提示詞（1–3000 字）" },
         aspectRatio: {
           type: "string",
           enum: ASPECT_RATIO_ENUM,
@@ -593,7 +594,7 @@ function okJson(payload: unknown) {
   };
 }
 
-function errJson(err: unknown) {
+function errJson(err: unknown, extraPaths: string[] = []) {
   const payload =
     err instanceof StudioError
       ? err.toJSON()
@@ -608,7 +609,7 @@ function errJson(err: unknown) {
       : {
           error: {
             code: "INTERNAL_ERROR",
-            message: err instanceof Error ? err.message : String(err),
+            message: sanitizeClientErrorMessage(err, extraPaths),
           },
         };
   return {
@@ -675,7 +676,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.2" },
+    { name: "studio-canvas-mcp", version: "0.1.3" },
     { capabilities: { tools: {} } }
   );
 
@@ -1282,7 +1283,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
           throw new StudioError("NOT_FOUND", `未知的 MCP 工具：${name}`, 404);
       }
     } catch (err) {
-      return errJson(err);
+      return errJson(err, [store.config.dataDir]);
     }
   });
 
