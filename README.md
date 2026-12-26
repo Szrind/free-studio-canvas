@@ -127,8 +127,8 @@ Connect via Streamable HTTP (`http://127.0.0.1:41730/mcp` locally or `YOUR_STUDI
 ## Bring Your Own APIs & Providers
 
 - **Text Director (Idea Evolution)**: Works out of the box with **any OpenAI-Compatible API** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`).
-- **Built-In Live Media Drivers**: **Venice AI** (`VENICE_API_KEY`) and **Renoise AI** (official MCP OAuth 2.1 login directly in the UI). You can configure zero, one, or both.
-- **Want Fal.ai, Replicate, Kling, Runway, Veo, or local ComfyUI?** Hand [`references/custom-provider-guide.md`](./references/custom-provider-guide.md) to your AI Agent to add a custom `MediaProvider` cleanly.
+- **Reference Live Media Drivers (No Affiliation / Not Locked-In)**: The bundled **Venice AI** (`VENICE_API_KEY`) and **Renoise AI** (official MCP OAuth 2.1 login) drivers and workflow templates are simply the two platforms the author personally uses to build and test this studio — **no sponsorship, no vendor lock-in, and no credentials bundled**. You can configure zero (full free `mock` sandbox), one, or both.
+- **Using Fal.ai, Replicate, Kling, Runway, Veo, or local ComfyUI instead?** Because presets live in pure JSON (`config/presets.json`) behind a clean `MediaProvider` interface, hand [`references/custom-provider-guide.md`](./references/custom-provider-guide.md) to your AI Agent to wire up your own platform in minutes.
 - **Mobile Push Notifications**: Set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` or `NOTIFY_WEBHOOK_URL` (Discord / ntfy / Bark / Slack).
 
 ---

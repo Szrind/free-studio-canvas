@@ -123,7 +123,8 @@ docker compose up -d --build
 ## 接上你自己的 API 與手機連線
 
 - **四段文字編導（想法演變）**：支援任意 **OpenAI-Compatible API**（`.env` 填 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`，通吃 OpenAI / OpenRouter / Gemini / DeepSeek / Venice / 本機 Ollama）。
-- **內建生圖／生片 API 驅動**：內建 **Venice AI**（API Key）與 **Renoise AI**（網頁內一鍵 OAuth 2.1 授權）；想接 Fal.ai、Replicate、Kling、Runway、Veo 或本機 ComfyUI？把 [`references/custom-provider-guide.md`](./references/custom-provider-guide.md) 交給你的 Agent 即可快速擴充。
+- **內建參考生圖／生片驅動（無商業合作、非綁定平台）**：專案內建的 **Venice AI**（API Key）與 **Renoise AI**（網頁內一鍵 OAuth 2.1 授權）驅動與工作流範本，單純是因為作者本人平常就是用自己這兩個平台的帳號來搭建與測試整套流程，因此直接保留作為可運作的參考範例——**無任何業配、不強制綁定，倉庫內也絕不含任何金鑰**；你可以完全不填（先用零扣費 `mock` 沙盒全功能試玩），或只填其中一家。
+- **想換成你自己的平台（Fal.ai、Replicate、Kling、Runway、Veo 或本機 ComfyUI）？**：所有模型預設都在純 JSON（`config/presets.json`）並抽離成乾淨的 `MediaProvider` 介面，直接把 [`references/custom-provider-guide.md`](./references/custom-provider-guide.md) 交給你的 AI Agent 就能快速接入。
 - **手機 HTTPS 安全連線**：請務必設定 `STUDIO_AUTH_TOKEN`，切勿把未設密碼的服務暴露到公網！推薦搭配 **Tailscale Serve**（私網免開公網埠）或 **Cloudflare Tunnel**，詳細步驟見 [`references/mobile-https-setup.md`](./references/mobile-https-setup.md)。
 - **各家 Agent MCP 設定範本**：見 [`references/mcp-client-configs.md`](./references/mcp-client-configs.md)。
 

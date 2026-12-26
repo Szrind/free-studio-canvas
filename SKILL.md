@@ -56,7 +56,7 @@ Follow these exact steps when helping a user install Free Studio Canvas on their
 
 4. **Wire the user's own APIs (only what they have)**
    - **4-Stage Idea Evolution (text director)**: Set `IDEA_AGENT_MODE=live`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in `.env` (works with OpenAI, OpenRouter, Gemini OpenAI endpoint, DeepSeek, Venice text models, or local Ollama/vLLM).
-   - **Media Generation (optional)**:
+   - **Media Generation (optional — Venice AI & Renoise AI are included purely as reference drivers the author built and tested templates with; no affiliation or lock-in)**:
      - Venice AI: set `VENICE_API_KEY` in `.env` (`chmod 600 .env`).
      - Renoise AI: click **Provider Connections & Balances** (`平台餘額`) **→ Connect Renoise** in the web UI for official OAuth 2.1 login.
      - Other platforms (Fal / Replicate / Kling / ComfyUI): jump to **Mode 3**.
