@@ -93,8 +93,26 @@ export class TelegramNotifier {
   }
 
   private resolveBaseUrl(publicBaseUrl?: string): string {
-    const trimmed = (publicBaseUrl || "").trim().replace(/\/+$/, "");
-    return trimmed || this.store.config.publicBaseUrl || `http://127.0.0.1:${this.store.config.port}`;
+    const fallback =
+      this.store.config.publicBaseUrl || `http://127.0.0.1:${this.store.config.port}`;
+    const candidate = (publicBaseUrl || "").trim().replace(/\/+$/, "");
+    if (!candidate || /[\x00-\x1f\x7f\s]/.test(candidate) || candidate.length > 300) {
+      return fallback;
+    }
+    try {
+      const parsed = new URL(candidate);
+      if (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        parsed.hostname &&
+        !parsed.username &&
+        !parsed.password
+      ) {
+        return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+      }
+    } catch {
+      // 無效 URL 安全回退預設值
+    }
+    return fallback;
   }
 
   private resolveHermesBin(): string {
@@ -402,11 +420,14 @@ export class TelegramNotifier {
     const meta = await this.store.getProjectMeta(projectId);
     const baseUrl = this.resolveBaseUrl(meta.settings.publicBaseUrl);
     const deepLink = `${baseUrl}/?project=${encodeURIComponent(projectId)}&tab=ideas`;
-    const message = [
-      `🔔 測試通知成功｜${meta.name}`,
-      `Free Studio Canvas 深層連結推播通道運作正常（零 LLM 直發，不耗生圖／生片額度）。`,
-      `👉 開啟工作台：${deepLink}`,
-    ].join("\n");
+    const safeName = compactText(meta.name, 60);
+    const message = this.clampNotificationLines(
+      [
+        `🔔 測試通知成功｜${safeName}`,
+        `Free Studio Canvas 深層連結推播通道運作正常（零 LLM 直發，不耗生圖／生片額度）。`,
+      ],
+      `👉 開啟工作台：${deepLink}`
+    );
 
     if (this.isProviderMock() && this.isIdeaMock()) {
       return {

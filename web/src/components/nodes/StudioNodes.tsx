@@ -16,6 +16,10 @@ import {
 import { useI18n } from "../../i18n";
 import { useStudioStore } from "../../store";
 import { formatFriendlyModelName } from "../../utils/modelDisplay";
+import {
+  buildRenoiseMaterialThumbUrl,
+  sanitizeSafeMediaUrl,
+} from "../../utils/safeMediaUrl";
 
 function estimateCardCost(
   preset: Preset | undefined,
@@ -64,13 +68,40 @@ function useCopyText() {
   return { copied, copy };
 }
 
+function resolveAssetPreviewUrl(
+  httpUrl: string | undefined,
+  mediaType: string | undefined,
+  matId: string | undefined,
+  projectId: string | null
+): string | undefined {
+  const safeHttp = sanitizeSafeMediaUrl(httpUrl, projectId);
+  if (safeHttp) return safeHttp;
+  if (mediaType === "image") {
+    return buildRenoiseMaterialThumbUrl(matId);
+  }
+  return undefined;
+}
+
 /**
  * 01·AST 參考素材節點（白／石墨裝甲切角卡，外層保留定位以避免 clip-path 裁切 Handle）
  */
 export function AssetNode({ data, selected }: NodeProps) {
   const { t } = useI18n();
+  const currentProjectId = useStudioStore((s) => s.currentProjectId);
   const d = data as unknown as Extract<CanvasNode, { type: "asset" }>["data"];
   const matId = d.externalRefs?.renoiseMaterialId;
+  const previewUrl = resolveAssetPreviewUrl(
+    d.httpUrl,
+    d.mediaType,
+    matId,
+    currentProjectId
+  );
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [previewUrl]);
+
   return (
     <div className="relative w-64">
       <div
@@ -94,10 +125,12 @@ export function AssetNode({ data, selected }: NodeProps) {
         </div>
 
         <div className="p-2.5 space-y-2">
-          {d.httpUrl && d.mediaType === "image" ? (
+          {previewUrl && d.mediaType === "image" && !imgFailed ? (
             <img
-              src={d.httpUrl}
+              src={previewUrl}
               alt={d.label}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
               className="h-28 w-full rounded-sm object-cover bg-obsidian border border-stroke"
             />
           ) : (

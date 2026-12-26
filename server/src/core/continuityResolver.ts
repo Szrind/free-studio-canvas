@@ -28,6 +28,8 @@ export interface ContinuityResolveCache {
 const SAFE_RASTER_IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|avif)$/i;
 const ENCODED_TRAVERSAL_OR_CONTROL_RE = /%(?:2e|2f|5c|00)/i;
 const GENERIC_PROJECT_MEDIA_PREFIX_RE = /^\/api\/projects\/[^/?#]+\/media\//;
+const RENOISE_MATERIAL_THUMB_PREFIX = "/api/renoise/material-thumb/";
+const RENOISE_MATERIAL_REF_RE = /^(?:material:)?([1-9]\d{0,18})$/;
 
 const NEGATED_ZH_RE =
   /(?:不要出現|不要有|不要|切勿|避免|禁止|沒有|並非|不是|無需)[\u4e00-\u9fff]{0,4}/g;
@@ -95,6 +97,17 @@ export function sanitizeSafeThumbUrl(
   if (trimmed.startsWith("/")) {
     if (trimmed.startsWith("//") || trimmed.includes("..") || /[?#]/.test(trimmed)) {
       return undefined;
+    }
+    if (trimmed.startsWith(RENOISE_MATERIAL_THUMB_PREFIX)) {
+      const rest = trimmed.slice(RENOISE_MATERIAL_THUMB_PREFIX.length);
+      if (!rest || rest.includes("/")) return undefined;
+      const decodedRef = safeDecodePath(rest);
+      if (!decodedRef || decodedRef.includes("/") || decodedRef.includes("\\")) {
+        return undefined;
+      }
+      const m = decodedRef.match(RENOISE_MATERIAL_REF_RE);
+      if (!m) return undefined;
+      return `${RENOISE_MATERIAL_THUMB_PREFIX}${encodeURIComponent(`material:${m[1]}`)}`;
     }
     if (expectedProjectId) {
       const prefix = `/api/projects/${encodeURIComponent(expectedProjectId)}/media/`;
@@ -332,10 +345,19 @@ function buildProducerIndex(
         }
       }
 
-      // 提取靜態參考圖／首幀縮圖（嚴禁影片檔與跨專案 URL）
+      // 提取靜態參考圖／首幀縮圖（嚴禁影片檔與跨專案 URL；支援 Renoise @material 零扣費快取縮圖代理）
       let candidateThumb: string | undefined;
       if (src.type === "asset" && src.data.mediaType === "image") {
         candidateThumb = sanitizeSafeThumbUrl(src.data.httpUrl, projectId);
+        if (!candidateThumb) {
+          const matRaw = src.data.externalRefs?.renoiseMaterialId?.trim();
+          const matMatch = matRaw ? matRaw.match(RENOISE_MATERIAL_REF_RE) : null;
+          if (matMatch) {
+            candidateThumb = `${RENOISE_MATERIAL_THUMB_PREFIX}${encodeURIComponent(
+              `material:${matMatch[1]}`
+            )}`;
+          }
+        }
       } else if (src.type === "result") {
         candidateThumb = pickTakeStaticThumb(src.data.takes, src.data.selectedTakeId, projectId);
       } else if (src.type === "image_gen" || src.type === "video_gen") {

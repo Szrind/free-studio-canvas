@@ -32,6 +32,7 @@ const IDEA_SSE_EVENTS = [
 export default function App() {
   const {
     currentProjectId,
+    activeJobs,
     toasts,
     bootstrap,
     refreshProject,
@@ -158,7 +159,7 @@ export default function App() {
   // M-P0-4：PWA 背景喚醒自癒（重建 SSE ＋ 補刷 Renoise OAuth ＋ 補刷想法演變進度與離線草稿）
   React.useEffect(() => {
     const recover = () => {
-      if (document.visibilityState === "hidden") return;
+      if (authLocked || document.visibilityState === "hidden") return;
       setSseReconnectKey((k) => k + 1);
       refreshOfflineDrafts();
       void refreshVeniceStatus(false);
@@ -177,7 +178,7 @@ export default function App() {
       window.removeEventListener("pageshow", recover);
       window.removeEventListener("online", recover);
     };
-  }, [refreshProject, refreshVeniceStatus, refreshRenoiseStatus, refreshCurrentBundle, refreshOfflineDrafts]);
+  }, [authLocked, refreshProject, refreshVeniceStatus, refreshRenoiseStatus, refreshCurrentBundle, refreshOfflineDrafts]);
 
   // 統一單一專案 SSE：畫布事件與 idea.* 事件完全分流（透過同源 HttpOnly fsc_auth Cookie 認證，不在 URL 夾帶 token）
   React.useEffect(() => {
@@ -189,11 +190,24 @@ export default function App() {
     es.onerror = () => setSseConnected(false);
 
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    let balanceTimer: ReturnType<typeof setTimeout> | null = null;
     const onCanvasSync = () => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
         void refreshProject(currentProjectId, true);
       }, 220);
+    };
+
+    const scheduleLiveBalanceRefresh = (provider?: string) => {
+      if (balanceTimer) clearTimeout(balanceTimer);
+      balanceTimer = setTimeout(() => {
+        const st = useStudioStore.getState();
+        if (provider === "venice" && st.veniceStatus?.configured) {
+          void refreshVeniceStatus(true);
+        } else if (provider === "renoise" && st.renoiseStatus?.connected) {
+          void refreshRenoiseStatus(true);
+        }
+      }, 1500);
     };
 
     const onProjectUpdated = () => {
@@ -212,14 +226,82 @@ export default function App() {
       );
     };
 
+    const resolveJobMeta = (
+      evt: Event
+    ): {
+      label: string;
+      error?: string;
+      provider?: string;
+      providerMode?: string;
+    } => {
+      try {
+        const parsed: unknown = JSON.parse((evt as MessageEvent).data);
+        if (!parsed || typeof parsed !== "object") return { label: "" };
+        const payload = (parsed as { payload?: unknown }).payload;
+        if (!payload || typeof payload !== "object") return { label: "" };
+        const j = (payload as { job?: unknown }).job;
+        if (!j || typeof j !== "object") return { label: "" };
+        const rec = j as Record<string, unknown>;
+        const nodeId = typeof rec.nodeId === "string" ? rec.nodeId : undefined;
+        const jobId = typeof rec.jobId === "string" ? rec.jobId : undefined;
+        const error = typeof rec.error === "string" ? rec.error : undefined;
+        const provider =
+          typeof rec.provider === "string" ? rec.provider : undefined;
+        const providerMode =
+          typeof rec.providerMode === "string" ? rec.providerMode : undefined;
+        const nodeLabel = nodeId
+          ? useStudioStore
+              .getState()
+              .nodes.find((n) => n.id === nodeId)
+              ?.data.label?.trim()
+          : undefined;
+        return {
+          label: nodeLabel || nodeId || jobId || "",
+          error,
+          provider,
+          providerMode,
+        };
+      } catch {
+        return { label: "" };
+      }
+    };
+
+    const onJobCompleted = (evt: Event) => {
+      onCanvasSync();
+      const { label, provider, providerMode } = resolveJobMeta(evt);
+      if (providerMode === "live") {
+        scheduleLiveBalanceRefresh(provider);
+      }
+      const enNow = useStudioStore.getState().uiLang === "en";
+      pushToast(
+        "success",
+        enNow
+          ? `Clip finished${label ? ` (${label})` : ""} — ready in Review!`
+          : `片段生成完成${label ? `「${label}」` : ""}！已自動匯入版本櫃，可前往審片查看。`
+      );
+    };
+
+    const onJobFailed = (evt: Event) => {
+      onCanvasSync();
+      const { label, error } = resolveJobMeta(evt);
+      const enNow = useStudioStore.getState().uiLang === "en";
+      const safeBrief = error ? error.slice(0, 90) : "";
+      pushToast(
+        "error",
+        enNow
+          ? `Clip generation failed${label ? ` (${label})` : ""}${safeBrief ? `: ${safeBrief}` : ""}`
+          : `片段生成失敗${label ? `「${label}」` : ""}${safeBrief ? `：${safeBrief}` : ""}`
+      );
+    };
+
     es.addEventListener("connected", () => setSseConnected(true));
     es.addEventListener("canvas.updated", onCanvasSync);
     es.addEventListener("asset.imported", onCanvasSync);
     es.addEventListener("analysis.completed", onCanvasSync);
     es.addEventListener("job.created", onCanvasSync);
     es.addEventListener("job.updated", onCanvasSync);
-    es.addEventListener("job.completed", onCanvasSync);
-    es.addEventListener("job.failed", onCanvasSync);
+    es.addEventListener("job.completed", onJobCompleted);
+    es.addEventListener("job.failed", onJobFailed);
     es.addEventListener("project.updated", onProjectUpdated);
     es.addEventListener("job.awaiting_approval", onApproval);
 
@@ -238,6 +320,7 @@ export default function App() {
 
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
+      if (balanceTimer) clearTimeout(balanceTimer);
       es.close();
       setSseConnected(false);
     };
@@ -246,10 +329,23 @@ export default function App() {
     authLocked,
     sseReconnectKey,
     refreshProject,
+    refreshVeniceStatus,
+    refreshRenoiseStatus,
     setSseConnected,
     pushToast,
     handleIdeaSseEvent,
   ]);
+
+  // 有執行中生成任務時的輕量防卡死保底輪詢（每 8 秒僅在前景分頁同步一次，確保行動端短暫斷線也能即時更新進度）
+  React.useEffect(() => {
+    if (!currentProjectId || authLocked || activeJobs.length === 0) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshProject(currentProjectId, true);
+      }
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [currentProjectId, authLocked, activeJobs.length, refreshProject]);
 
   const useMobileShell =
     displayMode === "mobile" || (displayMode === "auto" && viewportWidth < 1024);

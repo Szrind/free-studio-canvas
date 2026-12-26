@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import type { CanvasNode, QuoteResult } from "@studio/shared";
 import {
   X,
@@ -12,11 +13,16 @@ import {
   AlertTriangle,
   Clapperboard,
   Activity,
+  Maximize2,
 } from "lucide-react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
+import {
+  buildRenoiseMaterialThumbUrl,
+  sanitizeSafeMediaUrl,
+} from "../utils/safeMediaUrl";
 import { CircularBalanceGauge } from "./CircularBalanceGauge";
 
 const NODE_TYPE_CODES: Record<CanvasNode["type"], string> = {
@@ -59,25 +65,109 @@ export function InspectorPanel() {
     pushToast,
   } = useStudioStore();
   const openReviewRoom = useIdeaStore((s) => s.openReviewRoom);
+  const openLightbox = useIdeaStore((s) => s.openLightbox);
   const { t } = useI18n();
 
   const node = nodes.find((n) => n.id === selectedNodeId);
   const [draft, setDraft] = React.useState<CanvasNode | null>(null);
   const [quote, setQuote] = React.useState<QuoteResult | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [promptModalOpen, setPromptModalOpen] = React.useState(false);
+  const [assetThumbFailed, setAssetThumbFailed] = React.useState(false);
+  const [debouncedMatId, setDebouncedMatId] = React.useState("");
 
+  const lastSyncedNodeIdRef = React.useRef<string | null>(null);
+  const lastSyncedNodeJsonRef = React.useRef<string>("");
+  const draftRef = React.useRef<CanvasNode | null>(null);
+  const savingRef = React.useRef(false);
+  draftRef.current = draft;
+
+  // 僅於切換節點或伺服器端該節點內容真實異動時同步草稿，防止 8 秒背景輪詢／SSE 覆寫未儲存提示詞
   React.useEffect(() => {
+    const serialized = node ? JSON.stringify(node) : "";
+    const idChanged = lastSyncedNodeIdRef.current !== selectedNodeId;
+    if (!idChanged && serialized === lastSyncedNodeJsonRef.current) {
+      return;
+    }
+    lastSyncedNodeIdRef.current = selectedNodeId;
+    lastSyncedNodeJsonRef.current = serialized;
     setDraft(node ? structuredClone(node) : null);
-    setQuote(null);
+    if (idChanged) {
+      setQuote(null);
+      setAssetThumbFailed(false);
+      setPromptModalOpen(false);
+      setDebouncedMatId(
+        node?.type === "asset"
+          ? node.data.externalRefs?.renoiseMaterialId?.trim() || ""
+          : ""
+      );
+    }
   }, [selectedNodeId, node]);
 
-  if (!draft || !currentProjectId) return null;
+  // Renoise Material ID 縮圖 500ms 防抖，避免逐字輸入時連續觸發縮圖代理查詢
+  const rawDraftMatId =
+    draft?.type === "asset"
+      ? draft.data.externalRefs?.renoiseMaterialId?.trim() || ""
+      : "";
+  React.useEffect(() => {
+    if (rawDraftMatId === debouncedMatId) return;
+    if (!rawDraftMatId) {
+      setDebouncedMatId("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedMatId(rawDraftMatId);
+      setAssetThumbFailed(false);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [rawDraftMatId, debouncedMatId]);
 
-  const saveDraft = async (override?: CanvasNode) => {
-    const toSave = override ?? draft;
-    const ok = await patchCanvasSafe({ upsertNodes: [toSave] });
-    if (ok) pushToast("success", "節點已儲存（已廣播即時同步）");
-  };
+  const saveDraft = React.useCallback(
+    async (override?: CanvasNode): Promise<boolean> => {
+      const toSave = override ?? draftRef.current;
+      if (!toSave || savingRef.current) return false;
+      savingRef.current = true;
+      setSaving(true);
+      try {
+        const ok = await patchCanvasSafe({ upsertNodes: [toSave] });
+        if (ok) {
+          lastSyncedNodeJsonRef.current = JSON.stringify(toSave);
+          const enNow = useStudioStore.getState().uiLang === "en";
+          pushToast(
+            "success",
+            enNow
+              ? "Node saved & synced live"
+              : "節點已儲存（已廣播即時同步）"
+          );
+        }
+        return ok;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [patchCanvasSafe, pushToast]
+  );
+
+  React.useEffect(() => {
+    if (!promptModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (useIdeaStore.getState().lightboxImage) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setPromptModalOpen(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveDraft();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [promptModalOpen, saveDraft]);
+
+  if (!draft || !currentProjectId) return null;
 
   const deleteNode = async () => {
     const ok = await patchCanvasSafe({ deleteNodeIds: [draft.id] });
@@ -208,7 +298,12 @@ export function InspectorPanel() {
   const typeCode = NODE_TYPE_CODES[draft.type];
 
   return (
-    <div className="fixed inset-y-12 right-0 z-40 flex w-full sm:w-[390px] flex-col border-l border-stroke bg-surface shadow-2xl pb-[env(safe-area-inset-bottom)]">
+    <>
+    <div
+      className={`fixed inset-y-12 right-0 z-40 flex w-full ${
+        draft.type === "prompt" ? "sm:w-[460px]" : "sm:w-[390px]"
+      } flex-col border-l border-stroke bg-surface shadow-2xl pb-[env(safe-area-inset-bottom)]`}
+    >
       {/* 頂部檢視器標題 */}
       <div className="flex items-center justify-between border-b border-stroke bg-obsidian/70 px-4 py-3">
         <div className="min-w-0">
@@ -266,14 +361,37 @@ export function InspectorPanel() {
         </label>
 
         {/* === 1. 參考素材節點 === */}
-        {draft.type === "asset" && (
+        {draft.type === "asset" && (() => {
+          const matId = draft.data.externalRefs?.renoiseMaterialId?.trim();
+          const safeHttpUrl = sanitizeSafeMediaUrl(draft.data.httpUrl, currentProjectId);
+          const assetPreviewUrl =
+            safeHttpUrl ||
+            (draft.data.mediaType === "image"
+              ? buildRenoiseMaterialThumbUrl(debouncedMatId)
+              : undefined);
+          return (
           <div className="space-y-3">
-            {draft.data.httpUrl && draft.data.mediaType === "image" && (
-              <img
-                src={draft.data.httpUrl}
-                alt={draft.data.label}
-                className="w-full rounded-sm border border-stroke bg-obsidian object-contain max-h-52"
-              />
+            {assetPreviewUrl && draft.data.mediaType === "image" && !assetThumbFailed && (
+              <button
+                type="button"
+                onClick={() =>
+                  openLightbox({
+                    url: assetPreviewUrl,
+                    title: draft.data.label,
+                    subtitle: matId ? `@${matId}` : undefined,
+                  })
+                }
+                title={t("點擊放大檢視參考圖", "Tap to zoom reference image")}
+                className="block w-full cursor-zoom-in focus:outline-none"
+              >
+                <img
+                  src={assetPreviewUrl}
+                  alt={draft.data.label}
+                  loading="lazy"
+                  onError={() => setAssetThumbFailed(true)}
+                  className="w-full rounded-sm border border-stroke bg-obsidian object-contain max-h-56 hover:border-gold transition-colors"
+                />
+              </button>
             )}
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1">
@@ -315,13 +433,13 @@ export function InspectorPanel() {
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-[11px] text-gold">
+              <span className="text-[11px] text-gold-light">
                 Renoise Material ID（已啟用｜免重傳直引）
               </span>
               <input
                 value={draft.data.externalRefs?.renoiseMaterialId || ""}
                 placeholder="material:100001"
-                onChange={(e) =>
+                onChange={(e) => {
                   setDraft({
                     ...draft,
                     data: {
@@ -330,8 +448,8 @@ export function InspectorPanel() {
                         ? { ...draft.data.externalRefs, renoiseMaterialId: e.target.value }
                         : undefined,
                     },
-                  })
-                }
+                  });
+                }}
                 className="w-full rounded-sm border border-gold-border/70 bg-obsidian px-2.5 py-1.5 font-mono-tech text-base sm:text-xs text-gold-light focus:border-gold focus:outline-none"
               />
             </label>
@@ -340,13 +458,16 @@ export function InspectorPanel() {
               {draft.data.filePath || t("（僅外部參考）", "(External ref only)")}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* === 2. 提示詞節點 === */}
         {draft.type === "prompt" && (
           <div className="space-y-3">
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">來源標註</span>
+              <span className="text-[11px] text-zinc-400">
+                {t("來源標註", "Source Tag")}
+              </span>
               <select
                 value={draft.data.sourceTag}
                 onChange={(e) =>
@@ -364,12 +485,43 @@ export function InspectorPanel() {
               </select>
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-gold">
-                原樣提示詞正文（絕不自動潤飾改寫）
-              </span>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[11px] font-medium text-gold-light">
+                  {t(
+                    "原樣提示詞正文（絕不自動潤飾改寫）",
+                    "Verbatim Prompt (Never Auto-Rewritten)"
+                  )}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-mono-tech text-[10px] text-zinc-400">
+                    {draft.data.content.length.toLocaleString()} {t("字", "chars")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(draft.data.content);
+                      pushToast("info", t("已複製完整提示詞", "Prompt copied"));
+                    }}
+                    title={t("複製完整提示詞", "Copy full prompt")}
+                    className="chamfer-sm inline-flex items-center gap-1 border border-stroke bg-panel px-1.5 py-1 text-[10px] text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {t("複製", "Copy")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromptModalOpen(true)}
+                    title={t("彈出大視窗查看與修改提示詞", "Open full-size prompt editor")}
+                    className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-2 py-1 text-[10px] font-bold text-gold-light hover:bg-gold hover:text-obsidian transition-colors"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    {t("放大編輯", "Expand")}
+                  </button>
+                </div>
+              </div>
               <textarea
-                rows={12}
+                rows={18}
                 value={draft.data.content}
                 onChange={(e) =>
                   setDraft({
@@ -377,9 +529,9 @@ export function InspectorPanel() {
                     data: { ...draft.data, content: e.target.value },
                   })
                 }
-                className="w-full rounded-sm border border-gold-border/60 bg-obsidian p-2.5 leading-relaxed text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                className="w-full min-h-[340px] h-[calc(100dvh-430px)] max-h-[680px] resize-y rounded-sm border border-gold-border/60 bg-obsidian p-3 leading-6 text-base sm:text-[13px] text-ink focus:border-gold focus:outline-none"
               />
-            </label>
+            </div>
 
             {draft.data.history && draft.data.history.length > 0 && (
               <div className="space-y-1.5">
@@ -881,13 +1033,156 @@ export function InspectorPanel() {
       {/* 底部儲存鍵 */}
       <div className="border-t border-stroke bg-surface p-3">
         <button
+          type="button"
+          disabled={saving}
           onClick={() => void saveDraft()}
-          className="chamfer-sm flex w-full items-center justify-center gap-1.5 bg-gold py-2 text-xs font-semibold text-obsidian hover:bg-gold-light transition-colors duration-100"
+          className="chamfer-sm flex w-full items-center justify-center gap-1.5 bg-gold py-2 text-xs font-semibold text-obsidian hover:bg-gold-light disabled:opacity-50 transition-colors duration-100"
         >
           <Save className="h-3.5 w-3.5" />
-          儲存變更（樂觀鎖防互蓋）
+          {saving
+            ? t("儲存中…", "Saving...")
+            : t("儲存變更（樂觀鎖防互蓋）", "Save Changes (Optimistic Lock)")}
         </button>
       </div>
     </div>
+
+    {/* 提示詞全視窗放大查看與編輯器（Portal 掛載至 body，手機／桌機皆不被導覽列遮擋） */}
+    {promptModalOpen && draft.type === "prompt" && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-5"
+            onClick={() => setPromptModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="chamfer-card gold-border-glow flex h-[90dvh] w-[96vw] max-w-5xl flex-col border border-gold-border bg-surface shadow-2xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stroke bg-obsidian/80 px-4 sm:px-5 py-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono-tech rounded-sm bg-gold px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-obsidian shrink-0">
+                    02·PRM
+                  </span>
+                  <div className="truncate text-sm font-bold text-ink">
+                    {draft.data.label || t("提示詞編輯器", "Prompt Editor")}
+                  </div>
+                  <span className="hidden sm:inline font-mono-tech text-[11px] text-gold-light shrink-0">
+                    · {draft.data.content.length.toLocaleString()} {t("字", "chars")} /{" "}
+                    {draft.data.content ? draft.data.content.split(/\r?\n/).length : 0}{" "}
+                    {t("行", "lines")}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(draft.data.content);
+                      pushToast("info", t("已複製完整提示詞", "Prompt copied"));
+                    }}
+                    className="chamfer-sm inline-flex items-center gap-1 border border-stroke bg-panel px-2.5 py-1.5 text-xs text-zinc-200 hover:border-gold-border hover:text-gold transition-colors"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {t("複製全文", "Copy")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromptModalOpen(false)}
+                    title={t("收合視窗 (Esc)", "Close (Esc)")}
+                    aria-label={t("關閉大視窗編輯器", "Close prompt editor")}
+                    className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-1 min-h-0 flex-col p-3 sm:p-5 gap-3">
+                <textarea
+                  autoFocus
+                  value={draft.data.content}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      data: { ...draft.data, content: e.target.value },
+                    })
+                  }
+                  placeholder={t(
+                    "輸入或修改原樣提示詞正文...",
+                    "View or edit verbatim prompt..."
+                  )}
+                  className="flex-1 w-full min-h-0 resize-none rounded-sm border border-gold-border/70 bg-obsidian p-4 sm:p-5 text-base sm:text-[15px] leading-7 text-ink focus:border-gold focus:outline-none"
+                />
+
+                {draft.data.history && draft.data.history.length > 0 && (
+                  <details className="border border-stroke bg-panel/70 px-3 py-2 text-xs shrink-0">
+                    <summary className="cursor-pointer font-semibold text-zinc-300 hover:text-gold">
+                      {t("版本紀錄", "Revision History")} ({draft.data.history.length})
+                    </summary>
+                    <div className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+                      {[...draft.data.history].reverse().map((h) => (
+                        <button
+                          key={h.version}
+                          type="button"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              data: { ...draft.data, content: h.content },
+                            })
+                          }
+                          className="chamfer-sm flex w-full items-center justify-between border border-stroke bg-obsidian px-2.5 py-1.5 text-left hover:border-gold transition-colors"
+                        >
+                          <span className="truncate text-[11px] text-zinc-300">
+                            <span className="font-mono-tech text-gold-light">
+                              v{h.version}
+                            </span>{" "}
+                            ({h.author})
+                            {t("：", ": ")}
+                            {h.content.slice(0, 60)}...
+                          </span>
+                          <RotateCcw className="h-3 w-3 shrink-0 text-gold" />
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stroke bg-obsidian/70 px-4 sm:px-5 py-3 shrink-0">
+                <span className="text-[11px] text-zinc-400">
+                  {t(
+                    "原樣保留絕不自動改寫 · Ctrl+S 快速儲存 · Esc 收合視窗",
+                    "Verbatim prompt · Ctrl+S to save · Esc to close"
+                  )}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPromptModalOpen(false)}
+                    className="chamfer-sm border border-stroke bg-panel px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold-border hover:text-gold transition-colors"
+                  >
+                    {t("收合視窗", "Done")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const ok = await saveDraft();
+                      if (ok) setPromptModalOpen(false);
+                    }}
+                    className="chamfer-sm inline-flex items-center gap-1.5 bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-gold-light disabled:opacity-50 transition-colors"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {saving
+                      ? t("儲存中…", "Saving...")
+                      : t("儲存變更並收合", "Save & Close")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null}
+    </>
   );
 }

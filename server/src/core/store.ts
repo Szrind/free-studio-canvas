@@ -112,17 +112,7 @@ export class ProjectStore {
   }
 
   getProjectDir(projectId: string): string {
-    const safe = path.basename(projectId);
-    if (
-      !projectId ||
-      safe !== projectId ||
-      safe === "." ||
-      safe === ".." ||
-      projectId.includes("..") ||
-      /[\\/]/.test(projectId)
-    ) {
-      throw new StudioError("VALIDATION_ERROR", `無效的 projectId：${projectId}`, 400);
-    }
+    const safe = this.assertSafeResourceId(projectId, "projectId");
     return path.join(this.config.dataDir, safe);
   }
 
@@ -157,17 +147,7 @@ export class ProjectStore {
   normalizeEpisodeId(episodeId?: string | null): string {
     const raw = (episodeId || "").trim();
     if (!raw || raw === DEFAULT_EPISODE_ID) return DEFAULT_EPISODE_ID;
-    const safe = path.basename(raw);
-    if (
-      safe !== raw ||
-      safe === "." ||
-      safe === ".." ||
-      raw.includes("..") ||
-      /[\\/]/.test(raw)
-    ) {
-      throw new StudioError("VALIDATION_ERROR", `無效的 episodeId：${episodeId}`, 400);
-    }
-    return safe;
+    return this.assertSafeResourceId(raw, "episodeId");
   }
 
   getCanvasFilePath(projectId: string, episodeId?: string | null): string {
@@ -1562,8 +1542,28 @@ export class ProjectStore {
     });
   }
 
+  private assertSafeResourceId(rawId: string, fieldName: string): string {
+    const safe = path.basename(rawId);
+    const trimmed = rawId.trim();
+    if (
+      !rawId ||
+      rawId.length > 128 ||
+      rawId !== trimmed ||
+      safe !== rawId ||
+      safe === "." ||
+      safe === ".." ||
+      rawId.endsWith(".") ||
+      rawId.includes("..") ||
+      /[\x00-\x1f\x7f<>:"/\\|?*]/.test(rawId) ||
+      /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(rawId)
+    ) {
+      throw new StudioError("VALIDATION_ERROR", `無效的 ${fieldName}：${rawId.replace(/[\x00-\x1f\x7f]/g, "")}`, 400);
+    }
+    return safe;
+  }
+
   async getAnalysis(projectId: string, analysisId: string): Promise<VideoAnalysis> {
-    const safe = path.basename(analysisId);
+    const safe = this.assertSafeResourceId(analysisId, "analysisId");
     const analysisFile = path.join(
       this.getProjectPaths(projectId).analysisRoot,
       safe,
@@ -1601,18 +1601,7 @@ export class ProjectStore {
 
   // === Job 讀寫 ===
   private assertSafeJobId(jobId: string): string {
-    const safe = path.basename(jobId);
-    if (
-      !jobId ||
-      safe !== jobId ||
-      safe === "." ||
-      safe === ".." ||
-      jobId.includes("..") ||
-      /[\\/]/.test(jobId)
-    ) {
-      throw new StudioError("VALIDATION_ERROR", `無效的 jobId：${jobId}`, 400);
-    }
-    return safe;
+    return this.assertSafeResourceId(jobId, "jobId");
   }
 
   private parsePersistedJob(raw: unknown): JobRecord {
@@ -1632,6 +1621,32 @@ export class ProjectStore {
       // 動態查詢附掛的 continuityContext 不寫入磁碟，確保每次審核皆反映最新畫布與分鏡
       const { continuityContext: _ephemeral, ...persisted } = job;
       await writeJsonAtomic(path.join(jobsRoot, `${safeId}.json`), persisted);
+    });
+  }
+
+  /**
+   * 於專案鎖內原子讀取→驗證→更新單一任務（杜絕併發 approveJob TOCTOU 雙重扣費競態，且無重入死鎖）
+   */
+  async updateJobAtomic(
+    projectId: string,
+    jobId: string,
+    updater: (current: JobRecord) => JobRecord
+  ): Promise<JobRecord> {
+    const safeId = this.assertSafeJobId(jobId);
+    return this.withProjectLock(projectId, async () => {
+      const { jobsRoot } = this.getProjectPaths(projectId);
+      const jobFile = path.join(jobsRoot, `${safeId}.json`);
+      let current: JobRecord;
+      try {
+        current = this.parsePersistedJob(await readJsonFile(jobFile));
+      } catch {
+        throw new StudioError("NOT_FOUND", `找不到任務：${jobId}`, 404);
+      }
+      const next = updater(current);
+      const { continuityContext: _ephemeral, ...persisted } = next;
+      await fs.mkdir(jobsRoot, { recursive: true });
+      await writeJsonAtomic(jobFile, persisted);
+      return persisted;
     });
   }
 

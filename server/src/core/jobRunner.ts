@@ -25,6 +25,7 @@ import type { RenoiseMcpClient } from "../providers/renoiseMcpClient.js";
  */
 export class JobRunner {
   private readonly providers = new Map<string, MediaProvider>();
+  private readonly approvingJobKeys = new Set<string>();
 
   constructor(
     private readonly store: ProjectStore,
@@ -367,28 +368,108 @@ export class JobRunner {
     jobId: string,
     approvedBy = "web-ui"
   ): Promise<JobRecord> {
-    const job = await this.store.getJob(projectId, jobId);
-    if (job.status !== "AWAITING_APPROVAL" && job.status !== "FAILED") {
+    const lockKey = `${projectId}:${jobId}`;
+    if (this.approvingJobKeys.has(lockKey)) {
       throw new StudioError(
-        "VALIDATION_ERROR",
-        `任務 ${jobId} 目前狀態為 ${job.status}，無法核准執行。`,
-        400
+        "RUN_IN_PROGRESS",
+        `任務 ${jobId} 正在核准送出中，請勿重複提交。`,
+        409
       );
     }
+    this.approvingJobKeys.add(lockKey);
+    try {
+      const job = await this.store.getJob(projectId, jobId);
+      if (job.status !== "AWAITING_APPROVAL" && job.status !== "FAILED") {
+        throw new StudioError(
+          "VALIDATION_ERROR",
+          `任務 ${jobId} 目前狀態為 ${job.status}，無法核准執行。`,
+          400
+        );
+      }
 
-    const now = new Date().toISOString();
-    const updated: JobRecord = {
-      ...job,
-      status: "QUEUED",
-      error: undefined,
-      approvedAt: now,
-      approvedBy,
-      updatedAt: now,
-    };
-    await this.store.saveJob(updated);
-    this.eventBus.publish(projectId, "job.updated", { job: updated });
-    this.dispatchExecution(updated);
-    return updated;
+      // 同時保護 AWAITING_APPROVAL 與 FAILED：禁止將 MOCK 模式建立之任務直接於 LIVE 正式扣費模式核准執行
+      if (job.providerMode === "mock" && this.store.config.providerMode === "live") {
+        throw new StudioError(
+          "VALIDATION_ERROR",
+          "原任務屬於 MOCK 模式，目前服務已切至 LIVE 正式扣費，禁止跨模式直接核准執行；請回到畫布節點重新試算並發起。",
+          400
+        );
+      }
+
+      let refreshedQuote = job.quoteSnapshot;
+      let nextProvider = job.provider;
+      let nextPresetId = job.presetId;
+      let nextModelId = job.modelId;
+      let nextProviderMode = job.providerMode;
+      let nextEstimatedUsd = job.estimatedUsd;
+      let nextEstimatedCredits = job.estimatedCredits;
+
+      if (job.status === "FAILED") {
+        const latestQuote = await this.quoteNode(projectId, job.nodeId, job.episodeId);
+        if (job.providerMode === "mock" && latestQuote.providerMode === "live") {
+          throw new StudioError(
+            "VALIDATION_ERROR",
+            "原失敗任務屬於 MOCK 模式，試算期間服務已切至 LIVE 正式扣費，禁止跨模式重試；請回到畫布節點重新發起。",
+            400
+          );
+        }
+        refreshedQuote = latestQuote;
+        nextProvider = latestQuote.provider;
+        nextPresetId = latestQuote.presetId;
+        nextModelId = latestQuote.modelId;
+        nextProviderMode = latestQuote.providerMode;
+        nextEstimatedUsd = latestQuote.estimatedUsd;
+        nextEstimatedCredits = latestQuote.estimatedCredits;
+      }
+
+      const now = new Date().toISOString();
+      const updated = await this.store.updateJobAtomic(projectId, jobId, (current) => {
+        if (current.status !== "AWAITING_APPROVAL" && current.status !== "FAILED") {
+          throw new StudioError(
+            "VALIDATION_ERROR",
+            `任務 ${jobId} 目前狀態為 ${current.status}，無法核准執行。`,
+            400
+          );
+        }
+        if (current.providerMode === "mock" && this.store.config.providerMode === "live") {
+          throw new StudioError(
+            "VALIDATION_ERROR",
+            "原任務屬於 MOCK 模式，目前服務已切至 LIVE 正式扣費，禁止跨模式直接核准執行。",
+            400
+          );
+        }
+        return {
+          ...current,
+          status: "QUEUED",
+          provider: nextProvider,
+          presetId: nextPresetId,
+          modelId: nextModelId,
+          providerMode: nextProviderMode,
+          estimatedUsd: nextEstimatedUsd,
+          estimatedCredits: nextEstimatedCredits,
+          creditsCharged: undefined,
+          progressPct: 0,
+          providerJobId: undefined,
+          takeId: undefined,
+          outputPath: undefined,
+          outputHttpUrl: undefined,
+          thumbPath: undefined,
+          thumbHttpUrl: undefined,
+          completedAt: undefined,
+          quoteSnapshot: refreshedQuote,
+          error: undefined,
+          approvedAt: now,
+          approvedBy,
+          updatedAt: now,
+        };
+      });
+
+      this.eventBus.publish(projectId, "job.updated", { job: updated });
+      this.dispatchExecution(updated);
+      return updated;
+    } finally {
+      this.approvingJobKeys.delete(lockKey);
+    }
   }
 
   async rejectJob(projectId: string, jobId: string, reason?: string): Promise<JobRecord> {

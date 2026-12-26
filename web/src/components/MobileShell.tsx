@@ -42,6 +42,7 @@ import { useIdeaStore, type DisplayModePref } from "../ideaStore";
 import { formatFriendlyModelName, resolveFriendlyModelName } from "../utils/modelDisplay";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
 import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
+import { ActiveJobsStatusBar, JobExecutionFeed } from "./ActiveJobsPanel";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
 import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
 import { TemplateLibraryModal } from "./TemplateLibraryModal";
@@ -66,7 +67,10 @@ export function MobileShell() {
     episodes,
     currentEpisodeId,
     revision,
+    nodes,
     pendingApprovals,
+    activeJobs,
+    recentJobs,
     analyses,
     manifest,
     presets,
@@ -122,9 +126,11 @@ export function MobileShell() {
   const [busyRep, setBusyRep] = React.useState(false);
   const [renoiseMapText, setRenoiseMapText] = React.useState("");
   const [busyApproveId, setBusyApproveId] = React.useState<string | null>(null);
+  const approvingJobRef = React.useRef<string | null>(null);
   const [confirmApproveJobId, setConfirmApproveJobId] = React.useState<string | null>(null);
   const [busyTg, setBusyTg] = React.useState(false);
   const [testingTg, setTestingTg] = React.useState(false);
+  const [brokenThumbs, setBrokenThumbs] = React.useState<Record<string, true>>({});
 
   const loadPipelineTakes = React.useCallback(async () => {
     if (!currentProjectId) return;
@@ -239,16 +245,29 @@ export function MobileShell() {
   };
 
   const handleApproveJob = async (jobId: string) => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || approvingJobRef.current === jobId) return;
+    approvingJobRef.current = jobId;
+    const jobObj = pendingApprovals.find((j) => j.jobId === jobId);
+    const clipLabel =
+      (jobObj && nodes.find((n) => n.id === jobObj.nodeId)?.data.label?.trim()) ||
+      jobObj?.nodeId ||
+      jobId;
     setBusyApproveId(jobId);
     try {
       await api.approveJob(currentProjectId, jobId);
       await refreshProject(currentProjectId, true);
       setConfirmApproveJobId(null);
-      pushToast("success", t(`已核准任務 ${jobId}，開始生成！`, `Approved job ${jobId} — generation started!`));
+      pushToast(
+        "success",
+        t(
+          `已核准並送出「${clipLabel}」，上方狀態欄可即時追蹤進度！`,
+          `Approved & submitted "${clipLabel}" — track live progress in the status bar!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
+      if (approvingJobRef.current === jobId) approvingJobRef.current = null;
       setBusyApproveId(null);
     }
   };
@@ -431,6 +450,12 @@ export function MobileShell() {
         </div>
       </header>
 
+      {/* 全分頁常駐即時生成狀態欄（送出後立刻顯示進度、階段與已耗時，點擊直達進度頁） */}
+      <ActiveJobsStatusBar
+        onOpenProgress={() => setActiveMobileTab("approvals")}
+        onOpenReviewFallback={() => setActiveMobileTab("review")}
+      />
+
       {/* 主分頁工作區（同樹零卸載，底層掛載輕量多層視差光場） */}
       <main className="relative flex-1 min-h-0 w-full overflow-hidden">
         <ParallaxBackdrop showCinemaGuides={false} />
@@ -443,44 +468,69 @@ export function MobileShell() {
         )}
 
         {activeMobileTab === "approvals" && (
-          <div className="h-full overflow-y-auto p-3 sm:p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold text-gold">
-                <ShieldAlert className="h-4 w-4 text-gold" />
-                {t("扣費人工核准佇列", "Cost-Approval Queue")} ({pendingApprovals.length})
+          <div className="h-full overflow-y-auto p-3 sm:p-4 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-gold">
+                <ShieldAlert className="h-4 w-4 text-gold shrink-0" />
+                <span>
+                  {t("扣費核准與生成進度", "Approvals & Live Jobs")} ({pendingApprovals.length})
+                </span>
+                {activeJobs.length > 0 && (
+                  <span className="chamfer-sm inline-flex items-center gap-1 bg-gold px-2 py-0.5 font-mono-tech text-[10px] font-bold text-obsidian">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    {t("生成中", "Running")} {activeJobs.length}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => void refreshProject(undefined, false)}
-                className="chamfer-sm border border-stroke bg-panel px-2.5 py-1 text-xs text-zinc-300 hover:border-gold-border hover:text-gold"
+                className="chamfer-sm border border-stroke bg-panel px-2.5 py-1 text-xs text-zinc-300 hover:border-gold-border hover:text-gold shrink-0"
               >
                 {t("刷新", "Refresh")}
               </button>
             </div>
 
             {pendingApprovals.length === 0 ? (
-              <div className="chamfer-card border border-dashed border-stroke py-16 text-center text-xs text-zinc-500">
-                {t("目前沒有待核准的付費生圖／生片請求。", "No pending paid generation requests.")}
+              <div
+                className={`chamfer-card border border-dashed border-stroke text-center text-xs text-zinc-400 ${
+                  activeJobs.length > 0 ||
+                  recentJobs.some(
+                    (j) => j.status !== "AWAITING_APPROVAL" && j.status !== "QUOTED"
+                  )
+                    ? "py-3.5 px-3"
+                    : "py-16"
+                }`}
+              >
+                {t("目前沒有待核准的新請求。", "No pending paid generation requests.")}
+                {activeJobs.length > 0 && (
+                  <span className="ml-1 text-gold-light">
+                    {t("已送出的片段正在下方即時生成中。", "Submitted clips are generating below.")}
+                  </span>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {pendingApprovals.map((job) => (
+                {pendingApprovals.map((job) => {
+                  const clipLabel =
+                    nodes.find((n) => n.id === job.nodeId)?.data.label?.trim() || job.nodeId;
+                  return (
                   <div
                     key={job.jobId}
                     className="chamfer-card gold-border-glow border border-gold-border bg-panel p-4 space-y-3 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-bold text-ink truncate" title={`${job.nodeId} · ${job.modelId}`}>
-                          {job.nodeId} · {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
+                        <div className="font-bold text-ink truncate" title={`${clipLabel} · ${job.nodeId} · ${job.modelId}`}>
+                          {clipLabel} · {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
                         </div>
                         <div className="font-mono-tech text-[11px] text-zinc-400">
-                          {t("發起：", "By: ")}<span className="text-gold">{job.requestedBy}</span> ·{" "}
+                          {t("發起：", "By: ")}<span className="text-gold-light">{job.requestedBy}</span> ·{" "}
                           {job.providerMode.toUpperCase()}
                         </div>
                       </div>
                       <div className="chamfer-sm border border-gold-border bg-gold/10 px-2.5 py-1 text-right shrink-0">
-                        <div className="font-mono-tech font-bold text-gold">
+                        <div className="font-mono-tech font-bold text-gold-light">
                           {job.provider === "renoise" && typeof job.estimatedCredits === "number"
                             ? `${job.estimatedCredits} ${t("積分", "pts")}`
                             : `$${job.estimatedUsd.toFixed(4)}`}
@@ -499,7 +549,7 @@ export function MobileShell() {
                       </div>
                     )}
 
-                    <div className="max-h-28 overflow-y-auto whitespace-pre-wrap border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-200">
+                    <div className="max-h-44 overflow-y-auto whitespace-pre-wrap border border-stroke bg-obsidian p-2.5 text-[11px] leading-relaxed text-zinc-200">
                       {job.quoteSnapshot.resolvedPrompt || t("（無提示詞）", "(No prompt)")}
                     </div>
 
@@ -529,9 +579,14 @@ export function MobileShell() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
+
+            <JobExecutionFeed
+              onOpenReviewFallback={() => setActiveMobileTab("review")}
+            />
           </div>
         )}
 
@@ -653,20 +708,33 @@ export function MobileShell() {
                               </span>
                               <span className="text-[10px] text-gold">{t("點擊放大檢視", "Tap to Zoom")}</span>
                             </div>
-                            <img
-                              src={g.httpUrl}
-                              alt={`Grid ${g.index}`}
-                              onClick={() =>
-                                openLightbox({
-                                  url: g.httpUrl,
-                                  title: `${a.sourceFileName} · ${t("2x2 拼圖", "2x2 Sheet")} #${g.index}`,
-                                  subtitle: g.shotIndices?.length
-                                    ? `${t("涵蓋鏡次：", "Shots: ")}${g.shotIndices.join(", ")}`
-                                    : undefined,
-                                })
-                              }
-                              className="w-full border border-stroke cursor-zoom-in hover:border-gold transition-colors"
-                            />
+                            {brokenThumbs[g.httpUrl] ? (
+                              <div className="flex h-36 w-full items-center justify-center border border-dashed border-stroke bg-obsidian text-[11px] text-zinc-400">
+                                {t("2x2 拼圖暫時無法載入", "2x2 sheet preview unavailable")}
+                              </div>
+                            ) : (
+                              <img
+                                src={g.httpUrl}
+                                alt={`Grid ${g.index}`}
+                                loading="lazy"
+                                onError={() =>
+                                  setBrokenThumbs((prev) => ({
+                                    ...prev,
+                                    [g.httpUrl]: true,
+                                  }))
+                                }
+                                onClick={() =>
+                                  openLightbox({
+                                    url: g.httpUrl,
+                                    title: `${a.sourceFileName} · ${t("2x2 拼圖", "2x2 Sheet")} #${g.index}`,
+                                    subtitle: g.shotIndices?.length
+                                      ? `${t("涵蓋鏡次：", "Shots: ")}${g.shotIndices.join(", ")}`
+                                      : undefined,
+                                  })
+                                }
+                                className="w-full border border-stroke cursor-zoom-in hover:border-gold transition-colors"
+                              />
+                            )}
                           </div>
                         ))}
                         <div className="flex flex-wrap items-center gap-2">
@@ -961,11 +1029,17 @@ export function MobileShell() {
                       >
                         {/* 靜態 poster／圖示區（嚴禁掛載 <video> 防偷吃行動流量） */}
                         <div className="relative aspect-[21/9] w-full bg-black overflow-hidden border-b border-stroke">
-                          {posterSrc ? (
+                          {posterSrc && !brokenThumbs[posterSrc] ? (
                             <img
                               src={posterSrc}
                               alt={take.takeId}
                               loading="lazy"
+                              onError={() =>
+                                setBrokenThumbs((prev) => ({
+                                  ...prev,
+                                  [posterSrc]: true,
+                                }))
+                              }
                               className="parallax-card-media h-full w-full object-cover"
                             />
                           ) : (
@@ -1125,15 +1199,26 @@ export function MobileShell() {
             className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[54px] transition-colors ${
               activeMobileTab === "approvals"
                 ? "text-gold font-bold"
-                : pendingApprovals.length > 0
+                : pendingApprovals.length > 0 || activeJobs.length > 0
                 ? "text-gold-light"
                 : "text-zinc-400"
             }`}
           >
-            <ShieldAlert
-              className={`h-5 w-5 ${pendingApprovals.length > 0 ? "animate-pulse" : ""}`}
-            />
-            <span>{t("扣費核准", "Approve")} ({pendingApprovals.length})</span>
+            {activeJobs.length > 0 && pendingApprovals.length === 0 ? (
+              <Loader2 className="h-5 w-5 animate-spin text-gold" />
+            ) : (
+              <ShieldAlert
+                className={`h-5 w-5 ${pendingApprovals.length > 0 ? "animate-pulse" : ""}`}
+              />
+            )}
+            <span>
+              {activeJobs.length > 0 && pendingApprovals.length === 0
+                ? `${t("生成中", "Running")} (${activeJobs.length})`
+                : `${t("扣費核准", "Approve")} (${pendingApprovals.length})`}
+            </span>
+            {activeJobs.length > 0 && pendingApprovals.length > 0 && (
+              <span className="absolute top-1.5 right-3.5 h-2 w-2 rounded-full bg-gold animate-pulse" />
+            )}
           </button>
 
           <button
@@ -1617,9 +1702,14 @@ export function MobileShell() {
                 type="button"
                 disabled={busyApproveId === confirmApproveJobId}
                 onClick={() => void handleApproveJob(confirmApproveJobId)}
-                className="chamfer-sm bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light"
+                className="chamfer-sm inline-flex items-center justify-center gap-1.5 bg-gold py-2.5 font-bold text-obsidian hover:bg-gold-light disabled:opacity-60"
               >
-                {t("確定核准執行", "Confirm & Run")}
+                {busyApproveId === confirmApproveJobId && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                {busyApproveId === confirmApproveJobId
+                  ? t("正在送出…", "Submitting...")
+                  : t("確定核准執行", "Confirm & Run")}
               </button>
             </div>
           </div>

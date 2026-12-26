@@ -49,7 +49,7 @@ jobs:
             echo "OK: Unauthenticated non-localhost bind blocked as expected."
           fi
 
-      - name: Run 19-item zero-cost E2E smoke test (default no-token mode)
+      - name: Run 20-item zero-cost E2E smoke test (default no-token mode)
         env:
           PROVIDER_MODE: mock
           IDEA_AGENT_MODE: mock

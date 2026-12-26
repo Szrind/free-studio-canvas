@@ -680,7 +680,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.4" },
+    { name: "studio-canvas-mcp", version: "0.1.5" },
     { capabilities: { tools: {} } }
   );
 

@@ -44,7 +44,7 @@ import { ProjectStore, readJsonFile, toPosixPath, writeJsonAtomic } from "./stor
 import type { RenoiseMcpClient } from "../providers/renoiseMcpClient.js";
 
 const USD_PER_CREDIT = 0.005;
-const MATERIAL_REF_RE = /^(?:material:)?([1-9]\d*)$/;
+const MATERIAL_REF_RE = /^(?:material:)?([1-9]\d{0,18})$/;
 const SAFE_ASSEMBLY_ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
 
 /**

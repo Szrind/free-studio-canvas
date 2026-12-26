@@ -2570,6 +2570,19 @@ async function main() {
               data: { label: "前段版本櫃", selectedTakeId: null, takes: [] },
             },
             {
+              id: "chain_ast_mat",
+              type: "asset",
+              position: { x: 640, y: 260 },
+              data: {
+                label: "雲端角色參考",
+                assetRole: "character",
+                mediaType: "image",
+                filePath: "",
+                httpUrl: "",
+                externalRefs: { renoiseMaterialId: "material:990001" },
+              },
+            },
+            {
               id: "chain_p2",
               type: "prompt",
               position: { x: 700, y: 100 },
@@ -2625,6 +2638,7 @@ async function main() {
             { id: "ce_r1", source: "chain_v1", target: "chain_res1", targetHandle: "takes_in" },
             { id: "ce_link12", source: "chain_res1", target: "chain_v2", targetHandle: "first_frame" },
             { id: "ce_selfloop", source: "chain_v2", target: "chain_v2", targetHandle: "ref_images" },
+            { id: "ce_mat_ref", source: "chain_ast_mat", target: "chain_v2", targetHandle: "ref_images" },
             { id: "ce_p2", source: "chain_p2", target: "chain_v2", targetHandle: "prompt" },
             { id: "ce_r2", source: "chain_v2", target: "chain_res2", targetHandle: "takes_in" },
             { id: "ce_link23", source: "chain_res2", target: "chain_v3", targetHandle: "first_frame" },
@@ -2655,6 +2669,157 @@ async function main() {
     assert.notEqual(chainCc.prev?.nodeId, "chain_v2");
     assert.notEqual(chainCc.next?.nodeId, "chain_v2");
     assert.equal(chainCc.lightingShiftWarning, true);
+    assert.equal(
+      chainCc.current?.thumbUrl,
+      "/api/renoise/material-thumb/material%3A990001",
+      "僅掛載 Renoise @material 的圖片節點應自動回退至免費縮圖代理"
+    );
+    const matThumbResp = await fetch(`${address}${chainCc.current?.thumbUrl}`);
+    assert.equal(matThumbResp.status, 200, "Renoise @material 免費快取縮圖代理應回傳 HTTP 200");
+
+    // 20f. 驗證 Renoise material-thumb 白名單防護與單點 "." 路徑段拒絕
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/renoise/material-thumb/material%3A990001", projectId),
+      "/api/renoise/material-thumb/material%3A990001"
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/renoise/material-thumb/990001", projectId),
+      "/api/renoise/material-thumb/material%3A990001"
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/renoise/material-thumb/material:0invalid", projectId),
+      undefined
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/renoise/material-thumb/..%2Fetc%2Fpasswd", projectId),
+      undefined
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/renoise/material-thumb/material:990001?x=1", projectId),
+      undefined
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl(`/api/renoise/material-thumb/material:${"9".repeat(20)}`, projectId),
+      undefined,
+      "超過 19 位的異常 materialId 必須被拒絕避免數字溢位"
+    );
+    const ideaStoreProbe = new IdeaStore(store, new StudioEventBus());
+    for (const badId of [".", ". ", "CON", "abc\0def"]) {
+      assert.throws(
+        () => store.getProjectDir(badId),
+        /無效的 projectId/,
+        `getProjectDir 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+      );
+      if (badId.trim()) {
+        assert.throws(
+          () => store.normalizeEpisodeId(badId),
+          /無效的 episodeId/,
+          `normalizeEpisodeId 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+        );
+      }
+      assert.throws(
+        () => ideaStoreProbe.getIdeaDir(projectId, badId),
+        /無效的 ideaId/,
+        `getIdeaDir 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+      );
+      await assert.rejects(
+        () => store.getAnalysis(projectId, badId),
+        /無效的 analysisId/,
+        `getAnalysis 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+      );
+      await assert.rejects(
+        () => ideaStoreProbe.getProposal(projectId, mcpIdeaId, badId),
+        /無效的 proposalId/,
+        `getProposal 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+      );
+      await assert.rejects(
+        () => ideaStoreProbe.getRun(projectId, mcpIdeaId, badId),
+        /無效的 runId/,
+        `getRun 必須拒絕非法路徑段 (${JSON.stringify(badId)})`
+      );
+    }
+
+    // 20g. 驗證 approveJob 跨模式 mock→live 攔截（涵蓋 AWAITING_APPROVAL 與 FAILED）與 FAILED 重試重置／更新元資料
+    const basePendingJob = await store.getJob(projectId, contJobId);
+    const failedRetryJobId = `job_retry_${Date.now()}`;
+    await store.saveJob({
+      ...basePendingJob,
+      jobId: failedRetryJobId,
+      status: "FAILED",
+      provider: "renoise",
+      presetId: "renoise.stale_preset",
+      modelId: "stale-old-model",
+      providerMode: "mock",
+      progressPct: 65,
+      providerJobId: "stale_cloud_999",
+      takeId: "take_stale",
+      completedAt: "2026-01-01T00:00:00.000Z",
+      error: "simulated previous failure",
+    });
+
+    const prevMode = store.config.providerMode;
+    try {
+      store.config.providerMode = "live";
+      const blockedPendingRes = await fetch(
+        `${address}/api/projects/${projectId}/jobs/${contJobId}/approve`,
+        { method: "POST" }
+      );
+      assert.equal(
+        blockedPendingRes.status,
+        400,
+        "AWAITING_APPROVAL 的 MOCK 任務在 LIVE 模式下必須被拒絕跨模式核准"
+      );
+      const blockedFailedRes = await fetch(
+        `${address}/api/projects/${projectId}/jobs/${failedRetryJobId}/approve`,
+        { method: "POST" }
+      );
+      assert.equal(
+        blockedFailedRes.status,
+        400,
+        "FAILED 的 MOCK 任務在 LIVE 模式下必須被拒絕跨模式重試"
+      );
+    } finally {
+      store.config.providerMode = prevMode;
+    }
+
+    const retryOkRes = await fetch(
+      `${address}/api/projects/${projectId}/jobs/${failedRetryJobId}/approve`,
+      { method: "POST" }
+    );
+    assert.equal(retryOkRes.status, 200, "同模式 FAILED 任務重試應成功核准");
+    const retryOkBody = (await retryOkRes.json()) as { job: JobRecord };
+    assert.equal(retryOkBody.job.status, "QUEUED");
+    assert.equal(
+      retryOkBody.job.provider,
+      "venice",
+      "FAILED 重試必須自當前畫布即時報價同步更新 provider"
+    );
+    assert.equal(
+      retryOkBody.job.presetId,
+      "venice.happywan_r2v",
+      "FAILED 重試必須自當前畫布即時報價同步更新 presetId"
+    );
+    assert.notEqual(
+      retryOkBody.job.modelId,
+      "stale-old-model",
+      "FAILED 重試不可殘留舊 modelId"
+    );
+    assert.equal(retryOkBody.job.progressPct, 0, "FAILED 重試必須重設 progressPct=0");
+    assert.equal(retryOkBody.job.providerJobId, undefined, "FAILED 重試必須清除舊 providerJobId");
+    assert.equal(retryOkBody.job.takeId, undefined, "FAILED 重試必須清除舊 takeId");
+    assert.equal(retryOkBody.job.completedAt, undefined, "FAILED 重試必須清除舊 completedAt");
+    assert.equal(retryOkBody.job.error, undefined, "FAILED 重試必須清除舊 error");
+
+    let retryFinalStatus: JobRecord["status"] = retryOkBody.job.status;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const j = (await fetch(
+        `${address}/api/projects/${projectId}/jobs/${failedRetryJobId}`
+      ).then((r) => r.json())) as JobRecord;
+      retryFinalStatus = j.status;
+      if (retryFinalStatus === "SUCCEEDED" || retryFinalStatus === "FAILED") break;
+    }
+    assert.equal(retryFinalStatus, "SUCCEEDED", `FAILED 重試任務應順利完成，實際：${retryFinalStatus}`);
 
     // 驗證 MCP get_project_state 的 pendingApprovals 同步附帶完整 continuityContext
     const mcpStateWithPending = await callMcpTool<{

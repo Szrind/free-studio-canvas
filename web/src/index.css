@@ -278,11 +278,48 @@ html[data-theme="light"] .parallax-vignette {
 .react-flow__controls-button {
   background: rgb(var(--c-panel)) !important;
   border-bottom: 1px solid rgb(var(--c-stroke)) !important;
+  color: rgb(var(--c-zinc-400)) !important;
   fill: rgb(var(--c-zinc-400)) !important;
 }
 .react-flow__controls-button:hover {
   background: rgb(var(--c-panel-high)) !important;
+  color: rgb(var(--c-gold)) !important;
   fill: rgb(var(--c-gold)) !important;
+}
+.react-flow__controls-button.fsc-hand-btn svg {
+  fill: none !important;
+  stroke: currentColor !important;
+  max-width: 15px !important;
+  max-height: 15px !important;
+}
+.react-flow__controls-button.fsc-hand-btn.fsc-hand-active {
+  background: rgb(var(--c-gold)) !important;
+  color: rgb(var(--c-obsidian)) !important;
+  border-bottom-color: rgb(var(--c-gold-deep)) !important;
+}
+.react-flow__controls-button.fsc-hand-btn.fsc-hand-active:hover {
+  background: rgb(var(--c-gold-light)) !important;
+  color: rgb(var(--c-obsidian)) !important;
+}
+
+/* 抓手雙指縮放模式：讓所有觸控直達 pane 的 d3-zoom，雙指壓在節點上也能流暢縮放與單指拖曳 */
+.fsc-hand-zoom-mode,
+.fsc-hand-zoom-mode .react-flow,
+.fsc-hand-zoom-mode .react-flow__renderer,
+.fsc-hand-zoom-mode .react-flow__pane {
+  touch-action: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fsc-hand-zoom-mode .react-flow__viewport,
+.fsc-hand-zoom-mode .react-flow__viewport * {
+  pointer-events: none !important;
+}
+.fsc-hand-zoom-mode .react-flow__pane {
+  cursor: grab !important;
+}
+.fsc-hand-zoom-mode .react-flow__pane.dragging {
+  cursor: grabbing !important;
 }
 
 .react-flow__minimap {
@@ -330,5 +367,13 @@ html[data-theme="light"] .shadow-xl {
   }
   .react-flow__controls {
     bottom: 72px !important;
+  }
+  .react-flow__controls-button {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .react-flow__controls-button.fsc-hand-btn svg {
+    max-width: 19px !important;
+    max-height: 19px !important;
   }
 }

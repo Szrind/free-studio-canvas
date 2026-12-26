@@ -2,10 +2,12 @@ import React from "react";
 import {
   ReactFlow,
   Controls,
+  ControlButton,
   MiniMap,
   ReactFlowProvider,
   applyNodeChanges,
   useReactFlow,
+  useStoreApi,
   type Connection,
   type Edge,
   type Node,
@@ -35,6 +37,7 @@ import {
   Wand2,
   Sun,
   Moon,
+  Hand,
 } from "lucide-react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
@@ -46,6 +49,7 @@ import { ParallaxBackdrop } from "./ParallaxBackdrop";
 import { ParallaxTiltCard } from "./ParallaxTiltCard";
 import { ReplicationDrawer } from "./ReplicationDrawer";
 import { ApprovalModal } from "./ApprovalModal";
+import { ActiveJobsStatusBar } from "./ActiveJobsPanel";
 import { TemplateLibraryModal } from "./TemplateLibraryModal";
 import { InspectorPanel } from "./InspectorPanel";
 import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
@@ -69,6 +73,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     nodes,
     edges,
     pendingApprovals,
+    activeJobs,
     analyses,
     templates,
     activeStyle,
@@ -102,13 +107,75 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   } = useIdeaStore();
 
   const { fitView } = useReactFlow();
+  const rfStore = useStoreApi();
   const [rfNodes, setRfNodes] = React.useState<Node[]>([]);
+  const [handZoomMode, setHandZoomMode] = React.useState(false);
+  const canvasWrapRef = React.useRef<HTMLDivElement | null>(null);
+  const prevInteractiveRef = React.useRef<{
+    nodesDraggable: boolean;
+    nodesConnectable: boolean;
+    elementsSelectable: boolean;
+  } | null>(null);
   const prevNodeCountRef = React.useRef<number>(0);
   const viewportRef = React.useRef<{ x: number; y: number; zoom: number }>({
     x: 0,
     y: 0,
     zoom: 1,
   });
+
+  const toggleHandZoomMode = React.useCallback(() => {
+    setHandZoomMode((prev) => !prev);
+  }, []);
+
+  // 進入抓手縮放模式時快照並暫鎖互動旗標、收起右側檢視器；退出時原樣還原（避免 React Flow v12 略過 undefined 導致畫布永久鎖死）
+  React.useEffect(() => {
+    if (handZoomMode) {
+      setSelectedNodeId(null);
+      const st = rfStore.getState();
+      if (!prevInteractiveRef.current) {
+        prevInteractiveRef.current = {
+          nodesDraggable: st.nodesDraggable,
+          nodesConnectable: st.nodesConnectable,
+          elementsSelectable: st.elementsSelectable,
+        };
+      }
+      rfStore.setState({
+        nodesDraggable: false,
+        nodesConnectable: false,
+        elementsSelectable: false,
+      });
+    } else if (prevInteractiveRef.current) {
+      rfStore.setState(prevInteractiveRef.current);
+      prevInteractiveRef.current = null;
+    }
+  }, [handZoomMode, rfStore, setSelectedNodeId]);
+
+  React.useEffect(() => {
+    return () => {
+      if (prevInteractiveRef.current) {
+        rfStore.setState(prevInteractiveRef.current);
+        prevInteractiveRef.current = null;
+      }
+    };
+  }, [rfStore]);
+
+  // 抓手縮放模式啟用時，阻擋 iOS Safari 原生整頁手勢縮放，讓雙指捏合 100% 交給畫布 d3-zoom 處理
+  React.useEffect(() => {
+    if (!handZoomMode) return;
+    const el = canvasWrapRef.current;
+    if (!el) return;
+    const stopSafariGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    el.addEventListener("gesturestart", stopSafariGesture, { passive: false });
+    el.addEventListener("gesturechange", stopSafariGesture, { passive: false });
+    el.addEventListener("gestureend", stopSafariGesture, { passive: false });
+    return () => {
+      el.removeEventListener("gesturestart", stopSafariGesture);
+      el.removeEventListener("gesturechange", stopSafariGesture);
+      el.removeEventListener("gestureend", stopSafariGesture);
+    };
+  }, [handZoomMode]);
 
   const hasActiveIdeaRun = Object.keys(activeRunsByStage).length > 0;
   const hasPendingIdeaDiff = Boolean(ideaBundle?.pendingProposal);
@@ -520,6 +587,20 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
               <span>{t("製片工坊", "Production")}</span>
             </button>
 
+            {activeJobs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setApprovalModalOpen(true)}
+                title={t("點擊查看正在生成中的片段進度", "Click to inspect running clip progress")}
+                className="group inline-flex items-center gap-1.5 chamfer-sm border border-gold bg-gold/15 px-2.5 py-1 font-medium text-gold-light hover:bg-gold hover:text-obsidian transition-colors"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-gold group-hover:text-obsidian transition-colors" />
+                <span className="font-mono-tech text-[11px] font-bold">
+                  {t("生成中", "Running")} ({activeJobs.length}) · {activeJobs[0].progressPct}%
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => setApprovalModalOpen(true)}
               className={`inline-flex items-center gap-1.5 chamfer-sm px-2.5 py-1 font-medium transition-all ${
@@ -632,11 +713,18 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         </header>
       )}
 
+      {!embeddedInMobile && (
+        <ActiveJobsStatusBar onOpenProgress={() => setApprovalModalOpen(true)} />
+      )}
+
       <main className="relative flex-1 min-h-0 w-full bg-obsidian overflow-hidden">
         {/* 三層 GPU 景深視差背景（跟隨畫布平移與指標微傾） */}
         <ParallaxBackdrop viewportRef={viewportRef} />
 
-        <div className="absolute inset-0 z-10">
+        <div
+          ref={canvasWrapRef}
+          className={`absolute inset-0 z-10 ${handZoomMode ? "fsc-hand-zoom-mode" : ""}`}
+        >
           <ReactFlow
             nodes={rfNodes}
             edges={rfEdges}
@@ -649,14 +737,46 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             onMove={(_evt, vp) => {
               viewportRef.current = vp;
             }}
-            onNodeClick={(_e, n) => setSelectedNodeId(n.id)}
+            onNodeClick={(_e, n) => {
+              if (!handZoomMode) setSelectedNodeId(n.id);
+            }}
             onPaneClick={() => setSelectedNodeId(null)}
             fitView
+            minZoom={0.15}
+            maxZoom={2.5}
+            zoomOnPinch
+            panOnDrag
+            preventScrolling
+            zoomOnDoubleClick={!handZoomMode}
             colorMode={uiTheme}
             style={{ background: "transparent" }}
             deleteKeyCode={["Backspace", "Delete"]}
           >
-            <Controls />
+            <Controls>
+              <ControlButton
+                onClick={toggleHandZoomMode}
+                title={
+                  handZoomMode
+                    ? t(
+                        "退出抓手雙指縮放模式（返回點選與編輯節點）",
+                        "Exit Hand & Pinch-Zoom Mode (back to Edit)"
+                      )
+                    : t(
+                        "抓手雙指縮放模式（可用雙指放大縮小、單指拖曳畫布，不誤拉節點）",
+                        "Hand & Pinch-Zoom Mode (pinch to zoom & drag to pan safely)"
+                      )
+                }
+                aria-label={
+                  handZoomMode
+                    ? t("退出抓手雙指縮放模式", "Exit Hand & Pinch-Zoom Mode")
+                    : t("開啟抓手雙指縮放模式", "Enable Hand & Pinch-Zoom Mode")
+                }
+                aria-pressed={handZoomMode}
+                className={`fsc-hand-btn${handZoomMode ? " fsc-hand-active" : ""}`}
+              >
+                <Hand />
+              </ControlButton>
+            </Controls>
             <MiniMap
               nodeColor={(n) => {
                 const isLight = uiTheme === "light";
@@ -670,6 +790,29 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             />
           </ReactFlow>
         </div>
+
+        {/* 抓手雙指縮放模式浮動狀態膠囊 */}
+        {handZoomMode && (
+          <div
+            data-hand-banner="true"
+            className="pointer-events-auto absolute top-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 chamfer-sm border border-gold bg-surface/95 px-3 py-1.5 text-xs text-ink shadow-xl backdrop-blur max-w-[92vw]"
+          >
+            <Hand className="h-3.5 w-3.5 shrink-0 text-gold" />
+            <span className="truncate font-medium">
+              {t(
+                "抓手縮放中：雙指放大縮小・單指拖曳畫布",
+                "Hand Mode: Pinch to zoom · Drag to pan"
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setHandZoomMode(false)}
+              className="chamfer-sm bg-gold px-3 py-1.5 min-h-[36px] md:min-h-0 md:px-2.5 md:py-1 text-xs md:text-[11px] font-bold text-obsidian hover:bg-gold-light shrink-0 transition-colors"
+            >
+              {t("完成", "Done")}
+            </button>
+          </div>
+        )}
 
         {/* 空畫布引導浮層（黑白灰 × 拉絲暗金多層視差傾斜卡） */}
         {nodes.length === 0 && (

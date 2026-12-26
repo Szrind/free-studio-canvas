@@ -123,17 +123,7 @@ export class IdeaStore {
   }
 
   getIdeaDir(projectId: string, ideaId: string): string {
-    const safe = path.basename(ideaId);
-    if (
-      !safe ||
-      safe !== ideaId ||
-      safe === "." ||
-      safe === ".." ||
-      safe.includes("..") ||
-      /[\\/]/.test(ideaId)
-    ) {
-      throw new StudioError("VALIDATION_ERROR", `無效的 ideaId：${ideaId}`, 400);
-    }
+    const safe = this.assertSafeRecordId(ideaId, "ideaId");
     return path.join(this.getIdeasRoot(projectId), safe);
   }
 
@@ -470,6 +460,30 @@ export class IdeaStore {
     };
   }
 
+  private assertSafeRecordId(rawId: string, fieldName: string): string {
+    const safe = path.basename(rawId);
+    const trimmed = rawId.trim();
+    if (
+      !rawId ||
+      rawId.length > 128 ||
+      rawId !== trimmed ||
+      safe !== rawId ||
+      safe === "." ||
+      safe === ".." ||
+      rawId.endsWith(".") ||
+      rawId.includes("..") ||
+      /[\x00-\x1f\x7f<>:"/\\|?*]/.test(rawId) ||
+      /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(rawId)
+    ) {
+      throw new StudioError(
+        "VALIDATION_ERROR",
+        `無效的 ${fieldName}：${rawId.replace(/[\x00-\x1f\x7f]/g, "")}`,
+        400
+      );
+    }
+    return safe;
+  }
+
   // === Proposal 讀寫 ===
   async saveProposal(
     projectId: string,
@@ -477,9 +491,10 @@ export class IdeaStore {
     proposal: RevisionProposal
   ): Promise<void> {
     const parsed = RevisionProposalSchema.parse(proposal);
+    const safe = this.assertSafeRecordId(parsed.proposalId, "proposalId");
     const filePath = path.join(
       this.getIdeaPaths(projectId, ideaId).proposalsDir,
-      `${path.basename(parsed.proposalId)}.json`
+      `${safe}.json`
     );
     await writeJsonAtomic(filePath, parsed);
   }
@@ -489,7 +504,7 @@ export class IdeaStore {
     ideaId: string,
     proposalId: string
   ): Promise<RevisionProposal> {
-    const safe = path.basename(proposalId);
+    const safe = this.assertSafeRecordId(proposalId, "proposalId");
     const filePath = path.join(
       this.getIdeaPaths(projectId, ideaId).proposalsDir,
       `${safe}.json`
@@ -504,9 +519,10 @@ export class IdeaStore {
   // === Run 紀錄讀寫 ===
   async saveRun(run: AgentRunRecord): Promise<void> {
     const parsed = AgentRunRecordSchema.parse(run);
+    const safe = this.assertSafeRecordId(parsed.runId, "runId");
     const filePath = path.join(
       this.getIdeaPaths(parsed.projectId, parsed.ideaId).runsDir,
-      `${path.basename(parsed.runId)}.json`
+      `${safe}.json`
     );
     await writeJsonAtomic(filePath, parsed);
   }
@@ -516,7 +532,7 @@ export class IdeaStore {
     ideaId: string,
     runId: string
   ): Promise<AgentRunRecord> {
-    const safe = path.basename(runId);
+    const safe = this.assertSafeRecordId(runId, "runId");
     const filePath = path.join(
       this.getIdeaPaths(projectId, ideaId).runsDir,
       `${safe}.json`

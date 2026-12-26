@@ -10,6 +10,8 @@ import type {
   TakeRecord,
 } from "@studio/shared";
 import { api, type IdeaBundleResponse, type ScriptFileEntry } from "./api";
+import { useStudioStore } from "./store";
+import { sanitizeSafeMediaUrl } from "./utils/safeMediaUrl";
 
 export type DisplayModePref = "auto" | "mobile" | "desktop";
 export type MobileTabId = "ideas" | "approvals" | "replication" | "canvas" | "review";
@@ -26,6 +28,7 @@ export interface ReviewTakeTarget {
 
 export interface LightboxImageTarget {
   url: string;
+  projectId?: string;
   title?: string;
   subtitle?: string;
 }
@@ -240,7 +243,12 @@ export const useIdeaStore = create<IdeaStore>((set, get) => ({
   setFocusedShotId: (shotId) => set({ focusedShotId: shotId }),
   openReviewRoom: (target) => set({ reviewTarget: target }),
   closeReviewRoom: () => set({ reviewTarget: null }),
-  openLightbox: (img) => set({ lightboxImage: img }),
+  openLightbox: (img) => {
+    const pid = img.projectId ?? useStudioStore.getState().currentProjectId;
+    const safeUrl = sanitizeSafeMediaUrl(img.url, pid);
+    if (!safeUrl) return;
+    set({ lightboxImage: { ...img, projectId: pid ?? undefined, url: safeUrl } });
+  },
   closeLightbox: () => set({ lightboxImage: null }),
   setSelectedEngine: (engine) => set({ selectedEngine: engine }),
   setSelectedModel: (engine, model) =>

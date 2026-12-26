@@ -2,6 +2,8 @@ import React from "react";
 import { ExternalLink, ImageOff, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
+import { useStudioStore } from "../store";
+import { sanitizeSafeMediaUrl } from "../utils/safeMediaUrl";
 
 const ZOOM_LEVELS = [1, 1.5, 2, 3] as const;
 
@@ -13,11 +15,16 @@ const ZOOM_LEVELS = [1, 1.5, 2, 3] as const;
 export function ContactSheetLightbox() {
   const lightboxImage = useIdeaStore((s) => s.lightboxImage);
   const closeLightbox = useIdeaStore((s) => s.closeLightbox);
+  const currentProjectId = useStudioStore((s) => s.currentProjectId);
   const { t } = useI18n();
   const [zoom, setZoom] = React.useState<number>(1);
   const [imgError, setImgError] = React.useState<boolean>(false);
 
-  const safeUrl = lightboxImage?.url?.trim() || "";
+  const safeUrl =
+    sanitizeSafeMediaUrl(
+      lightboxImage?.url,
+      lightboxImage?.projectId ?? currentProjectId
+    ) || "";
 
   React.useEffect(() => {
     setZoom(1);
