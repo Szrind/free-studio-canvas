@@ -321,7 +321,7 @@ export async function createAppServer() {
       root: config.webDistDir,
       prefix: "/",
       cacheControl: false,
-      setHeaders: (res, filePath) => {
+      setHeaders: (reply, filePath) => {
         const base = path.basename(filePath);
         const normalized = filePath.split(path.sep).join("/");
         if (
@@ -330,9 +330,9 @@ export async function createAppServer() {
           base === "manifest.webmanifest" ||
           base === "offline.html"
         ) {
-          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          reply.header("Cache-Control", "no-cache, no-store, must-revalidate");
         } else if (normalized.includes("/assets/")) {
-          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          reply.header("Cache-Control", "public, max-age=31536000, immutable");
         }
       },
     });

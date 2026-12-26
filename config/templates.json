@@ -56,7 +56,7 @@
           "data": {
             "label": "HappyWan 多鏡電影運鏡提示詞",
             "sourceTag": "範本預設",
-            "content": "（貼入由 happywan-video-director 編譯之正式分鏡提示詞；原則：保持 75–85% 有動機電影運鏡、實物證據先行再觸發情緒轉折、全程無字幕與水印。）",
+            "content": "（貼入由「想法演變 Stage 4」編譯的正式分鏡提示詞；原則：保持 75–85% 有動機電影運鏡、實物證據先行再觸發情緒轉折、全程無字幕與水印。）",
             "history": []
           }
         },
@@ -151,7 +151,7 @@
           "data": {
             "label": "Renoise HappyWan 導演提示詞",
             "sourceTag": "範本預設",
-            "content": "（貼入由 happywan-video-director 編譯之正式提示詞；若有在左側素材卡填入 material:<ID>，正文可直接寫 @material:<ID> 指代角色與音色，系統會自動掛入 references；全程無字幕、無背景音樂。）",
+            "content": "（貼入由「想法演變 Stage 4」編譯的正式提示詞；若有在左側素材卡填入 material:<ID>，正文可直接寫 @material:<ID> 指代角色與音色，系統會自動掛入 references；全程無字幕、無背景音樂。）",
             "history": []
           }
         },

@@ -204,8 +204,8 @@ export function ReplicationDrawer() {
           <>
             <p className="text-zinc-400 leading-relaxed">
               {t(
-                "匯入參考影片後，伺服器將以純 CPU 執行 FFmpeg 自動偵測切鏡、抽取 1:1 關鍵幀、打包 2x2 拼圖並分離音軌。只拆結構與節奏，絕不強改劇情順序。",
-                "Upload or paste a reference video URL — pure-CPU FFmpeg detects scene cuts, extracts 1:1 keyframes, generates 2×2 contact sheets, and separates audio cleanly."
+                "匯入參考影片後，系統會在本機自動偵測切鏡、抽取 1:1 關鍵幀、打包 2x2 拼圖並分離音軌（完全免費不扣 API 額度），只拆結構與節奏，絕不強改劇情順序。",
+                "Upload or paste a reference video URL — automatically detects scene cuts, extracts 1:1 keyframes, builds 2×2 contact sheets, and separates audio locally at $0 API cost."
               )}
             </p>
 
@@ -258,11 +258,11 @@ export function ReplicationDrawer() {
               </label>
             </div>
 
-            {/* 2. 影片連結 yt-dlp */}
+            {/* 2. 影片連結拆解 */}
             <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <Link2 className="h-3.5 w-3.5 text-gold" />
-                貼上影片連結（調用 VPS yt-dlp）
+                {t("貼上公開影片連結", "Paste Public Video URL")}
               </div>
               <input
                 value={sourceUrl}
@@ -279,11 +279,11 @@ export function ReplicationDrawer() {
               </button>
             </div>
 
-            {/* 3. VPS 本機白名單路徑 */}
+            {/* 3. 主機已授權本機路徑 */}
             <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <FolderOpen className="h-3.5 w-3.5 text-zinc-300" />
-                匯入 VPS 白名單本機影片
+                {t("匯入主機已授權資料夾影片", "Import from Authorized Host Folder")}
               </div>
               <input
                 value={localPath}
@@ -296,7 +296,7 @@ export function ReplicationDrawer() {
                 onClick={() => handleAnalyzeUrlOrPath("path")}
                 className="chamfer-sm w-full border border-stroke bg-panel-high py-2 font-medium text-ink hover:border-gold-border hover:text-gold disabled:opacity-40 transition-colors duration-100"
               >
-                拆解 VPS 本機影片
+                {t("拆解主機本機影片", "Analyze Local Host Video")}
               </button>
             </div>
           </>

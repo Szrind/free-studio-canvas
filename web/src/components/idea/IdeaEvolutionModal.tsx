@@ -292,7 +292,7 @@ export function IdeaEvolutionModal({
         <div className="border-b border-gold-border bg-gold/10 px-3 py-2 text-xs text-gold-light space-y-1.5 shrink-0">
           <div className="flex items-center gap-1.5 font-semibold text-gold">
             <WifiOff className="h-3.5 w-3.5" />
-            偵測到 {offlineDrafts.length} 則離線速記靈感（來自未連 Tailscale 時的備忘）
+            偵測到 {offlineDrafts.length} 則離線速記靈感（來自離線時暫存的備忘）
           </div>
           {offlineDrafts.slice(0, 2).map((d) => (
             <div

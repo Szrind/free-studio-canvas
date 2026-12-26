@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import os from "node:os";
 import type { JobRecord, ProjectMeta, StudioEvent } from "@studio/shared";
 import { killProcessGroup } from "../providers/agentCliTypes.js";
 import type { StudioEventBus } from "./eventBus.js";
@@ -361,7 +362,7 @@ export class TelegramNotifier {
   }
 
   /**
-   * 嚴格無 shell 子行程呼叫 `hermes send`，經 stdin 傳入正文並加 10 秒進程組逾時保護
+   * 選配本機 CLI 推播備援（僅在設定 HERMES_BIN 且未設定標準 Telegram Bot API / Webhook 時啟用；無 shell 子行程 ＋ 10 秒進程組逾時）
    */
   private dispatchViaHermes(text: string): Promise<{ ok: boolean; error?: string }> {
     const bin = this.resolveHermesBin();
@@ -395,7 +396,7 @@ export class TelegramNotifier {
             detached: process.platform !== "win32",
             env: {
               ...process.env,
-              HOME: process.env.HOME || "/root",
+              HOME: process.env.HOME || os.homedir(),
               NO_COLOR: "1",
               TERM: "dumb",
             },
@@ -436,7 +437,7 @@ export class TelegramNotifier {
             .slice(0, 240);
           done({
             ok: false,
-            error: cleanErr || `hermes send 異常退出 (code ${code ?? "null"})`,
+            error: cleanErr || `本機 CLI 推播異常退出 (code ${code ?? "null"})`,
           });
         }
       });

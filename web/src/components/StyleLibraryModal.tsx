@@ -130,7 +130,7 @@ const MAX_LOCKED_CAMERAS = 5;
 
 /**
  * 電影視覺風格 × 鏡頭語言視覺預覽庫（StyleLibraryModal — 黑金機密終端版）
- * - 選定後 Hermes 與 AGY（含網頁直調與外部 MCP）全鏈路自動參照
+ * - 選定後 AI 編導引擎（含網頁直調與外部 MCP）全鏈路自動參照
  * - 3 大分頁：電影視覺風格 (12+) / 鏡頭運鏡語言 (32 動態軌跡＋體感快篩＋導演組合包) / + 自訂風格 ＆ 導演補充
  */
 export function StyleLibraryModal() {
@@ -678,7 +678,7 @@ export function StyleLibraryModal() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
                 <span>
-                  點選任一風格立即鎖定；鎖定「2D 動漫／3D 動畫」時，Hermes 與 AGY 會自動切換為動畫渲染語法並關閉真人皮膚毛孔規則
+                  點選任一風格立即鎖定；鎖定「2D 動漫／3D 動畫」時，AI 編導引擎會自動切換為動畫渲染語法並關閉真人皮膚毛孔規則
                 </span>
                 <span className="font-mono-tech text-[10px] text-zinc-500">
                   顯示 {filteredLooks.length} / {allLooks.length} 套
@@ -1143,12 +1143,12 @@ export function StyleLibraryModal() {
                               {isCopied ? (
                                 <>
                                   <Check className="h-3 w-3 text-gold" />
-                                  <span className="text-gold">已複製</span>
+                                  <span className="text-gold">{t("已複製", "Copied")}</span>
                                 </>
                               ) : (
                                 <>
                                   <Copy className="h-3 w-3" />
-                                  <span>複製詞</span>
+                                  <span>{t("複製中英詞", "Copy ZH+EN")}</span>
                                 </>
                               )}
                             </button>
@@ -1282,7 +1282,7 @@ export function StyleLibraryModal() {
                 {/* 渲染媒介選擇器（實拍 / 2D 動漫 / 3D 風格化動畫） */}
                 <div className="space-y-1.5">
                   <span className="text-[11px] text-zinc-300">
-                    渲染媒介類型（決定 Hermes 與 AGY 採用實拍或動漫渲染規則）
+                    渲染媒介類型（決定 AI 編導引擎採用實拍或動漫渲染規則）
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
@@ -1388,7 +1388,7 @@ export function StyleLibraryModal() {
 
                 <label className="block space-y-1">
                   <span className="text-[11px] text-zinc-300">
-                    導演影調指令（Hermes ＆ AGY 將自動注入提示詞）
+                    導演影調指令（AI 編導引擎將自動注入提示詞）
                   </span>
                   <textarea
                     rows={3}
@@ -1431,7 +1431,7 @@ export function StyleLibraryModal() {
                       額外導演視覺備註（全專案疊加）
                     </div>
                     <p className="mt-1 text-[11px] text-zinc-400 leading-relaxed">
-                      除了上方選定的電影風格與鏡頭語言外，您可寫入針對本專案的專屬視覺備忘（例如固定服化細節、天候連戲規則或禁忌構圖），Hermes 與 AGY 在每個階段皆會自動參照。
+                      除了上方選定的電影風格與鏡頭語言外，您可寫入針對本專案的專屬視覺備忘（例如固定服化細節、天候連戲規則或禁忌構圖），AI 編導引擎在每個階段皆會自動參照。
                     </p>
                   </div>
 

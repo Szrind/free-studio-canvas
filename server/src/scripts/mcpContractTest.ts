@@ -98,7 +98,7 @@ class StdioMcpHarness {
     const res = await this.request("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "mcp-contract-test", version: "0.1.1" },
+      clientInfo: { name: "mcp-contract-test", version: "0.1.2" },
     });
     assert.ok(res.result, "stdio MCP initialize 應成功回傳 result");
     this.notify("notifications/initialized");
@@ -164,7 +164,7 @@ async function createHttpMcpClient(baseUrl: string, token: string) {
       params: {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "http-contract-test", version: "0.1.1" },
+        clientInfo: { name: "http-contract-test", version: "0.1.2" },
       },
     }),
   });
@@ -542,12 +542,54 @@ async function main() {
       stage: "prose",
       expectedIdeaRevision: ideaMeta.revision,
       outputText: "Testing outputText compatibility via stdio MCP",
-      stageParamsPatch: { targetDurationSec: 30, language: "zh-TW" },
+      stageParamsPatch: {
+        episodeLabel: "EP09",
+        aspectRatio: "16:9",
+        genreTone: "賽博暗黑懸疑",
+      },
     });
     assert.equal(
       patchedOutputText.isError,
       false,
       "patch_idea_stage 傳入 outputText 與 stageParamsPatch 必須成功通過嚴格驗證"
+    );
+    const revAfterFirstPatch = (patchedOutputText.data.meta as { revision: number }).revision;
+
+    // Zod 4 局部更新回歸：再次只更新 targetDurationSec 時，不可把原先的 episodeLabel / aspectRatio / genreTone 重置
+    const patchedSecond = await stdioMcp.callTool("patch_idea_stage", {
+      projectId: pid,
+      ideaId: ideaMeta.ideaId,
+      stage: "prose",
+      expectedIdeaRevision: revAfterFirstPatch,
+      outputText: "Testing partial stageParamsPatch retention",
+      stageParamsPatch: { targetDurationSec: 30 },
+    });
+    assert.equal(patchedSecond.isError, false);
+    const retainedParams = (
+      patchedSecond.data.meta as {
+        stageParams?: {
+          episodeLabel?: string;
+          aspectRatio?: string;
+          genreTone?: string;
+          targetDurationSec?: number;
+        };
+      }
+    ).stageParams;
+    assert.equal(retainedParams?.targetDurationSec, 30);
+    assert.equal(
+      retainedParams?.episodeLabel,
+      "EP09",
+      "局部 stageParamsPatch 不可把既有 episodeLabel 洗回預設值"
+    );
+    assert.equal(
+      retainedParams?.aspectRatio,
+      "16:9",
+      "局部 stageParamsPatch 不可把既有 aspectRatio 洗回預設值"
+    );
+    assert.equal(
+      retainedParams?.genreTone,
+      "賽博暗黑懸疑",
+      "局部 stageParamsPatch 不可把既有 genreTone 洗回預設值"
     );
 
     // Verify run_idea_stage accepts inputFilePath (for inputSource:'file') without unknown-key rejection

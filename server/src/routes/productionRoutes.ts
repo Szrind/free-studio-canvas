@@ -118,7 +118,7 @@ export async function registerProductionRoutes(
 
   app.post("/api/renoise/subjects", async (req, reply) => {
     const BodySchema = z.object({
-      subjects: z.array(z.record(z.unknown())).min(1, "至少需提供 1 筆項目"),
+      subjects: z.array(z.record(z.string(), z.unknown())).min(1, "至少需提供 1 筆項目"),
     });
     const body = BodySchema.parse(req.body);
     const res = await productionService.mutateRenoiseSubjects(body.subjects);

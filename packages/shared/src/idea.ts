@@ -58,29 +58,30 @@ export type LoadedSkillMeta = z.infer<typeof LoadedSkillMetaSchema>;
 
 export const IdeaStageParamsSchema = z
   .object({
-    // Stage 1: 草稿轉正文
-    episodeLabel: z.string().default("EP01"),
-    targetDurationSec: z.number().int().min(15).max(300).default(90),
-    genreTone: z.string().default("電影寫實劇情"),
-    isFirstEpisode: z.boolean().default(false),
-    directorFilter: z.string().default(""),
-    selectedAssetCodes: z.array(z.string()).default([]),
-    includeWorldBible: z.boolean().default(true),
+    // Stage 1: 草稿轉正文（純可選欄位，不含 .default() 以免 Zod 4 partial 局部更新時重置既有參數）
+    episodeLabel: z.string(),
+    targetDurationSec: z.number().int().min(15).max(300),
+    genreTone: z.string(),
+    isFirstEpisode: z.boolean(),
+    directorFilter: z.string(),
+    selectedAssetCodes: z.array(z.string()),
+    includeWorldBible: z.boolean(),
     // Stage 2: 正文轉劇本
-    aspectRatio: ImageAspectRatioSchema.default("21:9"),
-    chunkStrategy: z.enum(["long_25_32s", "short_10_15s"]).default("long_25_32s"),
-    compressionCarrier: z
-      .enum(["physical_evidence", "vo_flashback"])
-      .default("physical_evidence"),
-    budgetSec: z.number().int().min(15).max(300).default(90),
+    aspectRatio: ImageAspectRatioSchema,
+    chunkStrategy: z.enum(["long_25_32s", "short_10_15s"]),
+    compressionCarrier: z.enum(["physical_evidence", "vo_flashback"]),
+    budgetSec: z.number().int().min(15).max(300),
     // Stage 3: 劇本轉分鏡
-    defaultPlatform: IdeaPlatformSchema.default("renoise"),
-    defaultEngine: z
-      .enum(["happywan_auto", "happywan", "seedance_2_5_flash", "wan_3_0"])
-      .default("happywan_auto"),
-    filmStock: z.string().default("Kodak Vision3 500T"),
+    defaultPlatform: IdeaPlatformSchema,
+    defaultEngine: z.enum([
+      "happywan_auto",
+      "happywan",
+      "seedance_2_5_flash",
+      "wan_3_0",
+    ]),
+    filmStock: z.string(),
     // Stage 4: 完整提示詞
-    targetPlatformOverride: z.enum(["auto", "renoise", "venice"]).default("auto"),
+    targetPlatformOverride: z.enum(["auto", "renoise", "venice"]),
   })
   .partial();
 export type IdeaStageParams = z.infer<typeof IdeaStageParamsSchema>;
@@ -115,7 +116,7 @@ export const IdeaStyleBibleSchema = z.object({
         )
         .default([]),
     })
-    .default({}),
+    .prefault({}),
   spatialAnchors: z
     .object({
       left: z.string().default(""),
@@ -123,7 +124,7 @@ export const IdeaStyleBibleSchema = z.object({
       right: z.string().default(""),
       axisRule: z.string().default(""),
     })
-    .default({}),
+    .prefault({}),
   blockingSummary: z.string().optional(),
   stateMonotonicAxis: z.string().default(""),
   audioBaseline: z
@@ -241,7 +242,7 @@ export const StoryboardPayloadSchema = z.object({
   inputSource: z.enum(["upstream", "paste", "file"]).default("upstream"),
   inputFilePath: z.string().optional(),
   inputScriptText: z.string().default(""),
-  styleBible: IdeaStyleBibleSchema.default({}),
+  styleBible: IdeaStyleBibleSchema.prefault({}),
   clips: z.array(StoryboardClipSchema).default([]),
   shots: z.array(StoryboardShotSchema).default([]),
 });
@@ -252,14 +253,14 @@ export const RevisionPatchOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("update"),
     shotId: z.string().min(1),
-    patch: z.record(z.unknown()),
+    patch: z.record(z.string(), z.unknown()),
     reason: z.string().default(""),
   }),
   z.object({
     op: z.literal("insert_after"),
     afterShotId: z.string().nullable(),
     clipId: z.string().min(1),
-    newShot: z.record(z.unknown()),
+    newShot: z.record(z.string(), z.unknown()),
     reason: z.string().default(""),
   }),
   z.object({
@@ -287,9 +288,9 @@ export const RevisionProposalSchema = z.object({
   createdAt: z.string(),
   status: z.enum(["pending", "applied", "rejected"]).default("pending"),
   baseVersion: z.number().int().min(1),
-  baseShotVersions: z.record(z.number().int().min(1)).default({}),
+  baseShotVersions: z.record(z.string(), z.number().int().min(1)).default({}),
   globalComment: z.string().optional(),
-  shotComments: z.record(z.string()).default({}),
+  shotComments: z.record(z.string(), z.string()).default({}),
   targetShotIds: z.array(z.string()).default([]),
   allowAdjacent: z.boolean().default(true),
   revisionAudit3Lines: z.array(z.string()).default([]),
@@ -427,7 +428,7 @@ export const IdeaDocumentMetaSchema = IdeaSummarySchema.extend({
     })
     .default({}),
   stageParams: IdeaStageParamsSchema.default({}),
-  activeRunIds: z.record(z.string()).default({}),
+  activeRunIds: z.record(z.string(), z.string()).default({}),
   versionHistory: z
     .object({
       prose: z.array(IdeaStageVersionMetaSchema).default([]),
@@ -435,7 +436,7 @@ export const IdeaDocumentMetaSchema = IdeaSummarySchema.extend({
       storyboard: z.array(IdeaStageVersionMetaSchema).default([]),
       prompts: z.array(IdeaStageVersionMetaSchema).default([]),
     })
-    .default({ prose: [], script: [], storyboard: [], prompts: [] }),
+    .prefault({}),
 });
 export type IdeaDocumentMeta = z.infer<typeof IdeaDocumentMetaSchema>;
 
@@ -490,7 +491,7 @@ export const AgentRunRecordSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   completedAt: z.string().optional(),
-  requestSnapshot: z.record(z.unknown()).optional(),
+  requestSnapshot: z.record(z.string(), z.unknown()).optional(),
 });
 export type AgentRunRecord = z.infer<typeof AgentRunRecordSchema>;
 

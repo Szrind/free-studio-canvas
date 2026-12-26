@@ -1193,7 +1193,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               rows={2}
               value={curComment}
               onChange={(e) => setShotComment(ideaId, shot.shotId, e.target.value)}
-              placeholder="輸入修改意見（累積多鏡後於下方選 Hermes 或 AGY 一次修訂）..."
+              placeholder="輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）..."
               className="w-full rounded-sm border border-stroke bg-panel p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
             />
           </div>
@@ -1801,7 +1801,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   placeholder={
                     isSplitLocked
                       ? "此鏡已定稿鎖定，無法加入 AI 修訂點評"
-                      : "輸入修改意見（累積多鏡後於下方選 Hermes 或 AGY 一次修訂）..."
+                      : "輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）..."
                   }
                   className="w-full rounded-sm border border-stroke bg-panel p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none disabled:opacity-40"
                 />
@@ -1913,7 +1913,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 readOnly={inputSource === "upstream"}
                 value={scriptInputText}
                 onChange={(e) => setInputDraft(ideaId, "storyboard", e.target.value)}
-                placeholder="貼上影視劇本內容後，在下方選擇 Hermes 或 AGY 生成全部分鏡..."
+                placeholder="貼上影視劇本內容後，在下方選擇 AI 編導引擎生成全部分鏡..."
                 className="w-full rounded-sm border border-stroke bg-obsidian p-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
               />
               <div
@@ -2299,8 +2299,8 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-gold">
                   全域修改意見（會與已填的{" "}
-                  <span className="font-mono-tech">{commentedCount}</span> 則單鏡點評一併送給 Hermes /
-                  AGY；已鎖定 <span className="font-mono-tech">{lockedCount}</span> 鏡絕不誤改）
+                  <span className="font-mono-tech">{commentedCount}</span> 則單鏡點評一併送給 AI
+                  編導引擎；已鎖定 <span className="font-mono-tech">{lockedCount}</span> 鏡絕不誤改）
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
                   <input
@@ -2324,7 +2324,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stroke pt-2.5">
                 <span className="text-[11px] text-zinc-400">
                   {hasAnyCritique
-                    ? "下方派工鈕將依據點評請 Hermes / AGY 擬定修訂提案。"
+                    ? "下方派工鈕將依據點評請 AI 編導引擎擬定修訂提案。"
                     : "確認全部分鏡無誤後，可直接進入下一步生成正式提示詞！"}
                 </span>
                 <button

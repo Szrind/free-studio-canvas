@@ -233,8 +233,8 @@ export function FinalPromptsWorkbench({
         {/* 逐 Clip 原味鎖定卡片 */}
         {clips.length === 0 ? (
           <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-xs text-zinc-500">
-            確認分鏡無誤後，在下方選擇 <strong className="text-gold">Hermes</strong> 或{" "}
-            <strong className="text-ink">AGY</strong> 點擊「完整提示詞」。
+            確認分鏡無誤後，在下方選擇 <strong className="text-gold">AI 編導引擎</strong>{" "}
+            點擊「完整提示詞」。
           </div>
         ) : (
           <div className="space-y-3">

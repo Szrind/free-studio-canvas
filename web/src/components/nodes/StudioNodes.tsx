@@ -52,6 +52,12 @@ function estimateCardCost(
   return null;
 }
 
+function formatFriendlyModelName(preset: Preset | undefined, fallbackId: string): string {
+  if (!preset?.displayName) return fallbackId;
+  const base = preset.displayName.split("（")[0].split("(")[0].trim();
+  return base || preset.displayName;
+}
+
 function useCopyText() {
   const [copied, setCopied] = React.useState(false);
   const copy = (text: string, e: React.MouseEvent) => {
@@ -126,6 +132,7 @@ export function AssetNode({ data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         id="out"
+        title={t("素材輸出：連線至生圖／生片節點", "Asset output: connect to Image/Video node")}
         className="!bg-ink"
       />
     </div>
@@ -173,6 +180,7 @@ export function PromptNode({ data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         id="out"
+        title={t("提示詞輸出：連線至生圖／生片節點「詞」插槽", "Prompt output: connect to Prompt input")}
         className="!bg-gold"
       />
     </div>
@@ -230,10 +238,10 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
         <div className="p-3 pl-6 space-y-2 text-[11px]">
           <div className="flex items-center justify-between gap-1">
             <div
-              className="font-mono-tech text-[10px] text-zinc-200 truncate"
-              title={preset?.displayName || d.presetId}
+              className="text-[11px] font-medium text-zinc-200 truncate"
+              title={`${preset?.displayName || d.presetId} (${preset?.modelId || d.presetId})`}
             >
-              {preset?.modelId || d.presetId}
+              {formatFriendlyModelName(preset, d.presetId)}
             </div>
             <span
               className={`font-mono-tech rounded-sm px-1.5 py-0.5 text-[9px] uppercase shrink-0 border ${
@@ -286,15 +294,19 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
         </div>
       </div>
 
-      {/* 左側輸入插槽 */}
+      {/* 左側輸入插槽（附懸停功能提示） */}
       <Handle
         type="target"
         position={Position.Left}
         id="prompt"
         style={{ top: "38%" }}
+        title={t("提示詞輸入（連接 02·PRM 節點）", "Prompt input (connect from 02·PRM)")}
         className="!bg-gold"
       />
-      <span className="pointer-events-none absolute left-2.5 top-[34%] font-mono-tech text-[9px] text-gold-light">
+      <span
+        title={t("提示詞輸入", "Prompt input")}
+        className="absolute left-2.5 top-[34%] font-mono-tech text-[9px] text-gold-light cursor-help"
+      >
         {t("詞", "P")}
       </span>
 
@@ -303,16 +315,21 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
         position={Position.Left}
         id="ref_images"
         style={{ top: "70%" }}
+        title={t("參考圖輸入（連接 01·AST 或上游圖片節點）", "Reference image input (connect from 01·AST or upstream image)")}
         className="!bg-ink"
       />
-      <span className="pointer-events-none absolute left-2.5 top-[66%] font-mono-tech text-[9px] text-zinc-400">
-        {t("圖", "I")}
+      <span
+        title={t("參考圖輸入", "Reference image input")}
+        className="absolute left-2.5 top-[66%] font-mono-tech text-[9px] text-zinc-400 cursor-help"
+      >
+        {t("圖", "Img")}
       </span>
 
       <Handle
         type="source"
         position={Position.Right}
         id="out"
+        title={t("生成結果輸出（連接 05·RES 版本櫃或下游生片節點）", "Generated output (connect to 05·RES or Video node)")}
         className="!bg-ink"
       />
     </div>
@@ -334,13 +351,13 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
     s.pendingApprovals.find((j) => j.nodeId === id)
   );
 
-  const sockets: Array<{ id: string; label: string; top: string; color: string }> = [
-    { id: "prompt", label: t("詞", "P"), top: "24%", color: "!bg-gold" },
-    { id: "first_frame", label: t("首", "1st"), top: "40%", color: "!bg-ink" },
-    { id: "end_frame", label: t("尾", "End"), top: "54%", color: "!bg-zinc-400" },
-    { id: "ref_images", label: t("圖", "Img"), top: "68%", color: "!bg-ink" },
-    { id: "ref_videos", label: t("影", "Vid"), top: "82%", color: "!bg-gold-deep" },
-    { id: "ref_audios", label: t("音", "Aud"), top: "93%", color: "!bg-zinc-300" },
+  const sockets: Array<{ id: string; label: string; tip: string; top: string; color: string }> = [
+    { id: "prompt", label: t("詞", "P"), tip: t("提示詞輸入（連接 02·PRM）", "Prompt input (from 02·PRM)"), top: "24%", color: "!bg-gold" },
+    { id: "first_frame", label: t("首", "1st"), tip: t("首幀參考圖（固定開場畫面）", "First frame reference image"), top: "40%", color: "!bg-ink" },
+    { id: "end_frame", label: t("尾", "End"), tip: t("尾幀參考圖（固定結尾畫面）", "End frame reference image"), top: "54%", color: "!bg-zinc-400" },
+    { id: "ref_images", label: t("圖", "Img"), tip: t("角色／場景／道具參考圖", "Character / scene / prop reference images"), top: "68%", color: "!bg-ink" },
+    { id: "ref_videos", label: t("影", "Vid"), tip: t("動作／運鏡參考影片", "Reference motion video"), top: "82%", color: "!bg-gold-deep" },
+    { id: "ref_audios", label: t("音", "Aud"), tip: t("角色音色或參考音訊 WAV", "Character voice / reference audio"), top: "93%", color: "!bg-zinc-300" },
   ];
 
   return (
@@ -373,10 +390,10 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
         <div className="p-3 pl-7 space-y-2 text-[11px]">
           <div className="flex items-center justify-between gap-1">
             <div
-              className="font-mono-tech text-[10px] text-zinc-200 truncate"
-              title={preset?.displayName || d.presetId}
+              className="text-[11px] font-medium text-zinc-200 truncate"
+              title={`${preset?.displayName || d.presetId} (${preset?.modelId || d.presetId})`}
             >
-              {preset?.modelId || d.presetId}
+              {formatFriendlyModelName(preset, d.presetId)}
             </div>
             <span
               className={`font-mono-tech rounded-sm px-1.5 py-0.5 text-[9px] uppercase shrink-0 border ${
@@ -439,11 +456,13 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
             position={Position.Left}
             id={s.id}
             style={{ top: s.top }}
+            title={s.tip}
             className={s.color}
           />
           <span
             style={{ top: `calc(${s.top} - 6px)` }}
-            className="pointer-events-none absolute left-2.5 font-mono-tech text-[9px] text-zinc-400"
+            title={s.tip}
+            className="absolute left-2.5 font-mono-tech text-[9px] text-zinc-400 cursor-help"
           >
             {s.label}
           </span>
@@ -454,6 +473,7 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         id="out"
+        title={t("成片輸出（連接 05·RES 版本櫃）", "Rendered video output (connect to 05·RES)")}
         className="!bg-gold"
       />
     </div>
@@ -545,12 +565,14 @@ export function ResultNode({ data, selected }: NodeProps) {
         type="target"
         position={Position.Left}
         id="takes_in"
+        title={t("接收上游生圖／生片成品版本", "Receives rendered takes from upstream generator")}
         className="!bg-gold"
       />
       <Handle
         type="source"
         position={Position.Right}
         id="out"
+        title={t("將選中版本傳遞給下游節點作為參考素材", "Pass selected take downstream as reference")}
         className="!bg-gold-light"
       />
     </div>

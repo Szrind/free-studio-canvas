@@ -526,10 +526,12 @@ export class ReplicationService {
 
   private async downloadWithYtdlp(url: string, outputPath: string): Promise<void> {
     const safeUrl = await this.resolveSafeRedirectChain(url);
-    // 先取影片資訊做時長防護與內嵌串流 URL 二次 SSRF 檢查（避免誤貼長片或惡意清單內嵌內網位址）
+    const formatSelector =
+      "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best";
+    // 先取影片資訊做時長防護與內嵌串流 URL 二次 SSRF 檢查（使用與下載相同的 -f 篩選條件確保預檢一致）
     const infoRes = await runMediaTool(
       this.store.config.ytdlpPath,
-      ["--dump-json", "--no-playlist", "--no-warnings", "--", safeUrl],
+      ["--dump-json", "--no-playlist", "--no-warnings", "-f", formatSelector, "--", safeUrl],
       { timeoutMs: 60_000 }
     );
     const firstJsonLine = infoRes.stdout.trim().split(/\r?\n/)[0];
@@ -587,7 +589,7 @@ export class ReplicationService {
       `${this.store.config.maxVideoSizeMb}M`,
       ...(hasExplicitFfmpegDir ? ["--ffmpeg-location", ffmpegDir] : []),
       "-f",
-      "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+      formatSelector,
       "--merge-output-format",
       "mp4",
       "-o",

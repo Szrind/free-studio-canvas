@@ -4,13 +4,13 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  ActiveStyleProfileSchema,
+  ActiveStyleProfilePatchSchema,
   AnalyzeVideoRequestSchema,
   AssetRoleSchema,
   BuildCanvasFromAnalysisRequestSchema,
   FilmLookPresetSchema,
   PatchCanvasRequestSchema,
-  ProjectSettingsSchema,
+  ProjectSettingsPatchSchema,
   StudioError,
 } from "@studio/shared";
 import { REPO_ROOT } from "../config.js";
@@ -135,7 +135,7 @@ export async function registerApiRoutes(
   });
 
   app.put<{ Params: { id: string } }>("/api/projects/:id/style", async (req) => {
-    const body = ActiveStyleProfileSchema.partial().parse(req.body ?? {});
+    const body = ActiveStyleProfilePatchSchema.parse(req.body ?? {});
     return store.updateProjectStyleProfile(req.params.id, body);
   });
 
@@ -433,7 +433,7 @@ export async function registerApiRoutes(
       name: z.string().min(1, "專案名稱不可為空"),
       projectId: z.string().optional(),
       description: z.string().optional(),
-      settings: ProjectSettingsSchema.partial().optional(),
+      settings: ProjectSettingsPatchSchema.optional(),
     });
     const body = BodySchema.parse(req.body);
     const created = await store.createProject(body);
@@ -512,7 +512,7 @@ export async function registerApiRoutes(
   );
 
   app.patch<{ Params: { id: string } }>("/api/projects/:id/settings", async (req) => {
-    const BodySchema = ProjectSettingsSchema.partial().extend({
+    const BodySchema = ProjectSettingsPatchSchema.extend({
       name: z.string().min(1).optional(),
     });
     const body = BodySchema.parse(req.body);
@@ -625,7 +625,7 @@ export async function registerApiRoutes(
     "/api/projects/:id/assets/import-renoise-map",
     async (req) => {
       const BodySchema = z.object({
-        materialMap: z.record(z.unknown()),
+        materialMap: z.record(z.string(), z.unknown()),
         addToCanvas: z.boolean().default(true),
         episodeId: z.string().optional(),
       });

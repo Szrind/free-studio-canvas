@@ -511,7 +511,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
               type="button"
               onClick={() => setProductionModalOpen(true, "composite")}
               title={t(
-                "暗金製片工坊：角色＋道具合圖減負 ＆ 完整單集 FFmpeg 零扣費串片匯出 MP4",
+                "製片工坊：角色道具多圖合圖 ＆ 免費單集串片匯出 MP4",
                 "Production Studio: Character+Prop Compositor & Zero-Cost FFmpeg Episode Assembler"
               )}
               className="hidden 2xl:inline-flex items-center gap-1.5 chamfer-sm border border-gold-border bg-gold/15 px-2.5 py-1 text-xs font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors shrink-0 whitespace-nowrap"

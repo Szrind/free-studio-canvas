@@ -32,7 +32,7 @@ export const QuoteResultSchema = z.object({
     refVideoPaths: z.array(z.string()).default([]),
     refAudioPaths: z.array(z.string()).default([]),
   }),
-  resolvedParams: z.record(z.unknown()),
+  resolvedParams: z.record(z.string(), z.unknown()),
   warnings: z.array(z.string()).default([]),
 });
 export type QuoteResult = z.infer<typeof QuoteResultSchema>;
@@ -93,6 +93,6 @@ export const StudioEventSchema = z.object({
   ]),
   projectId: z.string(),
   timestamp: z.string(),
-  payload: z.record(z.unknown()).default({}),
+  payload: z.record(z.string(), z.unknown()).default({}),
 });
 export type StudioEvent = z.infer<typeof StudioEventSchema>;

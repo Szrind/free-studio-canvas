@@ -510,7 +510,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       const camCount = activeStyle.activeCameraStyles.length;
       get().pushToast(
         "success",
-        `已鎖定導演風格：${lookName}${camCount > 0 ? ` ＋ ${camCount} 種運鏡` : ""}（Hermes 與 AGY 下一步將自動參照）`
+        `已鎖定導演風格：${lookName}${camCount > 0 ? ` ＋ ${camCount} 種運鏡` : ""}（AI 編導引擎下一步將自動參照）`
       );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));

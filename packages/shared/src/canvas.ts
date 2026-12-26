@@ -72,7 +72,7 @@ export const ImageGenNodeDataSchema = z.object({
   provider: ProviderIdSchema.default("venice"),
   presetId: z.string().default("venice.seedream_v5_5"),
   mode: z.enum(["text_to_image", "edit", "multi_edit", "upscale"]).default("text_to_image"),
-  params: z.record(z.unknown()).default({ aspect_ratio: "21:9", output_format: "png" }),
+  params: z.record(z.string(), z.unknown()).default({ aspect_ratio: "21:9", output_format: "png" }),
   latestJobId: z.string().optional(),
 });
 
@@ -81,7 +81,7 @@ export const VideoGenNodeDataSchema = z.object({
   provider: ProviderIdSchema.default("venice"),
   presetId: z.string().default("venice.happywan_r2v"),
   params: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .default({
       duration: "10s",
       resolution: "480p",

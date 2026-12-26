@@ -78,7 +78,7 @@ export const PatchIdeaStageBodySchema = z.object({
         .array(
           z.object({
             shotId: z.string(),
-            patch: z.record(z.unknown()),
+            patch: z.record(z.string(), z.unknown()),
           })
         )
         .optional(),
@@ -108,11 +108,11 @@ export const PatchIdeaStageBodySchema = z.object({
         .object({
           clipId: z.string(),
           afterShotId: z.string().nullable().optional(),
-          shot: z.record(z.unknown()).optional(),
+          shot: z.record(z.string(), z.unknown()).optional(),
         })
         .optional(),
       deleteShotId: z.string().optional(),
-      styleBiblePatch: z.record(z.unknown()).optional(),
+      styleBiblePatch: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),
   // prompts: 手動微調單條 Clip 提示詞並即時重跑 0-Token Static Linter
@@ -553,6 +553,7 @@ export async function patchIdeaStageCore(
     author,
     derivedFromStageVersion: prevPrompts.derivedFromStageVersion,
     expectedIdeaRevision: body.expectedIdeaRevision,
+    stageParamsPatch: body.stageParamsPatch,
     summary: body.summary || `手動微調 ${body.promptEdit.clipId} 提示詞`,
   });
 }
@@ -672,6 +673,13 @@ export async function exportIdeaPromptsToCanvas(
     const videoNodeId = `node_idea_vid_${clip.clipId.toLowerCase()}_${suffix}`;
     const resultNodeId = `node_idea_res_${clip.clipId.toLowerCase()}_${suffix}`;
 
+    const engineTag =
+      clip.compiledByEngine === "openai_compatible"
+        ? "AI 編導"
+        : clip.compiledByEngine === "hermes"
+        ? "Hermes"
+        : "AGY";
+
     // 1. PromptNode：100% 原樣文字透傳（絕不改寫！）
     newNodes.push({
       id: promptNodeId,
@@ -680,7 +688,7 @@ export async function exportIdeaPromptsToCanvas(
       data: {
         label: `${titleBadge} 提示詞`,
         content: clip.compiledPrompt,
-        sourceTag: `想法演變·${clip.compiledByEngine === "hermes" ? "Hermes" : "AGY"}`,
+        sourceTag: `想法演變·${engineTag}`,
         durationHintSec: clip.durationSec,
         history: [],
         originMeta,
@@ -923,7 +931,7 @@ export async function registerIdeaRoutes(
         inputText: z.string().optional(),
         stageParams: IdeaStageParamsSchema.optional(),
         globalComment: z.string().optional(),
-        shotComments: z.record(z.string()).optional(),
+        shotComments: z.record(z.string(), z.string()).optional(),
         allowAdjacent: z.boolean().optional(),
         clipIds: z.array(z.string()).optional(),
         targetPlatformOverride: z.enum(["auto", "renoise", "venice"]).optional(),

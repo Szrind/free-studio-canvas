@@ -21,10 +21,27 @@ export const ProjectSettingsSchema = z.object({
   readonlyExternalContextPaths: z.array(z.string()).default([]),
   telegramNotifyEnabled: z.boolean().default(false),
   publicBaseUrl: z.string().default(""),
-  styleProfile: ActiveStyleProfileSchema.default({}),
+  styleProfile: ActiveStyleProfileSchema.prefault({}),
   customFilmLooks: z.array(FilmLookPresetSchema).default([]),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
+
+/**
+ * 專供局部設定更新使用（不含 .default()/.prefault()，防止 Zod 4 partial 洗掉既有 styleProfile / customFilmLooks 與其他開關）
+ */
+export const ProjectSettingsPatchSchema = z.object({
+  requireApprovalForPaidRuns: z.boolean().optional(),
+  autoApproveBelowUsd: z.number().min(0).optional(),
+  defaultAspectRatio: z.string().optional(),
+  defaultDraftResolution: z.enum(["480p", "720p", "1080p"]).optional(),
+  archiveTargetStructure: z.literal("ai-master-4tier").optional(),
+  readonlyExternalContextPaths: z.array(z.string()).optional(),
+  telegramNotifyEnabled: z.boolean().optional(),
+  publicBaseUrl: z.string().optional(),
+  styleProfile: ActiveStyleProfileSchema.optional(),
+  customFilmLooks: z.array(FilmLookPresetSchema).optional(),
+});
+export type ProjectSettingsPatch = z.infer<typeof ProjectSettingsPatchSchema>;
 
 export const DEFAULT_EPISODE_ID = "default";
 
@@ -149,17 +166,17 @@ export const PresetSchema = z.object({
   enabled: z.boolean().default(true),
   maxInputImages: z.number().int().nonnegative().optional(),
   maxPayloadMiB: z.number().positive().optional(),
-  defaults: z.record(z.unknown()).default({}),
+  defaults: z.record(z.string(), z.unknown()).default({}),
   supportedResolutions: z.array(z.string()).optional(),
   supportedDurations: z.array(z.string()).optional(),
   pricing: z
     .object({
       unit: z.string(),
       estimatedUsd: z.number().nonnegative().optional(),
-      usdPerSecByResolution: z.record(z.number().nonnegative()).optional(),
+      usdPerSecByResolution: z.record(z.string(), z.number().nonnegative()).optional(),
     })
     .optional(),
-  rules: z.record(z.unknown()).optional(),
+  rules: z.record(z.string(), z.unknown()).optional(),
 });
 export type Preset = z.infer<typeof PresetSchema>;
 

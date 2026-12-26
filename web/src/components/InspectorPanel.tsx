@@ -354,8 +354,8 @@ export function InspectorPanel() {
                 }
                 className="w-full rounded-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
               >
-                <option value="AGY 編譯">AGY 編譯</option>
-                <option value="Hermes 改寫">Hermes 改寫</option>
+                <option value="AI 編導編譯">AI 編導編譯</option>
+                <option value="AI 代理改寫">AI 代理改寫</option>
                 <option value="手動微調">手動微調</option>
                 <option value="復刻結構初始化">復刻結構初始化</option>
               </select>

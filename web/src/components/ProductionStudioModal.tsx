@@ -322,7 +322,13 @@ export function ProductionStudioModal() {
       await api.uploadAsset(currentProjectId, fd);
       await refreshProject(currentProjectId, true);
       setLibSource("vps");
-      pushToast("success", `已上傳圖片「${file.name}」至 VPS 本機資產庫！`);
+      pushToast(
+        "success",
+        t(
+          `已上傳圖片「${file.name}」至本機專案資產庫！`,
+          `Uploaded "${file.name}" to your local project library!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -386,9 +392,14 @@ export function ProductionStudioModal() {
       await Promise.all([loadComposites(), refreshProject(currentProjectId, true)]);
       pushToast(
         "success",
-        `合圖減負完成！「${res.composite.outputName}」（${res.composite.assetCode}）已入庫${
-          res.composite.canvasNodeId ? "並鋪上本集畫布" : ""
-        }${res.composite.renoiseSubjectRef ? ` · 已同步 ${res.composite.renoiseSubjectRef}` : ""}！`
+        t(
+          `角色道具合圖完成！「${res.composite.outputName}」（${res.composite.assetCode}）已入庫${
+            res.composite.canvasNodeId ? "並鋪上本集畫布" : ""
+          }${res.composite.renoiseSubjectRef ? ` · 已同步 ${res.composite.renoiseSubjectRef}` : ""}！`,
+          `Composite ready: "${res.composite.outputName}" (${res.composite.assetCode}) saved${
+            res.composite.canvasNodeId ? " & placed on canvas" : ""
+          }${res.composite.renoiseSubjectRef ? ` · synced ${res.composite.renoiseSubjectRef}` : ""}!`
+        )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -451,9 +462,14 @@ export function ProductionStudioModal() {
       setPlayingAssemblyId(created.assemblyId);
       pushToast(
         "success",
-        `零扣費 FFmpeg 串片完成！「${created.title}」（${created.clipCount} 段 · ${created.totalDurationSec.toFixed(
-          1
-        )}s）已輸出至 04_成品母帶/assemblies/`
+        t(
+          `單集串片匯出完成！「${created.title}」（${created.clipCount} 段 · ${created.totalDurationSec.toFixed(
+            1
+          )}s）已儲存至 04_成品母帶/assemblies/`,
+          `Episode MP4 exported: "${created.title}" (${created.clipCount} clips · ${created.totalDurationSec.toFixed(
+            1
+          )}s) saved to 04_成品母帶/assemblies/`
+        )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -495,14 +511,14 @@ export function ProductionStudioModal() {
             <div className="min-w-0">
               <h2 className="truncate text-sm sm:text-base font-bold text-ink">
                 {t(
-                  "製片工坊｜雙庫合圖減負 ＆ 完整單集串片匯出",
-                  "Production Studio | Dual-Library Composite & FFmpeg Assembly"
+                  "製片工坊｜角色道具合圖 ＆ 完整單集串片匯出",
+                  "Production Studio | Character/Prop Composite & Episode Export"
                 )}
               </h2>
               <p className="truncate text-[11px] text-zinc-400">
                 {t(
-                  "Renoise 角色／產品庫 × 本機資產混選合圖 · 純 CPU FFmpeg 零扣費單集 MP4 串片",
-                  "Mix Renoise Cloud & local assets into 1 composite · Zero-cost local CPU FFmpeg episode MP4"
+                  "混選雲端角色庫與本機素材定妝合圖 · 本機免費單集串片匯出 MP4",
+                  "Combine cloud & local character/prop assets · Free local episode MP4 export"
                 )}
               </p>
             </div>
@@ -530,7 +546,7 @@ export function ProductionStudioModal() {
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>{t("角色＋道具合圖減負（雙庫）", "Character + Prop Compositor")}</span>
+            <span>{t("角色＋道具多圖合圖", "Character + Prop Compositor")}</span>
           </button>
 
           <button
@@ -587,7 +603,7 @@ export function ProductionStudioModal() {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    VPS 本機庫
+                    {t("本機資產庫", "Local Library")}
                   </button>
                 </div>
 
@@ -808,7 +824,10 @@ export function ProductionStudioModal() {
 
                     {slots.length === 0 ? (
                       <div className="border border-dashed border-stroke bg-obsidian/70 py-5 text-center text-[11px] text-zinc-500">
-                        請從左側點選 1–4 張「Renoise 角色／產品」或「VPS 本機資產」加入合圖槽位
+                        {t(
+                          "請從左側點選 1–4 張「Renoise 角色／產品」或「本機專案資產」加入合圖槽位",
+                          "Pick 1–4 items from Renoise Cloud or your Local Library on the left"
+                        )}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -852,7 +871,7 @@ export function ProductionStudioModal() {
                                   ))}
                                 </select>
                                 <span className="font-mono-tech text-[9px] text-zinc-500 uppercase">
-                                  {slot.source === "vps_asset" ? "VPS" : "RENOISE"}
+                                  {slot.source === "vps_asset" ? t("本機", "LOCAL") : "RENOISE"}
                                 </span>
                               </div>
                             </div>
@@ -993,7 +1012,9 @@ export function ProductionStudioModal() {
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">VPS 入庫資產分類</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("本機入庫資產分類", "Local Asset Category")}
+                      </span>
                       <select
                         value={saveAssetRole}
                         onChange={(e) =>
@@ -1020,14 +1041,14 @@ export function ProductionStudioModal() {
                         同時將合圖資產鋪上本集畫布（零額外扣費）
                       </label>
                       <span className="font-mono-tech text-[10px] text-zinc-400">
-                        預設永久存入 VPS 專案資產庫
+                        {t("預設永久存入本機專案資產庫", "Saved permanently in local project library")}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <label className="space-y-1">
                         <span className="text-[10px] text-gold font-semibold">
-                          同步寫回 Renoise 雲端角色／產品庫
+                          {t("同步寫回 Renoise 雲端角色／產品庫", "Sync back to Renoise Library")}
                         </span>
                         <select
                           value={renoiseSubjectAction}
@@ -1038,9 +1059,15 @@ export function ProductionStudioModal() {
                           }
                           className="w-full border border-stroke bg-panel px-2 py-1.5 text-base sm:text-xs text-ink"
                         >
-                          <option value="none">僅存 VPS（不寫回 Renoise 庫）</option>
-                          <option value="create">新建為 Renoise 角色／產品</option>
-                          <option value="append_photos">追加附圖至既有 Renoise 項目</option>
+                          <option value="none">
+                            {t("僅存本機資產庫（不寫回 Renoise）", "Local library only (no Renoise sync)")}
+                          </option>
+                          <option value="create">
+                            {t("新建為 Renoise 角色／產品", "Create new Renoise subject")}
+                          </option>
+                          <option value="append_photos">
+                            {t("追加附圖至既有 Renoise 項目", "Append photo to existing Renoise subject")}
+                          </option>
                         </select>
                       </label>
 
@@ -1179,7 +1206,7 @@ export function ProductionStudioModal() {
                   </div>
                   {composites.length === 0 ? (
                     <div className="py-5 text-center text-[11px] text-zinc-500">
-                      尚無合圖減負成果紀錄。
+                      {t("尚無合圖成果紀錄。", "No composite results yet.")}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1348,7 +1375,10 @@ export function ProductionStudioModal() {
 
                   {timelineClips.length === 0 ? (
                     <div className="border border-dashed border-stroke bg-obsidian/70 py-6 text-center text-[11px] text-zinc-500">
-                      從左側點擊影片 Take 加入時間軸，可任意調整上下順序並以 VPS FFmpeg 零扣費串成完整 MP4
+                      {t(
+                        "從左側點擊影片 Take 加入時間軸，可任意調整上下順序並免費在本機串成完整 MP4",
+                        "Click video takes on the left to add them to the timeline, reorder freely, and export a complete MP4 locally for $0"
+                      )}
                     </div>
                   ) : (
                     <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
@@ -1488,12 +1518,12 @@ export function ProductionStudioModal() {
                     {assembling ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        VPS FFmpeg 正在正規化並串片匯出 MP4...
+                        {t("正在本機正規化並串片匯出 MP4...", "Assembling and exporting episode MP4 locally...")}
                       </>
                     ) : (
                       <>
                         <Film className="h-4 w-4" />
-                        零扣費 FFmpeg 一鍵串片匯出 MP4（$0 / 0 積分）
+                        {t("一鍵免費串片匯出完整 MP4（$0 / 0 積分）", "Export Full Episode MP4 Free ($0 / 0 credits)")}
                       </>
                     )}
                   </button>

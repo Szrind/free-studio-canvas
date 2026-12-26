@@ -631,8 +631,8 @@ export function StageTextWorkbench({ projectId, stage }: StageTextWorkbenchProps
               <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center rounded-sm border border-dashed border-stroke bg-obsidian/60 p-6 text-center text-xs text-zinc-500">
                 <p>尚未產出{stage === "prose" ? "正文" : "劇本"}。</p>
                 <p className="mt-1">
-                  在左側輸入內容後，於下方選擇 <strong className="text-gold">Hermes</strong> 或{" "}
-                  <strong className="text-ink">AGY</strong> 即可生成。
+                  在左側輸入內容後，於下方選擇 <strong className="text-gold">AI 編導引擎</strong>{" "}
+                  即可生成。
                 </p>
               </div>
             )}

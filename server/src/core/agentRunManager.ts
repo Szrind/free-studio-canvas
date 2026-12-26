@@ -225,7 +225,8 @@ export class AgentRunManager {
       if (!isMock && cfg.agyWarpProxyUrl) {
         try {
           const u = new URL(cfg.agyWarpProxyUrl);
-          proxyOk = await checkTcpOpen(u.hostname, Number(u.port) || 40000, 300);
+          const defaultPort = u.protocol === "https:" ? 443 : 80;
+          proxyOk = await checkTcpOpen(u.hostname, Number(u.port) || defaultPort, 300);
         } catch {
           proxyOk = true;
         }

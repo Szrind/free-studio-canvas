@@ -27,7 +27,7 @@ import { useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
 
-const HOSTILE_CRITIC_GATES = [
+const CINEMA_CRITIQUE_GATES = [
   "① 物理／畸變破綻",
   "② 臉部／資產串臉",
   "③ 運鏡／節奏失控",
@@ -53,7 +53,7 @@ function formatTimecode(sec: number): string {
  * 21:9 六關退貨電影審片室（ReviewRoomModal — 黑金機密終端純黑暗房版）
  * - 開啟後才掛載 `<video preload="metadata" playsInline>`，絕不偷吃行動流量
  * - 支援 21:9 電影框切換、±0.25s 微步進、0.5x–1.5x 慢放、時間碼拖拉、全螢幕橫屏
- * - 支援 Hostile-Critic 六關退貨晶片 ＋ 自動依 originMeta 時間碼反查 SHxx 回灌分鏡點評
+ * - 支援六關電影退貨晶片 ＋ 自動依 originMeta 時間碼反查 SHxx 回灌分鏡點評
  */
 export function ReviewRoomModal() {
   const {
@@ -736,14 +736,14 @@ export function ReviewRoomModal() {
           )}
         </section>
 
-        {/* === 右／下：Hostile-Critic 六關訊號紅退貨晶片 ＋ originMeta 時間碼反查回灌面板 === */}
+        {/* === 右／下：六關電影退貨晶片 ＋ originMeta 時間碼反查回灌面板 === */}
         <aside className="flex w-full lg:w-[400px] xl:w-[430px] shrink-0 flex-col bg-surface lg:overflow-y-auto p-3.5 sm:p-4 space-y-4 text-xs">
           {/* 六關退貨晶片 */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-bold text-gold flex items-center gap-1.5 text-xs">
                 <AlertTriangle className="h-4 w-4 text-gold" />
-                {t("Hostile-Critic 六關退貨晶片（可複選）", "6-Gate Cinema Critique Chips (Multi-Select)")}
+                {t("六關電影退貨晶片（可複選）", "6-Gate Cinema Critique Chips (Multi-Select)")}
               </span>
               {selectedGates.length > 0 && (
                 <button
@@ -757,7 +757,7 @@ export function ReviewRoomModal() {
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              {HOSTILE_CRITIC_GATES.map((gate) => {
+              {CINEMA_CRITIQUE_GATES.map((gate) => {
                 const active = selectedGates.includes(gate);
                 return (
                   <button

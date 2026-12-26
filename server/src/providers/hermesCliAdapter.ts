@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { AppConfig } from "../config.js";
@@ -9,10 +10,8 @@ import {
 } from "./agentCliTypes.js";
 
 /**
- * VPS Hermes CLI 無頭直調配接器
- * 源碼實證鎖定：`-t bot_room,no_mcp --max-turns 1`（物理零內建工具＋零 MCP 封鎖）
- * 絕不傳遞 `gateway_chat.py` 禁用旗標（如 `--no-restore-cwd` / `--run-budget`）
- * 採全階段 Stateless Oneshot（不帶 `-c`），於隔離暫存目錄執行
+ * Optional Headless Local CLI Agent Adapter (Hermes-compatible CLI, stream-json oneshot mode)
+ * - Runs stateless single-turn text generation inside an isolated temp directory with built-in tools & MCP disabled.
  */
 export async function invokeHermesCli(
   config: AppConfig,
@@ -28,6 +27,7 @@ export async function invokeHermesCli(
   if (profile && profile !== "default") {
     args.push("-p", profile);
   }
+  const cliToolset = (process.env.HERMES_CLI_TOOLSET || "no_mcp").trim();
   args.push(
     "chat",
     "--query-file",
@@ -37,8 +37,7 @@ export async function invokeHermesCli(
     "stream-json",
     "--in",
     input.workDir,
-    "-t",
-    "bot_room,no_mcp",
+    ...(cliToolset ? ["-t", cliToolset] : []),
     "--max-turns",
     "1"
   );
@@ -57,7 +56,7 @@ export async function invokeHermesCli(
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
-        HOME: process.env.HOME || "/root",
+        HOME: process.env.HOME || os.homedir(),
         NO_COLOR: "1",
         TERM: "dumb",
       },

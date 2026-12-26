@@ -33,7 +33,7 @@
 
 | 32 種動態運鏡預覽（實機錄影） | 四段想法演變編導 | 一鍵貼連結拉片拆解 | 雙模式配色與人工核准設定 |
 | :---: | :---: | :---: | :---: |
-| <img src="./docs/screenshots/mobile-camera-motions.gif" width="210" alt="手機動態運鏡預覽 GIF" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="手機想法演變" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="手機拉片復刻" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="手機雙模式與安全設定" /> |
+| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="手機動態運鏡預覽動圖" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="手機想法演變" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="手機拉片復刻" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="手機雙模式與安全設定" /> |
 
 ### 20% 桌機進階視角
 
@@ -47,7 +47,7 @@
 
 給同樣**手上有 API、有自己的 AI Agent、有一台常開 VPS 或家中電腦、平常 80% 用手機操控只有 20% 回電腦精修**，卻想擁有一座私人電影棚的創作者：
 
-1. **80% 手機優先 PWA 導演台**：四主分頁介面（`演變 Ideas` / `審核 Approve` / `復刻 Replicate` / `審片 Review`），支援摺疊機外螢幕↔內螢幕切換不丟草稿、Android 系統分享直達、以及零 LLM 的 Telegram Bot / Webhook（Discord / ntfy / Bark）深層通知。
+1. **80% 手機優先 PWA 導演台**：四主分頁介面（`靈感 Ideas` / `扣費核准 Approve` / `影片拆解 Breakdown` / `成片審片 Review`），支援摺疊機外螢幕↔內螢幕切換不丟草稿、Android 系統分享直達、以及免 AI 額度的 Telegram Bot / Webhook（Discord / ntfy / Bark）深層通知。
 2. **20% 桌機無限節點畫布**：React Flow v12 直角折線節點鏈（`01·AST` → `02·PRM` → `03·IMG` → `04·VID` → `05·RES`）、8 套一鍵電影工作流範本、SSE 秒級即時同步與 `409` 樂觀鎖防互蓋。
 3. **26 支 MCP 工具 ＋ 手機人工扣費閘門**：讓你的 Agent 半夜幫你寫分鏡、鋪節點、跑免費報價，但只要涉及真實扣費的生圖／生片任務，**一律停在手機「待審核佇列」**，等你拇指按核准才會扣款。
 4. **四段想法演變編導**：從一句原始靈感草稿出發，依序走完 **正文（Prose）→ 劇本（Script）→ 分鏡表（Storyboard）→ 完整編譯提示詞（Compiled Prompts）** 四個階段，支援任意 OpenAI-Compatible 文字模型 API 與鎖定鏡次保護。

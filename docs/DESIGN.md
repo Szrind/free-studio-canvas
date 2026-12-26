@@ -106,7 +106,7 @@ typography:
 ## Layout & Spacing
 
 - **Desktop Workbench (`1440×900`)**: Single-row `48px` (`h-12`) Top Command Bar, full-bleed infinite node canvas with `28px` brushed-gold micro-grid (`rgba(179, 146, 77, 0.05)` in dark mode / `rgba(138, 107, 45, 0.06)` in light mode), orthogonal stepped polyline circuit connectors (`2px–2.5px` stroke with square/circle port anchors), and `336px` Right Inspector Panel featuring circular ring balance gauges.
-- **Mobile & Foldable PWA Shell (`390×884`–`800×900`)**: Single-row `48px` Top HUD Bar with circular balance icon, 4-stage strip + clip switcher, focused storyboard card with `21:9` preview, horizontally scrollable critique chips (`>=44px` touch targets), `16px` critique input, sticky AI Director dispatch deck, and 4-tab bottom navigation (`Ideas` / `Approve` / `Replicate` / `Review`).
+- **Mobile & Foldable PWA Shell (`390×884`–`800×900`)**: Single-row `48px` Top HUD Bar with circular balance icon, 4-stage strip + clip switcher, focused storyboard card with `21:9` preview, horizontally scrollable critique chips (`>=44px` touch targets), `16px` critique input, sticky AI Director dispatch deck, and 4-tab bottom navigation (`Ideas` / `Approve` / `Breakdown` / `Review`).
 
 ```yaml
 spacing:

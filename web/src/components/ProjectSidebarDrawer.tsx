@@ -50,6 +50,7 @@ export function ProjectSidebarDrawer() {
     setProductionModalOpen,
     pushToast,
   } = useStudioStore();
+  const { t, isEn } = useI18n();
 
   const [newProjOpen, setNewProjOpen] = React.useState(false);
   const [newProjName, setNewProjName] = React.useState("");
@@ -135,7 +136,6 @@ export function ProjectSidebarDrawer() {
   };
 
   const assetCount = manifest?.assets.length ?? 0;
-  const { t, isEn } = useI18n();
 
   return (
     <div
@@ -481,10 +481,10 @@ export function ProjectSidebarDrawer() {
               <div className="min-w-0 space-y-0.5">
                 <div className="inline-flex items-center gap-1.5 font-bold text-gold">
                   <Wand2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t("製片工坊｜合圖減負 ＆ 串片匯出", "Production Studio | Composite & Assemble")}</span>
+                  <span>{t("製片工坊｜合圖 ＆ 串片匯出", "Production Studio | Composite & Export")}</span>
                 </div>
                 <div className="truncate text-[11px] text-ink">
-                  {t("雙庫多圖合成入庫 · FFmpeg 零扣費串片 MP4", "Multi-Ref Composite · Zero-Cost FFmpeg MP4")}
+                  {t("角色道具多圖合圖 · 免費單集串片 MP4", "Character/Prop Composite · Free Episode MP4")}
                 </div>
               </div>
               <span className="shrink-0 font-mono-tech text-[10px] text-gold">{t("開啟 →", "Open →")}</span>
@@ -512,8 +512,11 @@ export function ProjectSidebarDrawer() {
                       pushToast(
                         "info",
                         next
-                          ? "已開啟 Telegram 零 LLM 深層推播（4 關鍵事件＋10s 防抖）"
-                          : "已關閉本專案 Telegram 通知"
+                          ? t(
+                              "已開啟手機進度通知（審核／成片／分鏡完成）",
+                              "Mobile push alerts enabled (approvals, renders & storyboards)"
+                            )
+                          : t("已關閉本專案手機通知", "Mobile push alerts turned off")
                       );
                     } catch (err) {
                       pushToast("error", err instanceof Error ? err.message : String(err));

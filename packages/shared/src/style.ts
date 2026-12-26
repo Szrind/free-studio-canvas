@@ -121,6 +121,17 @@ export const ActiveStyleProfileSchema = z.object({
 });
 export type ActiveStyleProfile = z.infer<typeof ActiveStyleProfileSchema>;
 
+/**
+ * 專供局部更新（PUT/PATCH）使用之風格補丁 Schema（不含 .default()，避免 Zod 4 partial 補齊缺省欄位覆寫既有設定）
+ */
+export const ActiveStyleProfilePatchSchema = z.object({
+  filmLookId: z.string().nullable().optional(),
+  cameraStyleIds: z.array(z.string()).max(5).optional(),
+  customDirectorNote: z.string().max(800).optional(),
+  updatedAt: z.string().optional(),
+});
+export type ActiveStyleProfilePatch = z.infer<typeof ActiveStyleProfilePatchSchema>;
+
 export interface ResolvedProjectStyleContext {
   profile: ActiveStyleProfile;
   activeFilmLook: FilmLookPreset | null;

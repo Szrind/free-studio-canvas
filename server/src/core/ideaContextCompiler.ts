@@ -24,7 +24,7 @@ export interface CompiledContextPack {
 }
 
 /**
- * 內建 Stage 2 劇本微表演精要常數（零外部缺檔依賴，取代 VPS 不存在的 foyege-cinematic-director）
+ * 內建 Stage 2 劇本微表演與對白實戰常數（零外部依賴，免設外掛規則檔即可開箱使用）
  */
 const BUILTIN_STAGE2_MICRO_ACTING_RULES = `
 ### Stage 2 內建影視微表演與對白鐵律（Zero-ENOENT 精要）
@@ -150,8 +150,8 @@ function shortSha256(text: string): string {
 }
 
 /**
- * 單一權威 Skills 與上下文編譯器
- * 解決 VPS Hermes 缺 4 套導演 Skill symlink 問題，並確保 Stage 4 按 Clip 物理零雙重載入
+ * 統一上下文與選配導演規則編譯器
+ * 內建完整四階段電影編導協議，並支援依專案自訂目錄（01_Skills導演系統）或 STUDIO_SKILLS_HUB_DIR 載入外掛 Markdown 規則，確保 Stage 4 按 Clip 單引擎隔離載入
  */
 export class IdeaContextCompiler {
   constructor(
@@ -167,8 +167,9 @@ export class IdeaContextCompiler {
     const projectSkillsDir = this.projectStore.getProjectPaths(projectId).skillsDir;
     const candidates = [
       path.join(projectSkillsDir, skillId, relPath),
-      path.join(projectSkillsDir, "現行版_Skills與規則", "skills", skillId, relPath),
-      path.join(this.projectStore.config.skillsHubDir, skillId, relPath),
+      ...(this.projectStore.config.skillsHubDir
+        ? [path.join(this.projectStore.config.skillsHubDir, skillId, relPath)]
+        : []),
     ];
 
     for (const candidate of candidates) {
@@ -197,7 +198,10 @@ export class IdeaContextCompiler {
     const warnings: string[] = [];
     const main = await this.readSkillFile(projectId, skillId, "SKILL.md");
     if (!main) {
-      warnings.push(`找不到主規則檔 ${skillId}/SKILL.md，已改用內建編導規範降級執行。`);
+      // 僅在用戶顯式配置外部 STUDIO_SKILLS_HUB_DIR 時提示缺少覆寫檔；預設開箱環境靜默使用內建標準協議
+      if (this.projectStore.config.skillsHubDir) {
+        warnings.push(`未在自訂規則目錄找到 ${skillId}/SKILL.md，已使用內建編導規範執行。`);
+      }
       return { sectionText: "", meta: null, warnings };
     }
 
@@ -301,7 +305,7 @@ export class IdeaContextCompiler {
   }
 
   /**
-   * 組裝「導演已鎖定之電影視覺風格與鏡頭語言基準」高優先級注入區塊（供 Hermes / AGY 全鏈路自動參照）
+   * 組裝「導演已鎖定之電影視覺風格與鏡頭語言基準」高優先級注入區塊（供 AI 編導引擎全鏈路自動參照）
    * 若專案未鎖定任何電影風格、鏡頭語言且無自訂導演備註，回傳空字串（完全不干擾未鎖定專案）
    */
   private async buildLockedDirectorStyleBlock(
@@ -324,7 +328,7 @@ export class IdeaContextCompiler {
     }
 
     const lines: string[] = [
-      "## 【導演已鎖定之電影視覺風格與鏡頭語言基準（Hermes / AGY 必須嚴格參照）】",
+      "## 【導演已鎖定之電影視覺風格與鏡頭語言基準（AI 編導引擎必須嚴格參照）】",
     ];
 
     if (look) {
@@ -423,16 +427,16 @@ export class IdeaContextCompiler {
     const contextWarnings: string[] = [];
     const sections: string[] = [];
 
-    // 1. 載入對應階段唯一必要 Skills
+    // 1. 載入對應階段選配外掛規則（無外掛時自動採用內建標準協議）
     if (stage === "prose") {
-      const b = await this.loadSkillBundle(projectId, "cinema-previs-director", [
+      const b = await this.loadSkillBundle(projectId, "story-director", [
         "adaptation-and-directors.md",
       ]);
       if (b.meta) loadedSkills.push(b.meta);
       contextWarnings.push(...b.warnings);
       if (b.sectionText) sections.push(b.sectionText);
     } else if (stage === "script") {
-      const b = await this.loadSkillBundle(projectId, "cinema-previs-director", [
+      const b = await this.loadSkillBundle(projectId, "story-director", [
         "adaptation-and-directors.md",
       ]);
       if (b.meta) loadedSkills.push(b.meta);
@@ -440,7 +444,7 @@ export class IdeaContextCompiler {
       if (b.sectionText) sections.push(b.sectionText);
       sections.push(BUILTIN_STAGE2_MICRO_ACTING_RULES);
     } else if (stage === "storyboard") {
-      const b = await this.loadSkillBundle(projectId, "cinema-previs-director", [
+      const b = await this.loadSkillBundle(projectId, "story-director", [
         "blocking-and-field-patches.md",
         "handoff-templates.md",
       ]);
@@ -450,7 +454,7 @@ export class IdeaContextCompiler {
 
       const qa = await this.loadSkillBundle(
         projectId,
-        "hostile-critic-qa-gate",
+        "storyboard-qa-gate",
         [],
         4500
       );
@@ -474,7 +478,7 @@ export class IdeaContextCompiler {
     // 3. 精簡專案中性資產代碼表（絕不塞數字 material ID 逼 LLM 死背）
     const assetSection = this.buildAssetTableSection(manifest);
 
-    // 3.5 導演已鎖定之電影視覺風格與鏡頭語言基準（Hermes / AGY 必須嚴格參照）
+    // 3.5 導演已鎖定之電影視覺風格與鏡頭語言基準（供 AI 編導引擎嚴格參照）
     const lockedStyleBlock = await this.buildLockedDirectorStyleBlock(projectId, stage);
 
     // 4. 任務指令
@@ -544,14 +548,14 @@ export class IdeaContextCompiler {
     const contextWarnings: string[] = [];
     const sections: string[] = [];
 
-    const b = await this.loadSkillBundle(projectId, "cinema-previs-director", [
+    const b = await this.loadSkillBundle(projectId, "story-director", [
       "blocking-and-field-patches.md",
     ]);
     if (b.meta) loadedSkills.push(b.meta);
     contextWarnings.push(...b.warnings);
     if (b.sectionText) sections.push(b.sectionText);
 
-    const qa = await this.loadSkillBundle(projectId, "hostile-critic-qa-gate", [], 4500);
+    const qa = await this.loadSkillBundle(projectId, "storyboard-qa-gate", [], 4500);
     if (qa.meta) loadedSkills.push(qa.meta);
     contextWarnings.push(...qa.warnings);
     if (qa.sectionText) sections.push(qa.sectionText);
@@ -699,7 +703,7 @@ export class IdeaContextCompiler {
     contextWarnings.push(...primary.warnings);
     if (primary.sectionText) sections.push(primary.sectionText);
 
-    const qa = await this.loadSkillBundle(projectId, "hostile-critic-qa-gate", [], 4000);
+    const qa = await this.loadSkillBundle(projectId, "storyboard-qa-gate", [], 4000);
     if (qa.meta) loadedSkills.push(qa.meta);
     contextWarnings.push(...qa.warnings);
     if (qa.sectionText) sections.push(qa.sectionText);
@@ -770,9 +774,9 @@ export class IdeaContextCompiler {
   }
 
   private resolveEngineSkillId(engine: IdeaVideoEngine): string {
-    if (engine === "happywan") return "happywan-video-director";
-    if (engine === "wan_3_0") return "wan-30-video-director";
-    return "seedance-25-cinema-director";
+    if (engine === "happywan") return "video-engine-happywan";
+    if (engine === "wan_3_0") return "video-engine-wan";
+    return "video-engine-seedance";
   }
 
   private resolveEngineReferences(
@@ -782,7 +786,7 @@ export class IdeaContextCompiler {
   ): string[] {
     if (engine === "happywan") {
       const refs = ["templates-pill-and-edit.md"];
-      if (hitActionDark) refs.push("action-vfx-dark-ep02.md");
+      if (hitActionDark) refs.push("action-vfx-dark.md");
       if (hit2dTriptych) refs.push("2d-cross-medium-triptych.md");
       return refs;
     }

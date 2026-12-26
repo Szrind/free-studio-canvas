@@ -923,7 +923,7 @@
       "summary": "機位貼近地面由下往上緩緩仰搖，賦予人物或巨型建築強烈的威壓與宿命氣勢。",
       "physicalMovePrompt": "低機位貼地仰角起幅，鏡頭沉穩向上緩搖掃過濕透衣擺與軀幹，最終定格於逆光冷峻臉部與陰沉屋簷",
       "enMovePrompt": "Ground-level low-angle slow tilt-up rising steadily from rain-soaked boots and hem up the imposing silhouette to the backlit face",
-      "blockingTip": "延遲露臉（先拍衣擺/持械手再慢仰到臉）是 Foyege 招牌高手登場拍法，壓迫感爆棚",
+      "blockingTip": "延遲露臉（先拍衣擺／持械手再慢仰到臉）是電影經典的高手登場拍法，能快速堆疊壓迫感",
       "moodTags": ["壓迫詭譎", "動作爆發"],
       "recommendedEngines": ["happywan", "wan_3_0"]
     },
@@ -1008,7 +1008,7 @@
       "summary": "攝影機穩固架於腳架完全靜止不亂晃，把所有動能留給畫面中的風、雨絲、煙霧與人物微表情。",
       "physicalMovePrompt": "固定鏡頭，攝影機完全靜止不移動不變焦，畫面靠陰雨斜落、油燈搖曳與角色克制眼神細微變化推進張力",
       "enMovePrompt": "Locked-off static tripod shot, zero camera drift or zoom, letting falling rain, flickering lantern light, and subtle facial micro-expressions carry all motion",
-      "blockingTip": "Foyege 黃金鐵律：80% 的鏡頭要克制靜止！動靜對比拉開後，偶爾一次大運鏡才有核彈級衝擊",
+      "blockingTip": "電影運鏡黃金鐵律：80% 的鏡頭要克制靜止！動靜對比拉開後，偶爾一次大運鏡才有強烈戲劇衝擊",
       "moodTags": ["對峙文戲", "孤寂收尾"],
       "recommendedEngines": ["happywan", "wan_3_0", "seedance_2_5_flash"]
     },
@@ -1042,7 +1042,7 @@
       "summary": "以對手模糊的肩部與側髮佔據前景 1/4（髒前景），銳利對焦對面說話者的眼神與微表情，鎖死 180° 軸線。",
       "physicalMovePrompt": "過肩中近景，對手微虛化的右肩與側影作為右下方前景遮擋，焦點銳利鎖定對面角色雙眼與冷峻神情，固定機位微呼吸",
       "enMovePrompt": "Dirty over-the-shoulder medium close-up with partner's out-of-focus shoulder anchoring lower-right foreground, locking 180-degree eyeline onto speaker's eyes",
-      "blockingTip": "Seedance 2.5 與 Foyege 雙重認證的對白第一神器！務必寫明「A 的右肩在右下方作模糊前景」",
+      "blockingTip": "文戲對白實戰首選構圖！提示詞務必寫明「A 的右肩在右下方作模糊前景」，人物站位更穩不漂移",
       "moodTags": ["對峙文戲", "壓迫詭譎"],
       "recommendedEngines": ["seedance_2_5_flash", "happywan"]
     },
@@ -1212,7 +1212,7 @@
       "summary": "以百微鏡頭極度逼近單一物理觸覺焦點，將細微水珠、眼瞳倒影、纖維與顫抖放大至銀幕極限。",
       "physicalMovePrompt": "100mm百微極致大特寫，極淺景深僅銳利聚焦單一觸覺細節（如雨珠順冷硬刀鋒滑落／泛紅眼瞳微縮反光），機位微不可察前滲",
       "enMovePrompt": "100mm cinema macro extreme close-up isolating one single tactile focal point—a raindrop creeping along cold steel or wet trembling iris catchlight—with razor-thin DOF",
-      "blockingTip": "Foyege 微距鐵律：一鏡只砸「單一」觸覺細節，絕不貪心同時寫五官＋衣服＋背景",
+      "blockingTip": "微距實拍鐵律：一鏡只聚焦「單一」觸覺細節，切忌同時堆砌五官＋服裝＋遠景背景",
       "moodTags": ["細節敘事", "壓迫詭譎"],
       "recommendedEngines": ["seedance_2_5_flash", "happywan"]
     },
@@ -1263,7 +1263,7 @@
       "summary": "攝影機紋絲不動，改以移動光源（提燈、手電、車燈、閃電）緩緩掃過角色臉龐，用光影本身完成運鏡。",
       "physicalMovePrompt": "固定機位完全靜止，昏黃提燈光束或窗外冷白閃電由左向右緩緩橫掃過角色半隱於黑暗中的臉龐，依次點亮眼神與汗珠再沉入陰影",
       "enMovePrompt": "Locked-off static camera while a motivated moving lantern beam or passing window light sweeps steadily across the character's shadowed face, revealing eyes then receding into darkness",
-      "blockingTip": "Foyege 頂級秘密武器！完全零鏡頭穿幫風險，卻能拍出比狂轉鏡頭高級十倍的懸疑電影感",
+      "blockingTip": "低穿幫風險的進階實拍語彙：不必狂轉鏡頭，只靠焦點轉移即可營造極高張力的懸疑電影感",
       "moodTags": ["壓迫詭譎", "對峙文戲", "細節敘事"],
       "recommendedEngines": ["seedance_2_5_flash", "happywan"]
     },

@@ -33,7 +33,7 @@
 
 | Live 32 Camera Motions (Animated) | 4-Stage Idea Evolution | One-Tap Video Replication | Dual-Theme & Safety Controls |
 | :---: | :---: | :---: | :---: |
-| <img src="./docs/screenshots/mobile-camera-motions.gif" width="210" alt="Mobile Live Camera Motions GIF" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="Mobile Idea Evolution" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="Mobile Video Replication" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="Mobile Dual Theme & Cost Guard Settings" /> |
+| <img src="./docs/screenshots/mobile-camera-motions.webp" width="210" alt="Mobile Live Camera Motions Preview" /> | <img src="./docs/screenshots/mobile-idea-evolution.jpg" width="210" alt="Mobile Idea Evolution" /> | <img src="./docs/screenshots/mobile-replication.jpg" width="210" alt="Mobile Video Replication" /> | <img src="./docs/screenshots/mobile-settings-dual-theme.jpg" width="210" alt="Mobile Dual Theme & Cost Guard Settings" /> |
 
 ### 20% Desktop Director Workbench
 
@@ -51,7 +51,7 @@ Most AI node tools (like ComfyUI) assume you sit at a desktop GPU all day. Cloud
 
 | Capability | What You Get Out of the Box |
 | --- | --- |
-| **80% Mobile-First PWA** | Dedicated 4-tab mobile shell (`Ideas` / `Approve` / `Replicate` / `Review`), fold-friendly zero-state-loss layout, Android Share Target, and zero-LLM deep-link mobile push via Telegram Bot API or Webhook (Discord / ntfy / Bark). |
+| **80% Mobile-First PWA** | Dedicated 4-tab mobile shell (`Ideas` / `Approve` / `Breakdown` / `Review`), fold-friendly zero-state-loss layout, Android Share Target, and zero-LLM deep-link mobile push via Telegram Bot API or Webhook (Discord / ntfy / Bark). |
 | **20% Desktop Infinite Canvas** | React Flow v12 orthogonal stepped-polyline node graph (`01·AST` → `02·PRM` → `03·IMG` → `04·VID` → `05·RES`), 8 one-click filmmaking workflow templates, real-time SSE sync, and optimistic locking (`409 REVISION_CONFLICT`). |
 | **26 MCP Tools + Human Cost Gate** | Let your AI Agent write storyboards, lay out nodes, and estimate quotes overnight — **paid image/video runs automatically pause in your mobile `Approve` queue (`AWAITING_APPROVAL`)** until you tap approve. |
 | **4-Stage Idea Evolution** | Turn a raw idea draft through 4 structured stages (**Prose → Script → Storyboard → Compiled Prompts**) powered by **any OpenAI-Compatible LLM API** (OpenAI, OpenRouter, Gemini, DeepSeek, Venice, or local Ollama) with locked-shot protection and 3-way diff merge. |

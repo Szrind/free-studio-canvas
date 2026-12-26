@@ -176,7 +176,7 @@ function walk(dir) {
       // Mask only explicit documentation placeholder tokens instead of skipping the entire line
       const sanitizedLine = lines[i]
         .replace(/\b(?:your-machine\.your-tailnet|your-host\.tailXXXX)\.ts\.net\b/gi, "<PLACEHOLDER_TS_HOST>")
-        .replace(/\/(?:home|Users)\/(?:<[^>\s]+>|youruser)\b/gi, "/<PLACEHOLDER_HOME>");
+        .replace(/\/(?:home|Users)\/(?:<[^>\s]+>|youruser\b)/gi, "/<PLACEHOLDER_HOME>");
       // Allow explicit SSRF negative test literals inside smokeTest.ts
       const isSsrfTestLiteral =
         rel === "server/src/scripts/smokeTest.ts" && /http:\/\/10\.0\.0\.1\/internal\.mp4/.test(lines[i]);

@@ -1111,6 +1111,31 @@ async function main() {
     assert.equal(putStyleBody.activeFilmLook?.id, "dark_folk_500t");
     assert.equal(putStyleBody.activeCameraStyles.length, 5);
 
+    // 15a. Zod 4 局部更新回歸驗證：單欄位 PUT /style 絕不可把另外兩個已鎖定欄位洗回預設值
+    const partialStyleRes = await fetch(`${address}/api/projects/${projectId}/style`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customDirectorNote: "室內保持潮濕反光青磚地面，禁拍僵硬正臉（單欄局部更新驗證）",
+      }),
+    });
+    assert.equal(partialStyleRes.status, 200);
+    const partialStyleBody = (await partialStyleRes.json()) as {
+      activeFilmLook: { id: string } | null;
+      activeCameraStyles: Array<{ id: string }>;
+      profile: { customDirectorNote: string };
+    };
+    assert.equal(
+      partialStyleBody.activeFilmLook?.id,
+      "dark_folk_500t",
+      "單欄位更新 customDirectorNote 不可清空已鎖定的 filmLookId"
+    );
+    assert.equal(
+      partialStyleBody.activeCameraStyles.length,
+      5,
+      "單欄位更新 customDirectorNote 不可清空已鎖定的 cameraStyleIds"
+    );
+
     const stateWithStyle = (await fetch(`${address}/api/projects/${projectId}/state`).then(
       (r) => r.json()
     )) as {
@@ -1144,6 +1169,56 @@ async function main() {
     const customLookId = customLookBody.look.id;
     assert.ok(customLookId, "建立自訂風格應回傳 look.id");
     assert.equal(customLookBody.context.activeFilmLook?.id, customLookId);
+
+    // 15b. Zod 4 局部設定更新回歸驗證：單欄位 PATCH /settings 絕不可重置 styleProfile / customFilmLooks / 其他開關
+    const patchTgRes = await fetch(`${address}/api/projects/${projectId}/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ telegramNotifyEnabled: true }),
+    });
+    assert.equal(patchTgRes.status, 200);
+    const patchApprovalRes = await fetch(`${address}/api/projects/${projectId}/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requireApprovalForPaidRuns: false }),
+    });
+    assert.equal(patchApprovalRes.status, 200);
+    const patchApprovalBody = (await patchApprovalRes.json()) as {
+      project: {
+        settings: {
+          requireApprovalForPaidRuns: boolean;
+          telegramNotifyEnabled: boolean;
+          styleProfile: { filmLookId: string | null; cameraStyleIds: string[] };
+          customFilmLooks: Array<{ name: string }>;
+        };
+      };
+    };
+    assert.equal(patchApprovalBody.project.settings.requireApprovalForPaidRuns, false);
+    assert.equal(
+      patchApprovalBody.project.settings.telegramNotifyEnabled,
+      true,
+      "單欄位切換 requireApprovalForPaidRuns 不可將 telegramNotifyEnabled 洗回 false"
+    );
+    assert.equal(
+      patchApprovalBody.project.settings.styleProfile.filmLookId,
+      customLookId,
+      "單欄位 PATCH /settings 不可清空已鎖定的 styleProfile.filmLookId"
+    );
+    assert.equal(
+      patchApprovalBody.project.settings.styleProfile.cameraStyleIds.length,
+      5,
+      "單欄位 PATCH /settings 不可清空已鎖定的 cameraStyleIds"
+    );
+    assert.ok(
+      patchApprovalBody.project.settings.customFilmLooks.length >= 1,
+      "單欄位 PATCH /settings 不可刪除既有的 customFilmLooks"
+    );
+    // 測完還原安全核准閘門與推播開關
+    await fetch(`${address}/api/projects/${projectId}/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requireApprovalForPaidRuns: true, telegramNotifyEnabled: false }),
+    });
 
     const canvasBeforeStyle = (await fetch(`${address}/api/projects/${projectId}/canvas`).then(
       (r) => r.json()

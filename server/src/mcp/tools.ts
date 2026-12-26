@@ -284,7 +284,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
         },
         stageParamsPatch: {
           type: "object",
-          description: "選填局部更新該階段編導參數（如集數、語言、平台偏好與目標篇幅）",
+          description: "選填局部更新該階段編導參數（如集數 episodeLabel、畫幅 aspectRatio、目標片長 targetDurationSec 與平台偏好）",
         },
         summary: { type: "string" },
         author: { type: "string" },
@@ -295,7 +295,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "run_idea_stage",
     description:
-      "派發指定階段給 Hermes 或 AGY 執行純文字編導（不扣生圖/生片/Renoise 積分，遵守 Single-Flight 互斥鎖與物理工具隔離）",
+      "派發指定階段給文字 AI 編導引擎（預設 OpenAI-Compatible API，或選配本機 CLI Agent）執行純文字編導（不扣生圖/生片積分，遵守 Single-Flight 互斥鎖）",
     inputSchema: {
       type: "object",
       properties: {
@@ -357,7 +357,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "set_project_style",
     description:
-      "更新並鎖定專案的電影視覺風格（filmLookId）、最多 5 種鏡頭語言（cameraStyleIds）與導演額外備註（customDirectorNote），供 Hermes 與 AGY 後續全鏈路自動參照",
+      "更新並鎖定專案的電影視覺風格（filmLookId）、最多 5 種鏡頭語言（cameraStyleIds）與導演額外備註（customDirectorNote），供 AI 編導引擎後續全鏈路自動參照",
     inputSchema: {
       type: "object",
       properties: {
@@ -675,7 +675,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.1" },
+    { name: "studio-canvas-mcp", version: "0.1.2" },
     { capabilities: { tools: {} } }
   );
 
@@ -1119,7 +1119,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
               inputFilePath: z.string().min(1).optional(),
               inputText: z.string().optional(),
               globalComment: z.string().optional(),
-              shotComments: z.record(z.string()).optional(),
+              shotComments: z.record(z.string(), z.string()).optional(),
               clipIds: z.array(z.string()).optional(),
             })
             .parse(raw);

@@ -18,13 +18,17 @@ import { CircularBalanceGauge, CircularBalanceIcon } from "./CircularBalanceGaug
 const RENOISE_ENDPOINTS = [
   {
     url: "https://renoise.tv/api/public/mcp",
-    title: "Renoise 主站（renoise.tv）",
-    desc: "推薦！對齊官方 renoise.tv 雲端素材庫（@material:<ID>）與 OAuth 2.1 連線。",
+    titleZh: "Renoise 主站（renoise.tv）",
+    titleEn: "Renoise Primary (renoise.tv)",
+    descZh: "推薦！對齊官方 renoise.tv 雲端素材庫（@material:<ID>）與 OAuth 2.1 連線。",
+    descEn: "Recommended — connects to the official renoise.tv cloud library (@material:<ID>) via OAuth 2.1.",
   },
   {
     url: "https://renoise.ai/api/public/mcp",
-    title: "Renoise 國際站（renoise.ai）",
-    desc: "若您的帳號建立於國際版網域，可切換至此端點授權。",
+    titleZh: "Renoise 國際站（renoise.ai）",
+    titleEn: "Renoise Global (renoise.ai)",
+    descZh: "若您的帳號建立於國際版網域，可切換至此端點授權。",
+    descEn: "Switch here if your Renoise account was registered on the global renoise.ai domain.",
   },
 ] as const;
 
@@ -156,7 +160,10 @@ export function PlatformsBalanceModal() {
         refreshVeniceStatus(true),
         renoiseConnected ? refreshRenoiseStatus(true) : Promise.resolve(),
       ]);
-      pushToast("info", "已刷新 Venice 與 Renoise 雙平台實時餘額");
+      pushToast(
+        "info",
+        t("已刷新 Venice 與 Renoise 雙平台即時餘額", "Refreshed live Venice & Renoise balances")
+      );
     } finally {
       setBusy(false);
     }
@@ -181,7 +188,7 @@ export function PlatformsBalanceModal() {
       await refreshRenoiseStatus(false);
       await bootstrap();
       setConfirmDisconnect(false);
-      pushToast("info", "已中斷 Renoise 帳號連結");
+      pushToast("info", t("已中斷 Renoise 帳號連結", "Disconnected Renoise account"));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -278,29 +285,35 @@ export function PlatformsBalanceModal() {
                     className="font-mono-tech text-lg font-bold text-gold truncate"
                     title={
                       veniceAcc?.balances.USD != null
-                        ? `精確餘額：${formatUsd(veniceAcc.balances.USD, 4)}`
+                        ? `${t("精確餘額：", "Exact balance: ")}${formatUsd(veniceAcc.balances.USD, 4)}`
                         : undefined
                     }
                   >
                     {busy && !veniceAcc ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-normal text-zinc-400">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-gold" />
-                        查詢中...
+                        {t("查詢中...", "Checking...")}
                       </span>
                     ) : veniceConfigured ? (
                       formatUsd(veniceAcc?.balances.USD, 2)
                     ) : (
-                      "未設定"
+                      t("未設定", "Not Set")
                     )}
                   </div>
-                  <div className="text-[10px] text-zinc-400">USD 現金餘額</div>
+                  <div className="text-[10px] text-zinc-400">
+                    {t("USD 現金餘額", "USD Cash Balance")}
+                  </div>
                 </div>
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-stroke/70 pt-2 font-mono-tech text-[10px] text-zinc-400">
                 <span>DIEM {formatNum(veniceAcc?.balances.DIEM, 2)}</span>
-                <span>贈送 {formatNum(veniceAcc?.balances.BUNDLED_CREDITS, 2)}</span>
-                <span>{veniceAcc ? `${veniceAcc.modelLimitCount} 模型` : "--"}</span>
+                <span>
+                  {t("贈送", "Bonus")} {formatNum(veniceAcc?.balances.BUNDLED_CREDITS, 2)}
+                </span>
+                <span>
+                  {veniceAcc ? `${veniceAcc.modelLimitCount} ${t("模型", "models")}` : "--"}
+                </span>
               </div>
             </button>
 
@@ -324,7 +337,7 @@ export function PlatformsBalanceModal() {
                   Renoise AI
                 </span>
                 <span className="border border-stroke bg-obsidian px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-200 truncate max-w-[96px]">
-                  {renoiseAcc?.plan || (renoiseConnected ? "已連線" : "未連結")}
+                  {renoiseAcc?.plan || (renoiseConnected ? t("已連線", "Connected") : t("未連結", "Disconnected"))}
                 </span>
               </div>
 
@@ -332,7 +345,7 @@ export function PlatformsBalanceModal() {
                 <CircularBalanceGauge
                   size={54}
                   pct={renoiseGaugePct}
-                  centerText={renoiseConnected ? "積分" : "OFF"}
+                  centerText={renoiseConnected ? t("積分", "PTS") : "OFF"}
                   tone={renoiseConnected && !renoiseStatus?.expired ? "white" : "signal"}
                 />
                 <div className="min-w-0 flex-1">
@@ -340,27 +353,29 @@ export function PlatformsBalanceModal() {
                     {busy && renoiseConnected && !renoiseAcc ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-normal text-zinc-400">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-gold" />
-                        查詢中...
+                        {t("查詢中...", "Checking...")}
                       </span>
                     ) : renoiseConnected && typeof renoiseAcc?.balance === "number" ? (
                       renoiseAcc.balance.toLocaleString()
                     ) : renoiseConnected ? (
                       "--"
                     ) : (
-                      "未連結"
+                      t("未連結", "Not Connected")
                     )}
                   </div>
-                  <div className="text-[10px] text-zinc-400">可用積分餘額</div>
+                  <div className="text-[10px] text-zinc-400">
+                    {t("可用積分餘額", "Available Credits")}
+                  </div>
                 </div>
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-stroke/70 pt-2 font-mono-tech text-[10px] text-zinc-400">
                 <span>
-                  並行 {renoiseAcc?.tasks?.active ?? 0} / {renoiseAcc?.tasks?.limit ?? "-"}
+                  {t("並行", "Slots")} {renoiseAcc?.tasks?.active ?? 0} / {renoiseAcc?.tasks?.limit ?? "-"}
                 </span>
                 <span className="truncate max-w-[130px] font-sans">
                   {renoiseAcc?.profile?.displayName ||
-                    (renoiseConnected ? "OAuth 2.1" : "點擊前往授權")}
+                    (renoiseConnected ? "OAuth 2.1" : t("點擊前往授權", "Click to Connect"))}
                 </span>
               </div>
             </button>
@@ -381,15 +396,17 @@ export function PlatformsBalanceModal() {
                     {veniceHealthy ? (
                       <>
                         <CheckCircle2 className="h-4 w-4 text-gold" />
-                        <span className="text-gold-light">Venice AI API 狀態正常</span>
+                        <span className="text-gold-light">
+                          {t("Venice AI API 狀態正常", "Venice AI Connected")}
+                        </span>
                       </>
                     ) : (
                       <>
                         <AlertCircle className="h-4 w-4 text-signal-bright" />
                         <span className="text-ink">
                           {veniceConfigured
-                            ? "Venice 探測提醒"
-                            : "VPS .env 尚未設定 VENICE_API_KEY"}
+                            ? t("Venice 連線提醒", "Venice Connection Notice")
+                            : t("主機 .env 尚未設定 VENICE_API_KEY", "VENICE_API_KEY is not set in .env")}
                         </span>
                       </>
                     )}
@@ -400,12 +417,12 @@ export function PlatformsBalanceModal() {
                         veniceMode === "live" ? "bg-signal" : "bg-zinc-500"
                       }`}
                     />
-                    模式：{veniceMode}
+                    {t("模式：", "Mode: ")}{veniceMode}
                   </span>
                 </div>
 
                 <div className="text-[11px] text-zinc-300 font-mono-tech break-all">
-                  端點：{veniceStatus?.baseUrl || "https://api.venice.ai/api/v1"}
+                  {t("端點：", "Endpoint: ")}{veniceStatus?.baseUrl || "https://api.venice.ai/api/v1"}
                 </div>
 
                 {(veniceAcc?.keyExpiration ||
@@ -414,28 +431,31 @@ export function PlatformsBalanceModal() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[10px] text-zinc-400">
                     {veniceAcc?.keyExpiration && (
                       <div>
-                        Key 效期：{new Date(veniceAcc.keyExpiration).toLocaleString("zh-TW")}
+                        {t("金鑰效期：", "Key Expires: ")}
+                        {new Date(veniceAcc.keyExpiration).toLocaleString()}
                       </div>
                     )}
                     {veniceAcc?.nextEpochBegins && (
                       <div>
-                        下個週期：{new Date(veniceAcc.nextEpochBegins).toLocaleString("zh-TW")}
+                        {t("下個週期：", "Next Cycle: ")}
+                        {new Date(veniceAcc.nextEpochBegins).toLocaleString()}
                       </div>
                     )}
                     {veniceStatus?.checkedAt && (
                       <div>
-                        最後更新：{new Date(veniceStatus.checkedAt).toLocaleTimeString("zh-TW")}
+                        {t("最後更新：", "Updated: ")}
+                        {new Date(veniceStatus.checkedAt).toLocaleTimeString()}
                       </div>
                     )}
                     {veniceAcc && (
                       <div>
-                        權限狀態：
+                        {t("權限狀態：", "Access: ")}
                         <strong
                           className={
                             veniceAcc.accessPermitted ? "text-gold" : "text-signal-bright"
                           }
                         >
-                          {veniceAcc.accessPermitted ? "允許存取" : "受限"}
+                          {veniceAcc.accessPermitted ? t("允許存取", "Permitted") : t("受限", "Restricted")}
                         </strong>
                       </div>
                     )}
@@ -444,7 +464,7 @@ export function PlatformsBalanceModal() {
 
                 {veniceStatus?.probeError && (
                   <div className="border border-signal/60 bg-signal/15 p-2 text-[11px] text-ink">
-                    探測提醒：{veniceStatus.probeError}
+                    {t("連線提醒：", "Notice: ")}{veniceStatus.probeError}
                   </div>
                 )}
               </div>
@@ -452,11 +472,10 @@ export function PlatformsBalanceModal() {
               <div className="chamfer-sm flex items-start gap-2 border border-stroke bg-obsidian/80 p-3 text-[11px] text-zinc-400 leading-relaxed">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-gold mt-0.5" />
                 <span>
-                  <code className="font-mono-tech text-gold">VENICE_API_KEY</code> 僅安全存放於
-                  VPS 本機 <code className="font-mono-tech text-zinc-200">.env</code>（0600
-                  權限），絕不外流至瀏覽器。餘額查詢與生片前官方{" "}
-                  <code className="font-mono-tech text-zinc-200">/video/quote</code>{" "}
-                  報價皆為免費唯讀端點。
+                  {t(
+                    "VENICE_API_KEY 僅安全保存在主機本機 .env 設定檔（0600 權限），絕不外流至瀏覽器。餘額查詢與生片前報價試算皆為免費唯讀請求。",
+                    "VENICE_API_KEY stays strictly on your host inside .env (chmod 600) and is never exposed to the browser. Balance checks and pre-render quotes are always free read-only requests."
+                  )}
                 </span>
               </div>
             </div>
@@ -474,15 +493,17 @@ export function PlatformsBalanceModal() {
                     {renoiseConnected ? (
                       <>
                         <CheckCircle2 className="h-4 w-4 text-gold" />
-                        <span className="text-gold-light">Renoise 官方 MCP 已連線</span>
+                        <span className="text-gold-light">
+                          {t("Renoise 官方帳號已連線", "Renoise Account Connected")}
+                        </span>
                       </>
                     ) : (
                       <>
                         <AlertCircle className="h-4 w-4 text-signal-bright" />
                         <span className="text-ink">
                           {renoiseStatus?.expired
-                            ? "授權憑證已過期，請重新登入"
-                            : "尚未連結 Renoise 帳號"}
+                            ? t("授權憑證已過期，請重新登入", "OAuth session expired — please sign in again")
+                            : t("尚未連結 Renoise 帳號", "Renoise account not connected yet")}
                         </span>
                       </>
                     )}
@@ -493,35 +514,38 @@ export function PlatformsBalanceModal() {
                 </div>
 
                 <div className="text-[11px] text-zinc-300 font-mono-tech break-all">
-                  端點：{renoiseStatus?.mcpUrl || selectedUrl}
+                  {t("端點：", "Endpoint: ")}{renoiseStatus?.mcpUrl || selectedUrl}
                 </div>
 
                 {renoiseStatus?.connectedAt && (
                   <div className="text-[10px] text-zinc-400">
-                    連結時間：{new Date(renoiseStatus.connectedAt).toLocaleString("zh-TW")}
+                    {t("連結時間：", "Connected: ")}
+                    {new Date(renoiseStatus.connectedAt).toLocaleString()}
                     {renoiseStatus.expiresAt
-                      ? ` · 效期至 ${new Date(renoiseStatus.expiresAt).toLocaleString("zh-TW")}`
+                      ? ` · ${t("效期至", "Expires")} ${new Date(renoiseStatus.expiresAt).toLocaleString()}`
                       : ""}
                   </div>
                 )}
 
                 {renoiseAcc?.profile?.displayName && (
                   <div className="text-[10px] text-zinc-400">
-                    登入帳號：{renoiseAcc.profile.displayName}
+                    {t("登入帳號：", "Account: ")}{renoiseAcc.profile.displayName}
                     {renoiseAcc.profile.maskedEmail ? ` (${renoiseAcc.profile.maskedEmail})` : ""}
                   </div>
                 )}
 
                 {renoiseStatus?.probeError && (
                   <div className="border border-signal/60 bg-signal/15 p-2 text-[11px] text-ink">
-                    探測提醒：{renoiseStatus.probeError}
+                    {t("連線提醒：", "Notice: ")}{renoiseStatus.probeError}
                   </div>
                 )}
               </div>
 
               {/* Renoise 站點選擇 */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-zinc-300">Renoise 官方站點</div>
+                <div className="text-[11px] font-semibold text-zinc-300">
+                  {t("Renoise 官方站點", "Renoise Official Region")}
+                </div>
                 <div className="space-y-1.5">
                   {RENOISE_ENDPOINTS.map((opt) => (
                     <label
@@ -540,8 +564,8 @@ export function PlatformsBalanceModal() {
                         className="mt-0.5 accent-gold"
                       />
                       <div className="space-y-0.5">
-                        <div className="font-semibold text-ink">{opt.title}</div>
-                        <div className="text-[11px] text-zinc-400">{opt.desc}</div>
+                        <div className="font-semibold text-ink">{t(opt.titleZh, opt.titleEn)}</div>
+                        <div className="text-[11px] text-zinc-400">{t(opt.descZh, opt.descEn)}</div>
                       </div>
                     </label>
                   ))}
@@ -554,21 +578,23 @@ export function PlatformsBalanceModal() {
                   <>
                     {confirmDisconnect ? (
                       <div className="flex items-center gap-1.5 text-xs">
-                        <span className="text-signal-bright font-semibold">確定中斷 Renoise？</span>
+                        <span className="text-signal-bright font-semibold">
+                          {t("確定中斷 Renoise？", "Disconnect Renoise?")}
+                        </span>
                         <button
                           type="button"
                           disabled={authBusy}
                           onClick={() => void handleDisconnect()}
                           className="chamfer-sm bg-signal px-2.5 py-1.5 font-bold text-white hover:bg-signal-bright disabled:opacity-50"
                         >
-                          確定
+                          {t("確定", "Confirm")}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDisconnect(false)}
                           className="chamfer-sm border border-stroke px-2.5 py-1.5 text-zinc-300"
                         >
-                          取消
+                          {t("取消", "Cancel")}
                         </button>
                       </div>
                     ) : (
@@ -579,7 +605,7 @@ export function PlatformsBalanceModal() {
                         className="chamfer-sm inline-flex items-center gap-1.5 border border-signal/60 bg-signal/15 px-3 py-1.5 text-xs font-medium text-signal-bright hover:bg-signal/25 disabled:opacity-50"
                       >
                         <LogOut className="h-3.5 w-3.5" />
-                        斷開 Renoise
+                        {t("斷開 Renoise", "Disconnect Renoise")}
                       </button>
                     )}
 
@@ -590,7 +616,7 @@ export function PlatformsBalanceModal() {
                       className="chamfer-sm inline-flex items-center gap-1.5 bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light disabled:opacity-50"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
-                      重新授權 Renoise
+                      {t("重新授權 Renoise", "Reconnect Renoise")}
                     </button>
                   </>
                 ) : (
@@ -603,12 +629,12 @@ export function PlatformsBalanceModal() {
                     {authBusy ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        正在向 Renoise 註冊授權請求...
+                        {t("正在向 Renoise 註冊授權請求...", "Starting Renoise OAuth sign-in...")}
                       </>
                     ) : (
                       <>
                         <Link2 className="h-4 w-4" />
-                        前往 Renoise 官方登入並授權
+                        {t("前往 Renoise 官方登入並授權", "Connect Renoise (Official OAuth)")}
                       </>
                     )}
                   </button>

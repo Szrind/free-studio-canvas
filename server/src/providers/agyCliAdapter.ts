@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import { spawn } from "node:child_process";
 import type { AppConfig } from "../config.js";
 import {
@@ -34,7 +35,7 @@ export async function invokeAgyCli(
   if (requestedModel && requestedModel !== "default") {
     args.push("--model", requestedModel);
   }
-  // 實證 agy v1.6.4 搭配 --input-format stream-json 須傳 -p=（空 prompt 改由 stdin NDJSON 讀取）
+  // Pass empty `-p=` so prompt content is fed cleanly over NDJSON stdin in stream-json mode
   args.push("-p=");
 
   const timeoutMs = input.timeoutMs ?? 300_000;
@@ -47,12 +48,15 @@ export async function invokeAgyCli(
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
-        HOME: process.env.HOME || "/root",
-        HTTPS_PROXY: config.agyWarpProxyUrl,
-        HTTP_PROXY: config.agyWarpProxyUrl,
-        ALL_PROXY: config.agyWarpSocksUrl,
-        NO_PROXY: "localhost,127.0.0.1,::1",
-        SSH_CONNECTION: "127.0.0.1 50000 127.0.0.1 22",
+        HOME: process.env.HOME || os.homedir(),
+        ...(config.agyWarpProxyUrl
+          ? {
+              HTTPS_PROXY: config.agyWarpProxyUrl,
+              HTTP_PROXY: config.agyWarpProxyUrl,
+            }
+          : {}),
+        ...(config.agyWarpSocksUrl ? { ALL_PROXY: config.agyWarpSocksUrl } : {}),
+        NO_PROXY: process.env.NO_PROXY || "localhost,127.0.0.1,::1",
         NO_COLOR: "1",
         TERM: "dumb",
       },
@@ -237,7 +241,7 @@ export async function invokeAgyCli(
       });
     });
 
-    // 實證 agy v1.6.4 --input-format stream-json 標準輸入格式：{"event":"user","message":{"content":"..."}}\n
+    // Standard stream-json NDJSON user input envelope
     const stdinPayload =
       JSON.stringify({
         event: "user",

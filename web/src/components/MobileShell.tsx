@@ -24,7 +24,6 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  Scissors,
   Send,
   Settings,
   ShieldAlert,
@@ -336,11 +335,11 @@ export function MobileShell() {
               onClick={() => setSidebarOpen(true)}
               className="chamfer-sm flex items-center gap-1 border border-stroke bg-obsidian px-2 py-1.5 text-xs text-ink min-w-0 max-w-full hover:border-gold-border transition-colors"
             >
-              <span className="truncate font-bold max-w-[100px] sm:max-w-[180px]">
+              <span className="truncate font-bold max-w-[130px] sm:max-w-[180px]">
                 {activeProjectName}
               </span>
               <span className="text-zinc-500 shrink-0">/</span>
-              <span className="truncate border border-gold-border/60 bg-gold/15 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-gold max-w-[96px] sm:max-w-[180px]">
+              <span className="truncate border border-gold-border/60 bg-gold/15 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-gold max-w-[110px] sm:max-w-[180px]">
                 {activeEpisodeName}
               </span>
               <ChevronDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
@@ -351,7 +350,7 @@ export function MobileShell() {
             <button
               type="button"
               onClick={() => setPlatformsModalOpen(true)}
-              title="查看 Venice 與 Renoise 雙平台實時餘額"
+              title={t("查看雙平台即時餘額", "Provider Connections & Balances")}
               className="chamfer-sm inline-flex items-center gap-1.5 border border-gold-border bg-panel px-2 py-1.5 text-[11px] font-semibold text-gold hover:bg-gold/15 transition-colors"
             >
               <CircularBalanceIcon
@@ -359,7 +358,7 @@ export function MobileShell() {
                 renoiseActive={Boolean(renoiseStatus?.connected)}
                 className="h-4 w-4 shrink-0"
               />
-              <span className="hidden sm:inline">餘額</span>
+              <span className="hidden sm:inline">{t("餘額", "Balance")}</span>
             </button>
 
             <button
@@ -385,11 +384,12 @@ export function MobileShell() {
               {health?.providerMode === "live" ? "LIVE" : "MOCK"}
             </button>
 
+            {/* 窄螢幕手機將語言與深淺主題收進設定選單，為專案與集數名稱保留充裕閱讀空間 */}
             <button
               type="button"
               onClick={toggleUiLang}
               title={t("切換英文 (EN)", "Switch to 繁中")}
-              className="chamfer-sm border border-stroke bg-panel px-1.5 py-1 font-mono-tech text-[10px] font-bold text-gold hover:border-gold-border transition-colors"
+              className="hidden sm:inline-flex chamfer-sm border border-stroke bg-panel px-1.5 py-1 font-mono-tech text-[10px] font-bold text-gold hover:border-gold-border transition-colors"
             >
               {lang === "en" ? "繁中" : "EN"}
             </button>
@@ -398,7 +398,7 @@ export function MobileShell() {
               type="button"
               onClick={toggleUiTheme}
               title={uiTheme === "dark" ? t("切換淺白暗金模式", "Light Mode") : t("切換深黑暗金模式", "Dark Mode")}
-              className="chamfer-sm border border-stroke bg-panel p-1.5 text-gold hover:border-gold-border transition-colors"
+              className="hidden sm:inline-flex chamfer-sm border border-stroke bg-panel p-1.5 text-gold hover:border-gold-border transition-colors"
             >
               {uiTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -407,7 +407,7 @@ export function MobileShell() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
-              title="顯示模式與專案設定"
+              title={t("工具箱與工作台設定", "Tools & Studio Settings")}
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -555,7 +555,7 @@ export function MobileShell() {
                   <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5">
                     <div className="font-bold text-ink flex items-center gap-1.5">
                       <Link2 className="h-4 w-4 text-gold" />
-                      影片連結拉片（VPS yt-dlp + FFmpeg）
+                      {t("貼上影片連結自動拆鏡", "Paste Video Link to Auto-Breakdown")}
                     </div>
                     <input
                       value={sourceUrl}
@@ -1076,7 +1076,7 @@ export function MobileShell() {
             ) : (
               <Lightbulb className="h-5 w-5" />
             )}
-            <span>{t("演變", "Ideas")}</span>
+            <span>{t("靈感", "Ideas")}</span>
             {hasPendingDiff && (
               <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-gold" />
             )}
@@ -1096,7 +1096,7 @@ export function MobileShell() {
             <ShieldAlert
               className={`h-5 w-5 ${pendingApprovals.length > 0 ? "animate-pulse" : ""}`}
             />
-            <span>{t("審核", "Approve")} ({pendingApprovals.length})</span>
+            <span>{t("扣費核准", "Approve")} ({pendingApprovals.length})</span>
           </button>
 
           <button
@@ -1106,8 +1106,8 @@ export function MobileShell() {
               activeMobileTab === "replication" ? "text-gold font-bold" : "text-zinc-400"
             }`}
           >
-            <Scissors className="h-5 w-5" />
-            <span>{t("復刻", "Replicate")}</span>
+            <Film className="h-5 w-5" />
+            <span>{t("影片拆解", "Breakdown")}</span>
           </button>
 
           <button
@@ -1120,7 +1120,7 @@ export function MobileShell() {
             }`}
           >
             <Clapperboard className="h-5 w-5" />
-            <span>{t("審片", "Review")}</span>
+            <span>{t("成片審片", "Review")}</span>
           </button>
         </nav>
       )}
@@ -1137,7 +1137,7 @@ export function MobileShell() {
           >
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-ink">
-                {t("工作台設定與檢視模式", "Studio Settings & Display")}
+                {t("創作工具與工作台設定", "Creative Tools & Settings")}
               </span>
               <button
                 type="button"
@@ -1148,128 +1148,75 @@ export function MobileShell() {
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[11px] text-zinc-400">
-                {t("介面語言（Language）", "Interface Language")}
+            {/* 區塊 1：創作工具箱 */}
+            <div className="space-y-2 border-b border-stroke pb-3.5">
+              <div className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-gold">
+                {t("創作工具箱", "Creative Tools")}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUiLang("en")}
-                  className={`chamfer-sm border py-2 font-semibold transition-colors ${
-                    isEn
-                      ? "border-gold bg-gold/15 text-gold-light"
-                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
-                  }`}
-                >
-                  English
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUiLang("zh-TW")}
-                  className={`chamfer-sm border py-2 font-semibold transition-colors ${
-                    !isEn
-                      ? "border-gold bg-gold/15 text-gold-light"
-                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
-                  }`}
-                >
-                  繁體中文
-                </button>
-              </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[11px] text-zinc-400">
-                {t("介面配色主題（黑白灰 × 拉絲暗金）", "Theme (Monochrome × Brushed Gold)")}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUiTheme("dark")}
-                  className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
-                    uiTheme === "dark"
-                      ? "border-gold bg-gold/15 text-gold-light"
-                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
-                  }`}
-                >
-                  <Moon className="h-3.5 w-3.5" />
-                  {t("深黑暗金（預設）", "Dark Obsidian Gold")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUiTheme("light")}
-                  className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
-                    uiTheme === "light"
-                      ? "border-gold bg-gold/15 text-gold-light"
-                      : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
-                  }`}
-                >
-                  <Sun className="h-3.5 w-3.5" />
-                  {t("淺白暗金", "Light Alabaster Gold")}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-[11px] text-zinc-400">
-                {t(
-                  "顯示模式（摺疊機外屏↔內屏自動無縫切換，亦可手動鎖定）",
-                  "Layout Mode (Auto mobile/foldable ↔ full desktop canvas)"
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ["auto", t("自動偵測", "Auto")],
-                    ["mobile", t("鎖定行動流", "Mobile Shell")],
-                    ["desktop", t("鎖定完整畫布", "Full Canvas")],
-                  ] as Array<[DisplayModePref, string]>
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => {
-                      setDisplayMode(m);
-                      setSettingsOpen(false);
-                    }}
-                    className={`chamfer-sm border py-2.5 font-semibold transition-colors ${
-                      displayMode === m
-                        ? "border-gold bg-gold/15 text-gold-light"
-                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
-                    }`}
-                  >
-                    {m === "desktop" && <Monitor className="mx-auto mb-0.5 h-3.5 w-3.5" />}
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border border-stroke bg-obsidian px-3 py-2 text-[11px] text-zinc-400">
-              <span className="inline-flex items-center gap-1.5">
-                <Radio
-                  className={`h-3.5 w-3.5 ${sseConnected ? "text-gold" : "text-signal"}`}
-                />
-                SSE 即時同步：{sseConnected ? "已連線" : "重連中"}
-              </span>
-              <span className="font-mono-tech text-gold">rev #{revision}</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setSettingsOpen(false);
-                  setPlatformsModalOpen(true);
+                  setStyleModalOpen(true);
                 }}
-                className="chamfer-sm flex items-center justify-center gap-1.5 border border-gold-border bg-gold/10 py-2.5 font-semibold text-gold-light hover:bg-gold/20 transition-colors"
+                className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
               >
-                <CircularBalanceIcon
-                  veniceActive={veniceConnected}
-                  renoiseActive={Boolean(renoiseStatus?.connected)}
-                  className="h-4 w-4 shrink-0"
-                />
-                雙平台實時餘額
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 font-bold text-gold">
+                    <Film className="h-4 w-4 shrink-0" />
+                    <span>{t("電影風格 × 鏡頭預覽庫", "Visual Style & Camera Library")}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-ink">
+                    {activeStyle?.activeFilmLook ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Lock className="h-3 w-3 text-gold shrink-0" />
+                        {isEn ? activeStyle.activeFilmLook.enName : activeStyle.activeFilmLook.name}
+                        {(activeStyle.activeCameraStyles.length ?? 0) > 0
+                          ? ` ＋ ${activeStyle.activeCameraStyles.length} ${t("種運鏡", "motions")}`
+                          : ""}
+                      </span>
+                    ) : (activeStyle?.activeCameraStyles.length ?? 0) > 0 ? (
+                      t(
+                        `已鎖定 ${activeStyle?.activeCameraStyles.length} 種主力運鏡（點擊選影調）`,
+                        `${activeStyle?.activeCameraStyles.length} camera motions locked (pick a film look)`
+                      )
+                    ) : (
+                      t(
+                        "視覺預覽 34 套實拍／動漫風格 × 32 種動態運鏡",
+                        "Browse 34 film/anime looks × 32 animated camera motions"
+                      )
+                    )}
+                  </div>
+                </div>
+                <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
+                  {t("開啟 →", "Open →")}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setProductionModalOpen(true, "composite");
+                }}
+                className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 font-bold text-gold">
+                    <Wand2 className="h-4 w-4 shrink-0" />
+                    <span>{t("製片工坊（合圖 ＆ 串片）", "Production Studio (Composite & Export)")}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-ink">
+                    {t(
+                      "角色道具多圖合圖 · 免費單集串片匯出 MP4",
+                      "Character & prop compositor · Free episode MP4 assembler"
+                    )}
+                  </div>
+                </div>
+                <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
+                  {t("開啟 →", "Open →")}
+                </span>
               </button>
 
               <button
@@ -1278,184 +1225,286 @@ export function MobileShell() {
                   setSettingsOpen(false);
                   setTemplateModalOpen(true);
                 }}
-                className="chamfer-sm flex items-center justify-center gap-1.5 border border-stroke bg-panel py-2.5 font-semibold text-ink hover:border-gold-border hover:text-gold transition-colors"
+                className="chamfer-sm flex w-full items-center justify-between border border-stroke bg-panel px-3 py-2.5 font-semibold text-ink hover:border-gold-border hover:text-gold transition-colors"
               >
-                工作流範本庫
+                <span>{t("工作流範本庫（8 套電影範本）", "Workflow Templates (8 Ready Presets)")}</span>
+                <span className="font-mono-tech text-[11px] text-gold">{t("開啟 →", "Open →")}</span>
               </button>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newProjectTitle.trim()) return;
+                  await createNewProject(newProjectTitle.trim());
+                  setNewProjectTitle("");
+                  setSettingsOpen(false);
+                }}
+                className="flex gap-2 pt-0.5"
+              >
+                <input
+                  value={newProjectTitle}
+                  onChange={(e) => setNewProjectTitle(e.target.value)}
+                  placeholder={t("建立新專案名稱...", "New project title...")}
+                  className="flex-1 border border-stroke bg-obsidian px-3 py-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!newProjectTitle.trim()}
+                  className="chamfer-sm inline-flex items-center gap-1 bg-gold px-3.5 py-2 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t("新建", "Create")}
+                </button>
+              </form>
             </div>
 
-            {/* 電影風格 × 鏡頭語言視覺預覽庫入口 */}
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsOpen(false);
-                setStyleModalOpen(true);
-              }}
-              className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 font-bold text-gold">
-                  <Film className="h-4 w-4 shrink-0" />
-                  <span>電影風格 × 鏡頭預覽庫</span>
-                </div>
-                <div className="mt-0.5 truncate text-[11px] text-ink">
-                  {activeStyle?.activeFilmLook ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Lock className="h-3 w-3 text-gold shrink-0" />
-                      {activeStyle.activeFilmLook.name}
-                      {(activeStyle.activeCameraStyles.length ?? 0) > 0
-                        ? ` ＋ ${activeStyle.activeCameraStyles.length} 種運鏡`
-                        : ""}
-                    </span>
-                  ) : (activeStyle?.activeCameraStyles.length ?? 0) > 0 ? (
-                    `已鎖定 ${activeStyle?.activeCameraStyles.length} 種主力運鏡（點擊選影調）`
-                  ) : (
-                    "點擊視覺預覽 34 套實拍/動漫風格 × 32 種動態運鏡"
-                  )}
-                </div>
+            {/* 區塊 2：外觀與檢視 */}
+            <div className="space-y-2.5 border-b border-stroke pb-3.5">
+              <div className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                {t("外觀與檢視", "Appearance & Layout")}
               </div>
-              <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
-                開啟 →
-              </span>
-            </button>
 
-            {/* 黑金製片工坊（角色道具合圖減負 ＆ 完整單集 FFmpeg 零扣費串片） */}
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsOpen(false);
-                setProductionModalOpen(true, "composite");
-              }}
-              className="chamfer-sm flex w-full items-center justify-between gap-2 border border-gold-border bg-gold/10 px-3 py-2.5 text-left hover:bg-gold/20 transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 font-bold text-gold">
-                  <Wand2 className="h-4 w-4 shrink-0" />
-                  <span>製片工坊（合圖 ＆ 串片）</span>
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-zinc-400">
+                  {t("介面語言（Language）", "Interface Language")}
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-ink">
-                  雙庫多圖合圖減負入庫 · 單集 FFmpeg 零扣費串片 MP4
-                </div>
-              </div>
-              <span className="shrink-0 font-mono-tech text-[11px] font-bold text-gold">
-                開啟 →
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={async () => {
-                if (!currentProjectId || !projectMeta) return;
-                const next = !projectMeta.settings.requireApprovalForPaidRuns;
-                await api.updateSettings(currentProjectId, { requireApprovalForPaidRuns: next });
-                await refreshProject(currentProjectId, true);
-                pushToast("info", next ? "人工核准閘門已開啟" : "人工核准閘門已關閉");
-              }}
-              className={`chamfer-sm flex w-full items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
-                projectMeta?.settings.requireApprovalForPaidRuns
-                  ? "border-gold-border bg-gold/10 text-gold-light"
-                  : "border-stroke bg-panel text-zinc-300"
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              外部 Agent 扣費人工核准：
-              {projectMeta?.settings.requireApprovalForPaidRuns ? "ON（安全）" : "OFF"}
-            </button>
-
-            {/* Telegram 零 LLM 深層推播開關與測試按鈕 */}
-            {currentProjectId && projectMeta && (
-              <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-ink">
-                    <Bell className="h-4 w-4 text-gold" />
-                    Telegram 深層通知（零 LLM）
-                  </span>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={busyTg}
-                    onClick={async () => {
-                      const next = !projectMeta.settings.telegramNotifyEnabled;
-                      setBusyTg(true);
-                      try {
-                        await api.updateSettings(currentProjectId, {
-                          telegramNotifyEnabled: next,
-                        });
-                        await refreshProject(currentProjectId, true);
-                        pushToast(
-                          "info",
-                          next
-                            ? "已開啟 Telegram 深層推播（審核／成片／演變完成）"
-                            : "已關閉本專案 Telegram 推播"
-                        );
-                      } catch (err) {
-                        pushToast("error", err instanceof Error ? err.message : String(err));
-                      } finally {
-                        setBusyTg(false);
-                      }
-                    }}
-                    className={`chamfer-sm px-3 py-1 font-mono-tech text-[11px] font-bold transition-colors border ${
-                      projectMeta.settings.telegramNotifyEnabled
-                        ? "border-gold-border bg-gold/20 text-gold"
-                        : "border-stroke bg-obsidian text-zinc-400"
+                    onClick={() => setUiLang("en")}
+                    className={`chamfer-sm border py-2 font-semibold transition-colors ${
+                      isEn
+                        ? "border-gold bg-gold/15 text-gold-light"
+                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
                     }`}
                   >
-                    {projectMeta.settings.telegramNotifyEnabled ? "● ON" : "○ OFF"}
+                    English
                   </button>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                  <span>10 秒防抖，附帶直達審核／審片深層連結</span>
                   <button
                     type="button"
-                    disabled={testingTg}
-                    onClick={async () => {
-                      setTestingTg(true);
-                      try {
-                        const res = await api.testTelegramNotify(currentProjectId);
-                        if (res.sent) {
-                          pushToast("success", "已透過 hermes send 發送測試深層連結至 Telegram！");
-                        } else {
-                          pushToast("warn", res.skippedReason || "測試推播未送出");
-                        }
-                      } catch (err) {
-                        pushToast("error", err instanceof Error ? err.message : String(err));
-                      } finally {
-                        setTestingTg(false);
-                      }
-                    }}
-                    className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold/20 disabled:opacity-40 shrink-0 transition-colors"
+                    onClick={() => setUiLang("zh-TW")}
+                    className={`chamfer-sm border py-2 font-semibold transition-colors ${
+                      !isEn
+                        ? "border-gold bg-gold/15 text-gold-light"
+                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                    }`}
                   >
-                    <Send className="h-3 w-3" />
-                    {testingTg ? "發送中..." : "測試推播"}
+                    繁體中文
                   </button>
                 </div>
               </div>
-            )}
 
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!newProjectTitle.trim()) return;
-                await createNewProject(newProjectTitle.trim());
-                setNewProjectTitle("");
-                setSettingsOpen(false);
-              }}
-              className="flex gap-2"
-            >
-              <input
-                value={newProjectTitle}
-                onChange={(e) => setNewProjectTitle(e.target.value)}
-                placeholder="建立新專案名稱..."
-                className="flex-1 border border-stroke bg-obsidian px-3 py-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
-              />
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-zinc-400">
+                  {t("介面配色主題（黑白灰 × 拉絲暗金）", "Theme (Monochrome × Brushed Gold)")}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUiTheme("dark")}
+                    className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                      uiTheme === "dark"
+                        ? "border-gold bg-gold/15 text-gold-light"
+                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                    {t("深黑暗金（預設）", "Dark Obsidian Gold")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUiTheme("light")}
+                    className={`chamfer-sm flex items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                      uiTheme === "light"
+                        ? "border-gold bg-gold/15 text-gold-light"
+                        : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                    }`}
+                  >
+                    <Sun className="h-3.5 w-3.5" />
+                    {t("淺白暗金", "Light Alabaster Gold")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-zinc-400">
+                  {t(
+                    "顯示模式（摺疊機外螢幕↔內螢幕自動無縫切換，亦可手動鎖定）",
+                    "Layout Mode (Auto mobile/foldable ↔ full desktop canvas)"
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ["auto", t("自動偵測", "Auto")],
+                      ["mobile", t("鎖定行動版", "Mobile Shell")],
+                      ["desktop", t("鎖定完整畫布", "Full Canvas")],
+                    ] as Array<[DisplayModePref, string]>
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setDisplayMode(m);
+                        setSettingsOpen(false);
+                      }}
+                      className={`chamfer-sm border py-2.5 font-semibold transition-colors ${
+                        displayMode === m
+                          ? "border-gold bg-gold/15 text-gold-light"
+                          : "border-stroke bg-panel text-zinc-300 hover:border-gold-border"
+                      }`}
+                    >
+                      {m === "desktop" && <Monitor className="mx-auto mb-0.5 h-3.5 w-3.5" />}
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 區塊 3：安全、平台連線與通知 */}
+            <div className="space-y-2.5">
+              <div className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                {t("安全、連線與手機通知", "Safety, Connections & Alerts")}
+              </div>
+
               <button
-                type="submit"
-                disabled={!newProjectTitle.trim()}
-                className="chamfer-sm inline-flex items-center gap-1 bg-gold px-3.5 py-2 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setPlatformsModalOpen(true);
+                }}
+                className="chamfer-sm flex w-full items-center justify-center gap-1.5 border border-gold-border bg-gold/10 py-2.5 font-semibold text-gold-light hover:bg-gold/20 transition-colors"
               >
-                <Plus className="h-4 w-4" />
-                新建
+                <CircularBalanceIcon
+                  veniceActive={veniceConnected}
+                  renoiseActive={Boolean(renoiseStatus?.connected)}
+                  className="h-4 w-4 shrink-0"
+                />
+                {t("雙平台連線與即時餘額", "Provider Connections & Balances")}
               </button>
-            </form>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!currentProjectId || !projectMeta) return;
+                  const next = !projectMeta.settings.requireApprovalForPaidRuns;
+                  await api.updateSettings(currentProjectId, { requireApprovalForPaidRuns: next });
+                  await refreshProject(currentProjectId, true);
+                  pushToast(
+                    "info",
+                    next
+                      ? t("付費人工核准閘門已開啟", "Cost-approval gate enabled")
+                      : t("付費人工核准閘門已關閉", "Cost-approval gate disabled")
+                  );
+                }}
+                className={`chamfer-sm flex w-full items-center justify-center gap-1.5 border py-2.5 font-semibold transition-colors ${
+                  projectMeta?.settings.requireApprovalForPaidRuns
+                    ? "border-gold-border bg-gold/10 text-gold-light"
+                    : "border-stroke bg-panel text-zinc-300"
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                {t("AI 代理扣費前先經我核准：", "Require My Approval Before Paid Runs: ")}
+                {projectMeta?.settings.requireApprovalForPaidRuns
+                  ? t("ON（安全）", "ON (Safe)")
+                  : "OFF"}
+              </button>
+
+              {/* 手機直達通知開關與測試按鈕 */}
+              {currentProjectId && projectMeta && (
+                <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+                      <Bell className="h-4 w-4 text-gold" />
+                      {t("手機進度通知（Telegram / Webhook）", "Mobile Push Alerts (Telegram / Webhook)")}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyTg}
+                      onClick={async () => {
+                        const next = !projectMeta.settings.telegramNotifyEnabled;
+                        setBusyTg(true);
+                        try {
+                          await api.updateSettings(currentProjectId, {
+                            telegramNotifyEnabled: next,
+                          });
+                          await refreshProject(currentProjectId, true);
+                          pushToast(
+                            "info",
+                            next
+                              ? t(
+                                  "已開啟手機進度通知（審核／成片／分鏡完成）",
+                                  "Mobile push alerts enabled (approvals, renders & storyboards)"
+                                )
+                              : t("已關閉本專案手機通知", "Mobile push alerts turned off")
+                          );
+                        } catch (err) {
+                          pushToast("error", err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setBusyTg(false);
+                        }
+                      }}
+                      className={`chamfer-sm px-3 py-1 font-mono-tech text-[11px] font-bold transition-colors border ${
+                        projectMeta.settings.telegramNotifyEnabled
+                          ? "border-gold-border bg-gold/20 text-gold"
+                          : "border-stroke bg-obsidian text-zinc-400"
+                      }`}
+                    >
+                      {projectMeta.settings.telegramNotifyEnabled ? "● ON" : "○ OFF"}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <span>
+                      {t(
+                        "免消耗 AI 額度，附帶直達核准／審片連結",
+                        "Zero AI cost · direct links to Approve & Review"
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={testingTg}
+                      onClick={async () => {
+                        setTestingTg(true);
+                        try {
+                          const res = await api.testTelegramNotify(currentProjectId);
+                          if (res.sent) {
+                            pushToast(
+                              "success",
+                              t("已發送測試深層連結通知！", "Test push notification sent!")
+                            );
+                          } else {
+                            pushToast("warn", res.skippedReason || t("測試推播未送出", "Test push skipped"));
+                          }
+                        } catch (err) {
+                          pushToast("error", err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setTestingTg(false);
+                        }
+                      }}
+                      className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold/20 disabled:opacity-40 shrink-0 transition-colors"
+                    >
+                      <Send className="h-3 w-3" />
+                      {testingTg ? t("發送中...", "Sending...") : t("測試通知", "Send Test")}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                className="flex items-center justify-between border border-stroke bg-obsidian px-3 py-2 text-[11px] text-zinc-400"
+                title={`Real-time sync status · Canvas revision #${revision}`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Radio
+                    className={`h-3.5 w-3.5 ${sseConnected ? "text-gold" : "text-signal"}`}
+                  />
+                  {t("即時同步狀態：", "Live Sync: ")}
+                  {sseConnected ? t("已連線", "Connected") : t("重連中", "Reconnecting")}
+                </span>
+                <span className="font-mono-tech text-[10px] text-zinc-400">v{revision}</span>
+              </div>
+            </div>
 
             <div className="border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-400 leading-relaxed">
               💡{" "}
