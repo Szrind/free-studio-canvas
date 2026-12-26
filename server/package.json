@@ -1,6 +1,6 @@
 {
   "name": "@studio/server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "dev": "tsc -p tsconfig.json --watch",
     "start": "node dist/index.js",
     "mcp:stdio": "node dist/mcp/stdioProxy.js",
-    "smoke-test": "node dist/scripts/smokeTest.js"
+    "smoke-test": "node dist/scripts/smokeTest.js",
+    "test:mcp-contract": "node dist/scripts/mcpContractTest.js"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",

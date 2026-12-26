@@ -1,6 +1,10 @@
 import React from "react";
 import { Loader2, Lock, RefreshCw, KeyRound } from "lucide-react";
-import { appendAuthTokenToUrl, getStudioAuthToken, setStudioAuthToken } from "./api";
+import {
+  establishAuthSession,
+  getStudioAuthToken,
+  setStudioAuthToken,
+} from "./api";
 import { useI18n } from "./i18n";
 import { useStudioStore } from "./store";
 import { useIdeaStore, type MobileTabId } from "./ideaStore";
@@ -64,19 +68,27 @@ export default function App() {
     return () => window.removeEventListener("studio:auth-required", onAuthRequired);
   }, []);
 
-  // 啟動初始化 ＋ 解析 URL 深層連結（含首次 ?token= 喚醒即抹除）與 Android Web Share Target
+  // 啟動初始化 ＋ 解析 URL 深層連結（優先支援不送往伺服器日誌的 #token= hash，並相容舊版 ?token= 即時從網址列抹除）與 Android Web Share Target
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get("token");
-    if (urlToken && urlToken.trim()) {
-      setStudioAuthToken(urlToken.trim());
-      setTokenInput(urlToken.trim());
+    const hashRaw = window.location.hash.startsWith("#")
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const hashToken = hashParams.get("token");
+    const queryToken = params.get("token");
+    const initialToken = (hashToken || queryToken || "").trim();
+    if (initialToken) {
+      setStudioAuthToken(initialToken);
+      setTokenInput(initialToken);
+      hashParams.delete("token");
       params.delete("token");
       const nextQs = params.toString();
+      const nextHash = hashParams.toString();
       window.history.replaceState(
         {},
         "",
-        `${window.location.pathname}${nextQs ? `?${nextQs}` : ""}`
+        `${window.location.pathname}${nextQs ? `?${nextQs}` : ""}${nextHash ? `#${nextHash}` : ""}`
       );
     }
     const modeParam = params.get("mode");
@@ -167,11 +179,11 @@ export default function App() {
     };
   }, [refreshProject, refreshVeniceStatus, refreshRenoiseStatus, refreshCurrentBundle, refreshOfflineDrafts]);
 
-  // 統一單一專案 SSE：畫布事件與 idea.* 事件完全分流（自動附帶 Access Token）
+  // 統一單一專案 SSE：畫布事件與 idea.* 事件完全分流（透過同源 HttpOnly fsc_auth Cookie 認證，不在 URL 夾帶 token）
   React.useEffect(() => {
     if (!currentProjectId || authLocked) return;
     const es = new EventSource(
-      appendAuthTokenToUrl(`/api/projects/${encodeURIComponent(currentProjectId)}/events`)
+      `/api/projects/${encodeURIComponent(currentProjectId)}/events`
     );
     es.onopen = () => setSseConnected(true);
     es.onerror = () => setSseConnected(false);
@@ -283,9 +295,22 @@ export default function App() {
               e.preventDefault();
               if (!tokenInput.trim()) return;
               setStudioAuthToken(tokenInput.trim());
+              try {
+                await establishAuthSession();
+              } catch {
+                setStudioAuthToken("");
+                pushToast(
+                  "error",
+                  t(
+                    "存取密碼無效，請確認與 .env 中的 STUDIO_AUTH_TOKEN 一致。",
+                    "Invalid STUDIO_AUTH_TOKEN. Please double-check your .env file."
+                  )
+                );
+                return;
+              }
               setAuthLocked(false);
-              setSseReconnectKey((k) => k + 1);
               await bootstrap();
+              setSseReconnectKey((k) => k + 1);
             }}
             className="chamfer-card gold-border-glow w-full max-w-sm border border-gold-border bg-surface p-6 space-y-4 shadow-2xl"
           >

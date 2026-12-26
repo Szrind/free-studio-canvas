@@ -8,59 +8,284 @@ import { loadConfig } from "../config.js";
 import { STUDIO_MCP_TOOLS } from "./tools.js";
 
 /**
- * stdio MCP 薄代理（嚴守單一寫入權威原則）
- * 所有讀寫操作一律透過本地 HTTP 轉發給常駐的 127.0.0.1:41730 主服務，
- * 確保與 Web UI / Streamable HTTP MCP 共享同一個樂觀鎖與 SSE 推播通道。
+ * stdio MCP 薄代理（直連主服務 Streamable HTTP `/mcp` 端點）
+ * 所有 26 支工具的輸入驗證、未知參數檢查與輸出序列化 100% 委派給主服務 `server/src/mcp/tools.ts`，
+ * 確保 stdio 與 HTTP MCP 永遠共享同一套契約、樂觀鎖與 SSE 推播通道，零重複與零漂移。
  */
 const config = loadConfig();
-const connectHost =
+const rawConnectHost =
   config.bindHost === "0.0.0.0" || config.bindHost === "::" ? "127.0.0.1" : config.bindHost;
+const connectHost =
+  rawConnectHost.includes(":") && !rawConnectHost.startsWith("[")
+    ? `[${rawConnectHost}]`
+    : rawConnectHost;
 const BASE_URL = (
   process.env.STUDIO_BASE_URL || `http://${connectHost}:${config.port}`
 ).replace(/\/+$/, "");
+const MCP_URL = `${BASE_URL}/mcp`;
 
-async function apiCall(method: string, routePath: string, body?: unknown) {
-  const headers: Record<string, string> = {};
+interface JsonRpcResponse {
+  jsonrpc?: string;
+  id?: number | string | null;
+  result?: {
+    content: Array<{ type: "text"; text: string }>;
+    isError?: boolean;
+  };
+  error?: {
+    code: number;
+    message: string;
+    data?: unknown;
+  };
+}
+
+let sessionId: string | null = null;
+let initPromise: Promise<string> | null = null;
+let nextRpcId = 1;
+
+function buildHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+    ...extra,
+  };
   if (config.authToken) {
     headers["Authorization"] = `Bearer ${config.authToken}`;
   }
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+function makeErrorResult(code: string, message: string, details?: Record<string, unknown>) {
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: JSON.stringify(
+          {
+            error: {
+              code,
+              message,
+              ...(details ? { details } : {}),
+            },
+          },
+          null,
+          2
+        ),
+      },
+    ],
+  };
+}
+
+function parseMcpHttpBody(text: string): JsonRpcResponse {
+  const trimmed = text.trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith("{")) {
+    try {
+      return JSON.parse(trimmed) as JsonRpcResponse;
+    } catch {
+      return {};
+    }
+  }
+  const dataLines = trimmed
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .filter(Boolean);
+  for (let i = dataLines.length - 1; i >= 0; i--) {
+    try {
+      const parsed = JSON.parse(dataLines[i]) as JsonRpcResponse;
+      if (parsed && typeof parsed === "object" && ("result" in parsed || "error" in parsed)) {
+        return parsed;
+      }
+    } catch {
+      // skip non-JSON SSE event
+    }
+  }
+  return {};
+}
+
+class UpstreamHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly rawBody: string
+  ) {
+    super(`HTTP ${status}`);
+  }
+}
+
+async function ensureSession(): Promise<string> {
+  if (sessionId) return sessionId;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const res = await fetch(MCP_URL, {
+      method: "POST",
+      headers: buildHeaders(),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: nextRpcId++,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "studio-canvas-mcp-stdio", version: "0.1.1" },
+        },
+      }),
+    });
+    const bodyText = await res.text();
+    if (!res.ok) {
+      throw new UpstreamHttpError(res.status, bodyText);
+    }
+    const sid = res.headers.get("mcp-session-id") || "";
+    if (sid) {
+      // Send standard MCP initialized notification (best-effort)
+      await fetch(MCP_URL, {
+        method: "POST",
+        headers: buildHeaders({ "mcp-session-id": sid }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "notifications/initialized",
+        }),
+      })
+        .then((r) => r.text())
+        .catch(() => {});
+    }
+    sessionId = sid;
+    return sid;
+  })();
+
+  try {
+    return await initPromise;
+  } finally {
+    initPromise = null;
+  }
+}
+
+async function forwardToolCall(
+  name: string,
+  args: Record<string, unknown>,
+  allowReinit = true
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
+  let sid: string;
+  try {
+    sid = await ensureSession();
+  } catch (err) {
+    if (err instanceof UpstreamHttpError) {
+      try {
+        const parsed = JSON.parse(err.rawBody) as { error?: unknown };
+        if (parsed && typeof parsed === "object" && "error" in parsed) {
+          return {
+            isError: true,
+            content: [{ type: "text", text: err.rawBody }],
+          };
+        }
+      } catch {
+        // fall through
+      }
+      return makeErrorResult(
+        err.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_HTTP_ERROR",
+        `主服務 ${MCP_URL} 初始化失敗（HTTP ${err.status}）：${err.rawBody || "無內容"}`
+      );
+    }
+    return makeErrorResult(
+      "DAEMON_UNREACHABLE",
+      `無法連線至主服務 ${BASE_URL}（請確認 Free Studio Canvas 主服務已啟動）：${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
   }
 
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${routePath}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+    res = await fetch(MCP_URL, {
+      method: "POST",
+      headers: buildHeaders(sid ? { "mcp-session-id": sid } : undefined),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: nextRpcId++,
+        method: "tools/call",
+        params: { name, arguments: args },
+      }),
     });
   } catch (err) {
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify({
-            error: {
-              code: "DAEMON_UNREACHABLE",
-              message: `無法連線至主服務 ${BASE_URL}（請確認 studio-canvas 服務已啟動）：${(err as Error).message}`,
-            },
-          }),
-        },
-      ],
-    };
+    sessionId = null;
+    return makeErrorResult(
+      "DAEMON_UNREACHABLE",
+      `無法連線至主服務 ${BASE_URL}（請確認 Free Studio Canvas 主服務已啟動）：${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
+  }
+
+  // Auto-recover transparently if main daemon restarted and expired our session
+  if (res.status === 400 && allowReinit && sid) {
+    await res.text().catch(() => {});
+    if (sessionId === sid) {
+      sessionId = null;
+    }
+    return forwardToolCall(name, args, false);
   }
 
   const text = await res.text();
-  return {
-    isError: !res.ok && res.status !== 202,
-    content: [{ type: "text" as const, text }],
-  };
+  if (!res.ok) {
+    try {
+      const parsed = JSON.parse(text) as { error?: unknown };
+      if (parsed && typeof parsed === "object" && "error" in parsed) {
+        return {
+          isError: true,
+          content: [{ type: "text", text }],
+        };
+      }
+    } catch {
+      // fall through
+    }
+    return makeErrorResult(
+      res.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_HTTP_ERROR",
+      `主服務 ${MCP_URL} 回傳 HTTP ${res.status}：${text || "無內容"}`
+    );
+  }
+
+  const rpc = parseMcpHttpBody(text);
+  if (rpc.error) {
+    return makeErrorResult("MCP_RPC_ERROR", rpc.error.message, {
+      rpcCode: rpc.error.code,
+    });
+  }
+  if (rpc.result && Array.isArray(rpc.result.content)) {
+    return rpc.result;
+  }
+  return makeErrorResult("INTERNAL_ERROR", `主服務 ${MCP_URL} 回傳了非預期的 MCP 回應格式`);
+}
+
+let closePromise: Promise<void> | null = null;
+
+function closeUpstreamSession(): Promise<void> {
+  if (closePromise) return closePromise;
+  const sid = sessionId;
+  sessionId = null;
+  if (!sid) return Promise.resolve();
+  closePromise = (async () => {
+    try {
+      const headers: Record<string, string> = { "mcp-session-id": sid };
+      if (config.authToken) {
+        headers["Authorization"] = `Bearer ${config.authToken}`;
+      }
+      await fetch(MCP_URL, {
+        method: "DELETE",
+        headers,
+        signal: AbortSignal.timeout(1500),
+      });
+    } catch {
+      // best-effort cleanup
+    } finally {
+      closePromise = null;
+    }
+  })();
+  return closePromise;
 }
 
 const server = new Server(
-  { name: "studio-canvas-mcp-stdio", version: "0.1.0" },
+  { name: "studio-canvas-mcp-stdio", version: "0.1.1" },
   { capabilities: { tools: {} } }
 );
 
@@ -70,246 +295,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const name = request.params.name;
-  const args = (request.params.arguments ?? {}) as Record<string, unknown>;
-  const pid = encodeURIComponent(String(args.projectId ?? ""));
-
-  switch (name) {
-    case "list_projects":
-      return apiCall("GET", "/api/projects");
-    case "create_project":
-      return apiCall("POST", "/api/projects", {
-        name: args.name,
-        projectId: args.projectId,
-        settings: {
-          ...(args.defaultAspectRatio ? { defaultAspectRatio: args.defaultAspectRatio } : {}),
-          ...(args.requireApprovalForPaidRuns !== undefined
-            ? { requireApprovalForPaidRuns: args.requireApprovalForPaidRuns }
-            : {}),
-        },
-      });
-    case "get_project_state":
-      return apiCall("GET", `/api/projects/${pid}/state`);
-    case "get_canvas":
-      return apiCall(
-        "GET",
-        `/api/projects/${pid}/canvas${args.summaryOnly ? "?summaryOnly=true" : ""}`
-      );
-    case "upsert_nodes":
-      return apiCall("PATCH", `/api/projects/${pid}/canvas`, {
-        expectedRevision: args.expectedRevision,
-        updatedBy: args.updatedBy || "stdio-mcp",
-        upsertNodes: args.nodes ?? [],
-        deleteNodeIds: args.deleteNodeIds,
-      });
-    case "connect_edges":
-      return apiCall("PATCH", `/api/projects/${pid}/canvas`, {
-        expectedRevision: args.expectedRevision,
-        updatedBy: args.updatedBy || "stdio-mcp",
-        upsertEdges: args.edges ?? [],
-        deleteEdgeIds: args.deleteEdgeIds,
-      });
-    case "import_asset": {
-      const { projectId: _p, ...rest } = args;
-      return apiCall("POST", `/api/projects/${pid}/assets/import-path`, {
-        ...rest,
-        addToCanvas: rest.addToCanvas ?? true,
-        updatedBy: rest.updatedBy || "stdio-mcp",
-      });
-    }
-    case "analyze_reference_video": {
-      const { projectId: _p, ...rest } = args;
-      return apiCall("POST", `/api/projects/${pid}/replication/analyze`, rest);
-    }
-    case "build_canvas_from_analysis": {
-      const { projectId: _p, analysisId, ...rest } = args;
-      return apiCall(
-        "POST",
-        `/api/projects/${pid}/replication/${encodeURIComponent(String(analysisId ?? ""))}/to-canvas`,
-        { ...rest, updatedBy: rest.updatedBy || "stdio-mcp" }
-      );
-    }
-    case "quote_generation":
-      return apiCall(
-        "POST",
-        `/api/projects/${pid}/nodes/${encodeURIComponent(String(args.nodeId ?? ""))}/quote`
-      );
-    case "run_node":
-      return apiCall(
-        "POST",
-        `/api/projects/${pid}/nodes/${encodeURIComponent(String(args.nodeId ?? ""))}/run`,
-        {
-          dryRun: args.dryRun,
-          note: args.note,
-          requestedBy: args.requestedBy || "stdio-mcp",
-          autoApproveFromUi: false,
-        }
-      );
-    case "get_job_status":
-      return apiCall(
-        "GET",
-        `/api/projects/${pid}/jobs/${encodeURIComponent(String(args.jobId ?? ""))}`
-      );
-    case "get_media_path": {
-      if (args.analysisId) {
-        return apiCall(
-          "GET",
-          `/api/projects/${pid}/replication/${encodeURIComponent(String(args.analysisId))}`
-        );
-      }
-      const canvasRes = await apiCall("GET", `/api/projects/${pid}/canvas`);
-      if (canvasRes.isError) return canvasRes;
-      const canvas = JSON.parse(canvasRes.content[0].text) as {
-        nodes: Array<{ id: string; type: string; data: Record<string, unknown> }>;
-      };
-      const node = canvas.nodes.find((n) => n.id === args.nodeId);
-      if (!node) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: JSON.stringify({ error: { code: "NOT_FOUND", message: `找不到節點 ${String(args.nodeId)}` } }) }],
-        };
-      }
-      if (node.type === "result") {
-        const takes = (node.data.takes as Array<Record<string, unknown>>) || [];
-        const chosen =
-          (args.takeId
-            ? takes.find((t) => t.takeId === args.takeId)
-            : takes.find((t) => t.takeId === node.data.selectedTakeId)) ??
-          takes[takes.length - 1];
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(chosen ?? { error: "尚無成品" }, null, 2) }],
-        };
-      }
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(node.data, null, 2) }],
-      };
-    }
-    case "list_ideas":
-      return apiCall("GET", `/api/projects/${pid}/ideas`);
-    case "get_idea_bundle": {
-      const iid = encodeURIComponent(String(args.ideaId ?? ""));
-      const [bundleRes, styleRes] = await Promise.all([
-        apiCall("GET", `/api/projects/${pid}/ideas/${iid}`),
-        apiCall("GET", `/api/projects/${pid}/style`),
-      ]);
-      if (bundleRes.isError) return bundleRes;
-      if (styleRes.isError) return bundleRes;
-      try {
-        const bundle = JSON.parse(bundleRes.content[0].text) as Record<string, unknown>;
-        const activeStyle = JSON.parse(styleRes.content[0].text) as unknown;
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ ...bundle, activeStyle }, null, 2),
-            },
-          ],
-        };
-      } catch {
-        return bundleRes;
-      }
-    }
-    case "create_idea":
-      return apiCall("POST", `/api/projects/${pid}/ideas`, {
-        title: args.title,
-        episodeId: args.episodeId,
-      });
-    case "patch_idea_stage": {
-      const iid = encodeURIComponent(String(args.ideaId ?? ""));
-      const stg = encodeURIComponent(String(args.stage ?? ""));
-      return apiCall("PATCH", `/api/projects/${pid}/ideas/${iid}/stages/${stg}`, {
-        expectedIdeaRevision: args.expectedIdeaRevision,
-        outputText: args.outputText ?? args.text,
-        storyboardPatch: args.storyboardPatch,
-        promptEdit: args.promptEdit,
-        summary: args.summary,
-        author: args.author || "stdio-mcp",
-      });
-    }
-    case "run_idea_stage": {
-      const iid = encodeURIComponent(String(args.ideaId ?? ""));
-      const { projectId: _p, ideaId: _i, ...rest } = args;
-      return apiCall("POST", `/api/projects/${pid}/ideas/${iid}/runs`, rest);
-    }
-    case "export_idea_prompts_to_canvas": {
-      const iid = encodeURIComponent(String(args.ideaId ?? ""));
-      return apiCall("POST", `/api/projects/${pid}/ideas/${iid}/prompts/to-canvas`, {
-        expectedRevision: args.expectedRevision,
-        episodeId: args.episodeId,
-        clipIds: args.clipIds,
-        updatedBy: args.updatedBy || "stdio-mcp",
-      });
-    }
-    case "list_style_presets": {
-      const hasProject =
-        typeof args.projectId === "string" && args.projectId.trim().length > 0;
-      if (!hasProject) {
-        return apiCall("GET", "/api/styles");
-      }
-      const [libRes, styleRes] = await Promise.all([
-        apiCall("GET", "/api/styles"),
-        apiCall("GET", `/api/projects/${pid}/style`),
-      ]);
-      if (libRes.isError) return libRes;
-      if (styleRes.isError) return styleRes;
-      try {
-        const lib = JSON.parse(libRes.content[0].text) as Record<string, unknown>;
-        const activeStyle = JSON.parse(styleRes.content[0].text) as unknown;
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ ...lib, activeStyle }, null, 2),
-            },
-          ],
-        };
-      } catch {
-        return libRes;
-      }
-    }
-    case "set_project_style": {
-      const { projectId: _p, ...rest } = args;
-      return apiCall("PUT", `/api/projects/${pid}/style`, rest);
-    }
-    case "generate_shot_keyframes": {
-      const iid = encodeURIComponent(String(args.ideaId ?? ""));
-      const { projectId: _p, ideaId: _i, dryRun, ...rest } = args;
-      const endpoint =
-        dryRun === true
-          ? `/api/projects/${pid}/ideas/${iid}/keyframes/quote`
-          : `/api/projects/${pid}/ideas/${iid}/keyframes/generate`;
-      return apiCall("POST", endpoint, rest);
-    }
-    case "assemble_episode_video": {
-      const { projectId: _p, ...rest } = args;
-      return apiCall("POST", `/api/projects/${pid}/assemblies`, rest);
-    }
-    case "list_episode_assemblies":
-      return apiCall("GET", `/api/projects/${pid}/assemblies`);
-    case "list_renoise_subjects": {
-      const qs = new URLSearchParams();
-      if (typeof args.kind === "string" && args.kind) qs.set("kind", args.kind);
-      if (typeof args.query === "string" && args.query) qs.set("query", args.query);
-      if (args.limit !== undefined && args.limit !== null) {
-        qs.set("limit", String(args.limit));
-      }
-      const suffix = qs.toString() ? `?${qs.toString()}` : "";
-      return apiCall("GET", `/api/renoise/subjects${suffix}`);
-    }
-    case "composite_character_prop": {
-      const { projectId: _p, dryRun, ...rest } = args;
-      const endpoint =
-        dryRun === true
-          ? `/api/projects/${pid}/production/composite/quote`
-          : `/api/projects/${pid}/production/composite/run`;
-      return apiCall("POST", endpoint, rest);
-    }
-    default:
-      return {
-        isError: true,
-        content: [{ type: "text" as const, text: JSON.stringify({ error: { code: "NOT_FOUND", message: `未知工具：${name}` } }) }],
-      };
+  const rawArg = request.params.arguments;
+  if (
+    rawArg !== undefined &&
+    (typeof rawArg !== "object" || rawArg === null || Array.isArray(rawArg))
+  ) {
+    return makeErrorResult("VALIDATION_ERROR", `工具 ${name} 的 arguments 必須為 JSON 物件`);
   }
+  return forwardToolCall(name, (rawArg ?? {}) as Record<string, unknown>);
 });
 
 const transport = new StdioServerTransport();
+transport.onclose = () => {
+  void closeUpstreamSession();
+};
+process.once("SIGINT", () => {
+  void closeUpstreamSession().finally(() => process.exit(0));
+});
+process.once("SIGTERM", () => {
+  void closeUpstreamSession().finally(() => process.exit(0));
+});
+
 await server.connect(transport);

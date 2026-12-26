@@ -135,9 +135,12 @@ export const ManifestSchema = z.object({
 });
 export type Manifest = z.infer<typeof ManifestSchema>;
 
+export const ProviderIdSchema = z.enum(["venice", "renoise", "mock", "custom"]);
+export type ProviderId = z.infer<typeof ProviderIdSchema>;
+
 export const PresetSchema = z.object({
   id: z.string(),
-  provider: z.enum(["venice", "renoise", "mock", "custom"]),
+  provider: ProviderIdSchema,
   kind: z.enum(["image", "video", "audio", "text"]),
   mode: z.string(),
   modelId: z.string(),

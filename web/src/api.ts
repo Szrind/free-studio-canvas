@@ -213,10 +213,12 @@ export function setStudioAuthToken(token: string): void {
 }
 
 export function appendAuthTokenToUrl(rawUrl: string): string {
-  const token = getStudioAuthToken();
-  if (!token || !rawUrl) return rawUrl;
-  const sep = rawUrl.includes("?") ? "&" : "?";
-  return `${rawUrl}${sep}token=${encodeURIComponent(token)}`;
+  // 認證一律透過同源 fsc_auth HttpOnly Cookie 傳遞，不在 URL query 附加 ?token= 以避免殘留於瀏覽紀錄與代理日誌
+  return rawUrl;
+}
+
+export async function establishAuthSession(): Promise<void> {
+  await requestJson<{ ok: boolean }>("/api/auth/session", { method: "POST" });
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {

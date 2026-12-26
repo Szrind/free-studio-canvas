@@ -17,6 +17,7 @@ import { IdeaContextCompiler } from "../core/ideaContextCompiler.js";
  * 分鏡視覺首幀牆 (16:9 & 9:16)、FFmpeg 單集串片 (fade_black & crossfade)、雙庫合圖減負 (3:4) 與 Phase 5 五支 MCP 工具！
  */
 async function main() {
+  const rawFetch = globalThis.fetch.bind(globalThis);
   const tmpData = await fs.mkdtemp(path.join(os.tmpdir(), "studio-canvas-e2e-"));
   process.env.DATA_DIR = tmpData;
   process.env.ALLOWED_IMPORT_ROOTS = tmpData;
@@ -27,11 +28,116 @@ async function main() {
 
   const { app, config, store } = await createAppServer();
   const address = await app.listen({ host: "127.0.0.1", port: 0 });
-  console.log(`[E2E] 測試服務啟動於 ${address}`);
+  console.log(
+    `[E2E] 測試服務啟動於 ${address} (AuthLock: ${config.authToken ? "ON" : "OFF"})`
+  );
+
+  // 自動為本機 E2E 請求附上 Authorization: Bearer（若 .env 或環境變數已設定 STUDIO_AUTH_TOKEN，避免 install.sh 首次安裝 401）
+  const fetch: typeof globalThis.fetch = (input, init) => {
+    const urlStr =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.toString()
+        : input.url;
+    const headers = new Headers(init?.headers);
+    if (
+      config.authToken &&
+      urlStr.startsWith(address) &&
+      !headers.has("Authorization")
+    ) {
+      headers.set("Authorization", `Bearer ${config.authToken}`);
+    }
+    return rawFetch(input, { ...init, headers });
+  };
 
   try {
+    // 0. 安全防護前置檢查：跨站 Origin 封鎖（無 CORS 反射）、Auth Token（停用 ?token= 查詢參數、支援 Bearer 換 HttpOnly Cookie）
+    const crossOriginApi = await rawFetch(`${address}/api/projects`, {
+      headers: {
+        Origin: "https://evil.example",
+        ...(config.authToken ? { Authorization: `Bearer ${config.authToken}` } : {}),
+      },
+    });
+    assert.equal(
+      crossOriginApi.status,
+      403,
+      "未授權外部 Origin 呼叫 /api/* 必須回傳 403 FORBIDDEN_ORIGIN"
+    );
+    assert.equal(
+      crossOriginApi.headers.get("access-control-allow-origin"),
+      null,
+      "未授權外部 Origin 絕不可獲得 Access-Control-Allow-Origin 反射"
+    );
+
+    const crossOriginMcp = await rawFetch(`${address}/mcp`, {
+      method: "POST",
+      headers: {
+        Origin: "https://evil.example",
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...(config.authToken ? { Authorization: `Bearer ${config.authToken}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/list", params: {} }),
+    });
+    assert.equal(
+      crossOriginMcp.status,
+      403,
+      "未授權外部 Origin 呼叫 /mcp 必須回傳 403 FORBIDDEN_ORIGIN"
+    );
+
+    // 0b. 無 Token 本機模式 DNS Rebinding 防護：同源 GET（不送 Origin）帶外部 Host 必須回 403 FORBIDDEN_HOST
+    if (!config.authToken) {
+      const rebindRes = await app.inject({
+        method: "GET",
+        url: "/api/projects",
+        headers: { host: "evil.example:41730" },
+      });
+      assert.equal(
+        rebindRes.statusCode,
+        403,
+        "無 Token 本機模式帶外部 Host 呼叫 GET /api/* 必須被 DNS rebinding 防護攔截 (403)"
+      );
+      const rebindBody = JSON.parse(rebindRes.body) as { error?: { code?: string } };
+      assert.equal(rebindBody.error?.code, "FORBIDDEN_HOST");
+    }
+
+    if (config.authToken) {
+      const noAuthRes = await rawFetch(`${address}/api/venice/status`);
+      assert.equal(noAuthRes.status, 401, "啟用 token 時無認證呼叫 API 必須回傳 401");
+
+      const queryTokRes = await rawFetch(
+        `${address}/api/venice/status?token=${encodeURIComponent(config.authToken)}`
+      );
+      assert.equal(
+        queryTokRes.status,
+        401,
+        "停用 ?token= 查詢參數登入後，僅帶 query token 必須回傳 401"
+      );
+
+      const sessionRes = await rawFetch(`${address}/api/auth/session`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.authToken}` },
+      });
+      assert.equal(sessionRes.status, 200, "Bearer 呼叫 /api/auth/session 應成功");
+      const setCookie = sessionRes.headers.get("set-cookie") || "";
+      assert.ok(
+        setCookie.includes("fsc_auth=") && setCookie.includes("HttpOnly"),
+        "/api/auth/session 必須簽發 HttpOnly fsc_auth Cookie"
+      );
+      const cookiePair = setCookie.split(";")[0];
+      const cookieAuthRes = await rawFetch(`${address}/api/venice/status`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(
+        cookieAuthRes.status,
+        200,
+        "帶 fsc_auth HttpOnly Cookie 呼叫 API 應通過認證"
+      );
+    }
+
     // 1. Health, Presets & Venice Status
-    const health = await fetch(`${address}/api/health`).then((r) => r.json()) as {
+    const health = await rawFetch(`${address}/api/health`).then((r) => r.json()) as {
       ok: boolean;
       presetCount: number;
     };
@@ -73,6 +179,28 @@ async function main() {
     const conflictBody = (await conflictRes.json()) as { error: { code: string } };
     assert.equal(conflictBody.error.code, "REVISION_CONFLICT");
     console.log("[E2E] 3/19 樂觀鎖 expectedRevision 衝突防護通過");
+
+    // 4a. SSRF 防護驗證：禁止非 http(s) scheme、loopback、RFC1918 私網與雲端中繼資料 IP
+    for (const blockedUrl of [
+      "file:///etc/passwd",
+      "ftp://example.com/video.mp4",
+      "http://127.0.0.1:41730/api/health",
+      "http://localhost:41730/api/health",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+      "http://10.0.0.1/internal.mp4",
+    ]) {
+      const ssrfRes = await fetch(`${address}/api/projects/${projectId}/replication/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceUrl: blockedUrl }),
+      });
+      assert.equal(
+        ssrfRes.status,
+        400,
+        `SSRF 防護應攔截危險 sourceUrl：${blockedUrl}（實際狀態 ${ssrfRes.status}）`
+      );
+    }
 
     // 4. 用 FFmpeg 合成一段 3 場不同色塊切鏡測試影片（含音軌）並執行拉片拆解
     const sampleVideo = path.join(tmpData, "sample_3shots.mp4");
@@ -1743,6 +1871,26 @@ async function main() {
     );
     assert.equal(mcpSubList.isError, false, "MCP list_renoise_subjects 應成功");
     assert.ok(Array.isArray(mcpSubList.data.items) && mcpSubList.data.items.length >= 1);
+
+    const mcpCompInvalidArg = await callMcpTool<{
+      error: { code: string; details?: { unknownKeys?: string[] } };
+    }>("composite_character_prop", {
+      projectId,
+      slots: compositeSlots,
+      prompt: "測試未宣告參數必須被拒絕",
+      action: "update",
+      dryRun: true,
+    });
+    assert.equal(
+      mcpCompInvalidArg.isError,
+      true,
+      "MCP 傳入未宣告參數 action:'update' 必須報錯，絕不可靜默吞參"
+    );
+    assert.equal(mcpCompInvalidArg.data.error?.code, "VALIDATION_ERROR");
+    assert.ok(
+      mcpCompInvalidArg.data.error?.details?.unknownKeys?.includes("action"),
+      "錯誤詳情應明確指出未識別欄位 action"
+    );
 
     const mcpCompQuote = await callMcpTool<{
       dryRun: boolean;

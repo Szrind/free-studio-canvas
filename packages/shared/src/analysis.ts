@@ -66,8 +66,23 @@ export const VideoAnalysisSchema = z.object({
 });
 export type VideoAnalysis = z.infer<typeof VideoAnalysisSchema>;
 
+export const HttpExternalUrlSchema = z
+  .string()
+  .url()
+  .refine(
+    (val) => {
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "僅允許 http:// 或 https:// 公開影片網址" }
+  );
+
 export const AnalyzeVideoRequestSchema = z.object({
-  sourceUrl: z.string().url().optional(),
+  sourceUrl: HttpExternalUrlSchema.optional(),
   localVideoPath: z.string().min(1).optional(),
   sceneThreshold: z.number().min(0.05).max(0.95).default(0.28),
   minShotDurationSec: z.number().min(0.3).max(15).default(0.8),

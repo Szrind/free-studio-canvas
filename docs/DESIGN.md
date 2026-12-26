@@ -105,8 +105,8 @@ typography:
 
 ## Layout & Spacing
 
-- **Desktop Workbench (`1440×900`)**: Single-row `48px` (`h-12`) Top Command Bar, full-bleed infinite node canvas with `28px` champagne-gold micro-grid (`rgba(226, 190, 91, 0.045)`), orthogonal stepped polyline circuit connectors (`2px–2.5px` stroke with square/circle port anchors), and `336px` Right Inspector Panel featuring circular ring balance gauges.
-- **Mobile & Foldable PWA Shell (`390×884`–`800×900`)**: Single-row `48px` Top HUD Bar with circular balance icon, 4-stage strip + clip switcher, focused storyboard card with `21:9` preview, horizontally scrollable critique chips (`>=44px` touch targets), `16px` critique input, sticky AI Director dispatch deck, and 4-tab bottom navigation.
+- **Desktop Workbench (`1440×900`)**: Single-row `48px` (`h-12`) Top Command Bar, full-bleed infinite node canvas with `28px` brushed-gold micro-grid (`rgba(179, 146, 77, 0.05)` in dark mode / `rgba(138, 107, 45, 0.06)` in light mode), orthogonal stepped polyline circuit connectors (`2px–2.5px` stroke with square/circle port anchors), and `336px` Right Inspector Panel featuring circular ring balance gauges.
+- **Mobile & Foldable PWA Shell (`390×884`–`800×900`)**: Single-row `48px` Top HUD Bar with circular balance icon, 4-stage strip + clip switcher, focused storyboard card with `21:9` preview, horizontally scrollable critique chips (`>=44px` touch targets), `16px` critique input, sticky AI Director dispatch deck, and 4-tab bottom navigation (`Ideas` / `Approve` / `Replicate` / `Review`).
 
 ```yaml
 spacing:
@@ -120,11 +120,11 @@ spacing:
 
 ## Elevation & Depth
 
-Tonal layering from `#09090B` canvas void to `#111114` command bays and `#17171B` node cards, separated by crisp `1px` graphite (`#2E2E34`) and brushed gold (`#6B5720`) hairline borders. Active selection uses a `2px` `#E2BE5B` border with subtle `rgba(212, 175, 55, 0.12)` ambient glow.
+Tonal layering from `#0A0A0C` (`obsidian`) canvas void to `#121215` (`surface`) command bays and `#18181C` (`panel`) node cards, separated by crisp `1px` graphite (`#2E2E35`) and brushed antique gold (`#5A4926`) hairline borders. Active selection uses a `2px` `#B3924D` border with subtle `rgba(179, 146, 77, 0.12)` ambient glow.
 
 ## Shapes
 
-Precision architectural **chamfered corners** (`clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)` for cards, `6px` chamfer for buttons/chips) and razor-sharp `2px–4px` radii for hardware fidelity.
+Clean **4px–6px minimalist hairline corners** across cards (`6px`), buttons/chips (`4px`), and subtle micro-badges (`2px`), paired with `1px` crisp graphite/gold strokes for boutique cinema grading-suite precision.
 
 ```yaml
 rounded:

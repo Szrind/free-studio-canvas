@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssetRoleSchema, ExternalRefsSchema } from "./project.js";
+import { AssetRoleSchema, ExternalRefsSchema, ProviderIdSchema } from "./project.js";
 
 export const PositionSchema = z.object({
   x: z.number(),
@@ -69,7 +69,7 @@ export const PromptNodeDataSchema = z.object({
 
 export const ImageGenNodeDataSchema = z.object({
   label: z.string().default("生圖節點"),
-  provider: z.enum(["venice", "renoise", "mock"]).default("venice"),
+  provider: ProviderIdSchema.default("venice"),
   presetId: z.string().default("venice.seedream_v5_5"),
   mode: z.enum(["text_to_image", "edit", "multi_edit", "upscale"]).default("text_to_image"),
   params: z.record(z.unknown()).default({ aspect_ratio: "21:9", output_format: "png" }),
@@ -78,7 +78,7 @@ export const ImageGenNodeDataSchema = z.object({
 
 export const VideoGenNodeDataSchema = z.object({
   label: z.string().default("影片生成"),
-  provider: z.enum(["venice", "renoise", "mock"]).default("venice"),
+  provider: ProviderIdSchema.default("venice"),
   presetId: z.string().default("venice.happywan_r2v"),
   params: z
     .record(z.unknown())

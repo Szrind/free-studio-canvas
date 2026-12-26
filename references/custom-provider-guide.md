@@ -4,22 +4,60 @@ Because Free Studio Canvas keeps model presets in pure JSON (`config/presets.jso
 
 ## Step-by-Step Blueprint (Hand This to Your AI Agent)
 
-1. **Inspect the contract**: Read `server/src/providers/types.ts` (`MediaProvider`, `ResolvedExecutionContext`, `QuoteResult`, `ProviderExecutionResult`).
-2. **Add your provider key**:
-   - Add the new provider ID to `ProviderIdSchema` in `packages/shared/src/canvas.ts`.
-   - Read any API key / base URL from `.env` inside `server/src/config.ts` and document it in `.env.example`.
+1. **Inspect the contract**:
+   - Read `server/src/providers/types.ts` (`MediaProvider`, `ResolvedExecutionContext`, `ProviderProgressCallbacks`, `ProviderExecutionResult`).
+   - Read `server/src/providers/veniceProvider.ts` as a concrete reference implementation.
+
+2. **Add your provider ID & environment config**:
+   - Add your provider ID to `ProviderIdSchema` in `packages/shared/src/project.ts` (automatically shared by `PresetSchema` in `packages/shared/src/project.ts` and `ImageGenNodeDataSchema` / `VideoGenNodeDataSchema` in `packages/shared/src/canvas.ts`; `"custom"` is already included if you prefer a generic provider key).
+   - Read any API key / base URL from `.env` inside `server/src/config.ts` (`AppConfig` + `loadConfig()`) and document the variable names in `.env.example`.
+
 3. **Create the adapter**:
    - Create `server/src/providers/<yourProvider>Provider.ts` implementing `MediaProvider`:
-     - `quote(ctx)`: return estimated USD or credits (never charge credits during `quote`!).
+     - Inject `AppConfig` via the constructor (`constructor(private readonly config: AppConfig) {}`) — note that `ResolvedExecutionContext` does **not** carry `config`; read `this.config.providerMode` from your injected `AppConfig`.
+     - `quote(ctx)`: return a `QuoteResult` with estimated USD or credits (never charge credits during `quote`!).
      - `execute(ctx, callbacks)`:
-       - When `config.providerMode === "mock"`, generate a zero-cost FFmpeg test image/video to `ctx.outputDir`.
-       - When `live`, submit the job, report progress via `callbacks.onProgress?.(pct, label)`, download the finished file to `ctx.outputDir`, and return `{ outputPath, mediaType, providerJobId, durationSec, resolution, actualCostUsd }`.
-4. **Register in `JobRunner`**:
-   - Instantiate and register your adapter inside `server/src/core/jobRunner.ts`.
-5. **Add model presets**:
-   - Add entries to `config/presets.json` with `provider`, `modelId`, `displayName`, `mediaType`, `params`, and `pricing`.
-6. **Verify with zero spend**:
+       - When `this.config.providerMode === "mock"`, generate a zero-cost FFmpeg test image/video into `ctx.outputDir`.
+       - When `this.config.providerMode === "live"`, submit the job, report progress via `await callbacks.onProgress?.(pct, label)`, save the output file inside `ctx.outputDir`, and return `{ outputPath, mediaType, providerJobId, durationSec, resolution, actualCostUsd }`.
+
+4. **Register in `JobRunner` (and optional live-toggle check)**:
+   - Open `server/src/core/jobRunner.ts`, instantiate your adapter with `store.config`, and register it inside `constructor`:
+     ```ts
+     this.providers.set("fal", new FalProvider(store.config));
+     ```
+   - *(Tip: if you use ONLY your custom provider without Venice or Renoise configured, set `PROVIDER_MODE=live` directly in `.env`, or add your provider key check to `POST /api/system/provider-mode` in `server/src/routes/api.ts` so the Web UI live toggle recognizes it.)*
+
+5. **Add model presets to `config/presets.json`**:
+   - Every entry must satisfy `PresetSchema` in `packages/shared/src/project.ts`.
+   - **Required fields**: `id`, `provider`, `kind` (`"image" | "video" | "audio" | "text"`), `mode`, `modelId`, `displayName`, `endpoint`.
+   - **Optional fields**: `enabled`, `maxInputImages`, `maxPayloadMiB`, `defaults`, `supportedResolutions`, `supportedDurations`, `pricing`, `rules`.
+   - Example preset:
+     ```json
+     {
+       "id": "custom.example_flux_image",
+       "provider": "custom",
+       "kind": "image",
+       "mode": "text_to_image",
+       "modelId": "flux-pro-1.1",
+       "displayName": "Custom Flux Pro 1.1 (Text to Image)",
+       "endpoint": "/v1/images/generations",
+       "enabled": true,
+       "maxInputImages": 0,
+       "defaults": {
+         "aspect_ratio": "21:9",
+         "output_format": "png"
+       },
+       "supportedResolutions": ["1K", "2K"],
+       "pricing": {
+         "unit": "per_image",
+         "estimatedUsd": 0.04
+       }
+     }
+     ```
+
+6. **Verify with zero spend (from repository root)**:
    ```bash
    npm run build
-   npm run smoke-test
+   PROVIDER_MODE=mock IDEA_AGENT_MODE=mock npm run smoke-test
+   PROVIDER_MODE=mock IDEA_AGENT_MODE=mock npm run test:mcp-contract
    ```

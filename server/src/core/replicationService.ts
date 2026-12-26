@@ -1,4 +1,6 @@
+import dns from "node:dns/promises";
 import fs from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -14,6 +16,150 @@ import {
 } from "@studio/shared";
 import { runMediaTool } from "./execTool.js";
 import { ProjectStore, toPosixPath, writeJsonAtomic } from "./store.js";
+
+function isBlockedIpv4(ip: string): boolean {
+  const parts = ip.split(".").map((n) => Number.parseInt(n, 10));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b, c] = parts;
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8 (RFC1918)
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT / Tailscale)
+  if (a === 127) return true; // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / cloud metadata)
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC1918)
+  if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC1918)
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 (benchmark)
+  if (a >= 224) return true; // multicast & reserved
+  return false;
+}
+
+function expandIpv6ToHextets(raw: string): number[] | null {
+  let addr = raw.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  // Convert trailing embedded IPv4 (e.g., ::ffff:127.0.0.1 or 64:ff9b::169.254.169.254) into two hex hextets
+  const lastColon = addr.lastIndexOf(":");
+  if (lastColon !== -1 && addr.slice(lastColon + 1).includes(".")) {
+    const v4 = addr.slice(lastColon + 1).split(".").map((n) => Number.parseInt(n, 10));
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return null;
+    }
+    const hi = ((v4[0] << 8) | v4[1]).toString(16);
+    const lo = ((v4[2] << 8) | v4[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+  const halves = addr.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 && missing !== 0) return null;
+  if (halves.length === 2 && missing < 0) return null;
+  const full = [...left, ...Array(Math.max(0, missing)).fill("0"), ...right];
+  if (full.length !== 8) return null;
+  const nums = full.map((h) => Number.parseInt(h, 16));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffff)) return null;
+  return nums;
+}
+
+function isBlockedIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const ipVer = net.isIP(ip);
+  if (ipVer === 4) {
+    return isBlockedIpv4(ip);
+  }
+  if (ipVer === 6) {
+    const h = expandIpv6ToHextets(ip);
+    if (!h) return true;
+    const isAllZero = h.every((x) => x === 0);
+    const isLoopback = h.slice(0, 7).every((x) => x === 0) && h[7] === 1;
+    if (isAllZero || isLoopback) return true; // :: and ::1
+    // IPv4-mapped (::ffff:0:0/96) and deprecated IPv4-compatible (::/96)
+    const zeroPrefix6 = h.slice(0, 5).every((x) => x === 0);
+    if (zeroPrefix6 && (h[5] === 0xffff || h[5] === 0x0000)) {
+      const embeddedV4 = `${(h[6] >> 8) & 255}.${h[6] & 255}.${(h[7] >> 8) & 255}.${h[7] & 255}`;
+      return isBlockedIpv4(embeddedV4);
+    }
+    // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
+    if (h[0] === 0x0064 && h[1] === 0xff9b) {
+      if (h[2] === 0x0001) return true;
+      if (h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+        const embeddedV4 = `${(h[6] >> 8) & 255}.${h[6] & 255}.${(h[7] >> 8) & 255}.${h[7] & 255}`;
+        return isBlockedIpv4(embeddedV4);
+      }
+    }
+    if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true; // 100::/64 discard
+    if ((h[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if ((h[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((h[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
+    if ((h[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    return false;
+  }
+  return true;
+}
+
+export async function assertSafeExternalHttpUrl(rawUrl: string): Promise<string> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new StudioError("VALIDATION_ERROR", `無效的來源影片網址：${rawUrl}`, 400);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new StudioError(
+      "VALIDATION_ERROR",
+      `僅允許 http:// 或 https:// 公開影片網址，已攔截協定：${parsed.protocol}`,
+      400
+    );
+  }
+  const hostname = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
+  if (
+    !hostname ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    hostname === "metadata.google.internal"
+  ) {
+    throw new StudioError(
+      "VALIDATION_ERROR",
+      `拒絕存取本機或內部網域名稱（SSRF 防護）：${hostname}`,
+      400
+    );
+  }
+  if (net.isIP(hostname)) {
+    if (isBlockedIp(hostname)) {
+      throw new StudioError(
+        "VALIDATION_ERROR",
+        `拒絕存取本機、私有或雲端中繼資料 IP（SSRF 防護）：${hostname}`,
+        400
+      );
+    }
+    return parsed.toString();
+  }
+  let resolved: Array<{ address: string }>;
+  try {
+    resolved = await dns.lookup(hostname, { all: true });
+  } catch {
+    throw new StudioError(
+      "VALIDATION_ERROR",
+      `無法解析來源網址主機名稱：${hostname}`,
+      400
+    );
+  }
+  if (!resolved.length || resolved.some((entry) => isBlockedIp(entry.address))) {
+    throw new StudioError(
+      "VALIDATION_ERROR",
+      `來源網址解析至受保護的本機或私有網段，已依 SSRF 防護攔截：${hostname}`,
+      400
+    );
+  }
+  return parsed.toString();
+}
 
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
@@ -103,6 +249,10 @@ export class ReplicationService {
     }
   ): Promise<VideoAnalysis> {
     await this.store.getProjectMeta(projectId);
+    let safeSourceUrl: string | undefined;
+    if (!input.uploadedBuffer && !input.localVideoPath && input.sourceUrl) {
+      safeSourceUrl = await assertSafeExternalHttpUrl(input.sourceUrl);
+    }
     const paths = this.store.getProjectPaths(projectId);
     const analysisId = `anl_${Date.now().toString(36)}_${randomUUID().slice(0, 6)}`;
     const analysisDir = path.join(paths.analysisRoot, analysisId);
@@ -146,8 +296,8 @@ export class ReplicationService {
       await fs.copyFile(safePath, sourceVideoPath);
     } else if (input.sourceUrl) {
       sourceType = "url";
-      sourceUrl = input.sourceUrl;
-      await this.downloadWithYtdlp(input.sourceUrl, sourceVideoPath);
+      sourceUrl = safeSourceUrl || (await assertSafeExternalHttpUrl(input.sourceUrl));
+      await this.downloadWithYtdlp(sourceUrl, sourceVideoPath);
       sourceFileName = "downloaded_source.mp4";
     } else {
       throw new StudioError(
@@ -331,17 +481,67 @@ export class ReplicationService {
     return analysis;
   }
 
+  /**
+   * 預先手動追蹤 HTTP 3xx 重導向（最多 5 跳），每一跳均強制通過 SSRF 白名單檢查，避免 yt-dlp 自動跟隨惡意重導向至內網或雲端中繼資料服務
+   */
+  private async resolveSafeRedirectChain(initialUrl: string, maxHops = 5): Promise<string> {
+    let current = await assertSafeExternalHttpUrl(initialUrl);
+    for (let hop = 0; hop < maxHops; hop++) {
+      let res: Response;
+      try {
+        res = await fetch(current, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (res.status === 405 || res.status === 501) {
+          await res.body?.cancel().catch(() => {});
+          res = await fetch(current, {
+            method: "GET",
+            redirect: "manual",
+            signal: AbortSignal.timeout(8_000),
+          });
+        }
+      } catch {
+        // 某些影片平台會擋 Node fetch/HEAD 但允許 yt-dlp；保留已驗證的 current 交由 yt-dlp 處理（後續 --dump-json 會再次驗證媒體 URL）
+        return current;
+      }
+      await res.body?.cancel().catch(() => {});
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) return current;
+        let nextUrl: string;
+        try {
+          nextUrl = new URL(loc, current).toString();
+        } catch {
+          throw new StudioError("VALIDATION_ERROR", `來源網址回傳無效重導向位址：${loc}`, 400);
+        }
+        current = await assertSafeExternalHttpUrl(nextUrl);
+        continue;
+      }
+      return current;
+    }
+    throw new StudioError("VALIDATION_ERROR", "來源影片網址重導向層數過多（超過 5 跳）", 400);
+  }
+
   private async downloadWithYtdlp(url: string, outputPath: string): Promise<void> {
-    // 先取影片資訊做時長防護（避免誤貼長片塞爆 VPS 100 GB）
+    const safeUrl = await this.resolveSafeRedirectChain(url);
+    // 先取影片資訊做時長防護與內嵌串流 URL 二次 SSRF 檢查（避免誤貼長片或惡意清單內嵌內網位址）
     const infoRes = await runMediaTool(
       this.store.config.ytdlpPath,
-      ["--dump-json", "--no-playlist", "--no-warnings", url],
+      ["--dump-json", "--no-playlist", "--no-warnings", "--", safeUrl],
       { timeoutMs: 60_000 }
     );
     const firstJsonLine = infoRes.stdout.trim().split(/\r?\n/)[0];
     if (firstJsonLine) {
       try {
-        const meta = JSON.parse(firstJsonLine) as { duration?: number };
+        const meta = JSON.parse(firstJsonLine) as {
+          duration?: number;
+          url?: string;
+          webpage_url?: string;
+          manifest_url?: string;
+          requested_formats?: Array<{ url?: string; manifest_url?: string }>;
+        };
         if (
           typeof meta.duration === "number" &&
           meta.duration > this.store.config.maxVideoDurationSec
@@ -352,30 +552,53 @@ export class ReplicationService {
             413
           );
         }
+        const extractedUrls = new Set<string>();
+        for (const candidate of [meta.url, meta.webpage_url, meta.manifest_url]) {
+          if (typeof candidate === "string" && candidate.trim()) {
+            extractedUrls.add(candidate.trim());
+          }
+        }
+        if (Array.isArray(meta.requested_formats)) {
+          for (const fmt of meta.requested_formats) {
+            if (typeof fmt?.url === "string" && fmt.url.trim()) {
+              extractedUrls.add(fmt.url.trim());
+            }
+            if (typeof fmt?.manifest_url === "string" && fmt.manifest_url.trim()) {
+              extractedUrls.add(fmt.manifest_url.trim());
+            }
+          }
+        }
+        for (const candidateUrl of extractedUrls) {
+          await assertSafeExternalHttpUrl(candidateUrl);
+        }
       } catch (err) {
         if (err instanceof StudioError) throw err;
       }
     }
 
-    await runMediaTool(
-      this.store.config.ytdlpPath,
-      [
-        "--no-playlist",
-        "--no-warnings",
-        "--max-filesize",
-        `${this.store.config.maxVideoSizeMb}M`,
-        "--ffmpeg-location",
-        path.dirname(this.store.config.ffmpegPath),
-        "-f",
-        "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
-        "--merge-output-format",
-        "mp4",
-        "-o",
-        outputPath,
-        url,
-      ],
-      { timeoutMs: 300_000 }
+    const ffmpegDir = path.dirname(this.store.config.ffmpegPath);
+    const hasExplicitFfmpegDir = Boolean(
+      ffmpegDir && ffmpegDir !== "." && ffmpegDir !== path.sep
     );
+    const ytdlpArgs = [
+      "--no-playlist",
+      "--no-warnings",
+      "--max-filesize",
+      `${this.store.config.maxVideoSizeMb}M`,
+      ...(hasExplicitFfmpegDir ? ["--ffmpeg-location", ffmpegDir] : []),
+      "-f",
+      "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+      "--merge-output-format",
+      "mp4",
+      "-o",
+      outputPath,
+      "--",
+      safeUrl,
+    ];
+
+    await runMediaTool(this.store.config.ytdlpPath, ytdlpArgs, {
+      timeoutMs: 300_000,
+    });
   }
 
   private async detectShotBoundaries(

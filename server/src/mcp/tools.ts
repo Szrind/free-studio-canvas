@@ -6,7 +6,7 @@ import {
   ListToolsRequestSchema,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import {
   AgentEngineIdSchema,
   AssembleEpisodeRequestSchema,
@@ -15,6 +15,7 @@ import {
   CanvasNodeSchema,
   CompositeQuoteRequestSchema,
   CompositeRunRequestSchema,
+  HttpExternalUrlSchema,
   IdeaStageSchema,
   KeyframeGenerateRequestSchema,
   KeyframeQuoteRequestSchema,
@@ -269,6 +270,10 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
         stage: { type: "string", enum: ["prose", "script", "storyboard", "prompts"] },
         expectedIdeaRevision: { type: "integer", minimum: 1 },
         text: { type: "string", description: "prose / script 階段之輸出正文（等同 outputText）" },
+        outputText: { type: "string", description: "prose / script 階段之輸出正文（等同 text）" },
+        inputSource: { type: "string", enum: ["upstream", "paste", "file"] },
+        inputFilePath: { type: "string" },
+        inputDraftText: { type: "string" },
         storyboardPatch: {
           type: "object",
           description: "storyboard 局部修補（shotUpdates/clipUpdates/addClip/deleteClipId/addShot/deleteShotId/styleBiblePatch）",
@@ -276,6 +281,10 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
         promptEdit: {
           type: "object",
           description: "prompts 階段單 Clip 提示詞手動修訂（{ clipId, compiledPrompt }）",
+        },
+        stageParamsPatch: {
+          type: "object",
+          description: "選填局部更新該階段編導參數（如集數、語言、平台偏好與目標篇幅）",
         },
         summary: { type: "string" },
         author: { type: "string" },
@@ -298,6 +307,10 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
         model: { type: "string" },
         profile: { type: "string" },
         inputSource: { type: "string", enum: ["upstream", "paste", "file"] },
+        inputFilePath: {
+          type: "string",
+          description: "當 inputSource 為 file 時，指定專案內 03_劇本與分鏡交接單 目錄下的相對檔案路徑",
+        },
         inputText: { type: "string" },
         globalComment: { type: "string" },
         shotComments: {
@@ -584,6 +597,14 @@ function errJson(err: unknown) {
   const payload =
     err instanceof StudioError
       ? err.toJSON()
+      : err instanceof ZodError
+      ? {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "參數格式驗證失敗",
+            details: { issues: err.issues },
+          },
+        }
       : {
           error: {
             code: "INTERNAL_ERROR",
@@ -594,6 +615,40 @@ function errJson(err: unknown) {
     isError: true,
     content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
   };
+}
+
+const STUDIO_MCP_TOOL_ALLOWED_KEYS = new Map<string, Set<string>>(
+  STUDIO_MCP_TOOLS.map((tool) => [
+    tool.name,
+    new Set(
+      Object.keys(
+        ((tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {})
+      )
+    ),
+  ])
+);
+
+function assertStrictToolArguments(toolName: string, raw: Record<string, unknown>): void {
+  const allowed = STUDIO_MCP_TOOL_ALLOWED_KEYS.get(toolName);
+  if (!allowed) {
+    throw new StudioError("NOT_FOUND", `未知的 MCP 工具：${toolName}`, 404);
+  }
+  const unknownKeys = Object.keys(raw).filter((key) => !allowed.has(key));
+  if (unknownKeys.length > 0) {
+    const allowedList = Array.from(allowed);
+    throw new StudioError(
+      "VALIDATION_ERROR",
+      `工具 ${toolName} 收到未識別參數：${unknownKeys.join(", ")}。允許的參數：${
+        allowedList.length > 0 ? allowedList.join(", ") : "(無)"
+      }`,
+      400,
+      {
+        tool: toolName,
+        unknownKeys,
+        allowedKeys: allowedList,
+      }
+    );
+  }
 }
 
 /**
@@ -620,7 +675,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.0" },
+    { name: "studio-canvas-mcp", version: "0.1.1" },
     { capabilities: { tools: {} } }
   );
 
@@ -630,9 +685,19 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
-    const raw = (request.params.arguments ?? {}) as Record<string, unknown>;
+    const rawArg = request.params.arguments;
+    if (
+      rawArg !== undefined &&
+      (typeof rawArg !== "object" || rawArg === null || Array.isArray(rawArg))
+    ) {
+      return errJson(
+        new StudioError("VALIDATION_ERROR", `工具 ${name} 的 arguments 必須為 JSON 物件`, 400)
+      );
+    }
+    const raw = (rawArg ?? {}) as Record<string, unknown>;
 
     try {
+      assertStrictToolArguments(name, raw);
       switch (name) {
         case "list_projects": {
           const projects = await store.listProjects();
@@ -799,7 +864,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
           const args = z
             .object({
               projectId: z.string().min(1),
-              sourceUrl: z.string().url().optional(),
+              sourceUrl: HttpExternalUrlSchema.optional(),
               localVideoPath: z.string().min(1).optional(),
               sceneThreshold: z.number().min(0.05).max(0.95).optional(),
               minShotDurationSec: z.number().min(0.3).max(15).optional(),
@@ -881,7 +946,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
             providerMode: res.quote.providerMode,
             warnings: res.quote.warnings,
             approvalUrl: res.job
-              ? `http://127.0.0.1:${store.config.port}/?project=${encodeURIComponent(
+              ? `${store.config.publicBaseUrl}/?project=${encodeURIComponent(
                   args.projectId
                 )}&approveJob=${encodeURIComponent(res.job.jobId)}`
               : undefined,
@@ -1051,6 +1116,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
               model: z.string().optional(),
               profile: z.string().optional(),
               inputSource: z.enum(["upstream", "paste", "file"]).optional(),
+              inputFilePath: z.string().min(1).optional(),
               inputText: z.string().optional(),
               globalComment: z.string().optional(),
               shotComments: z.record(z.string()).optional(),
@@ -1064,6 +1130,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
             model: args.model,
             profile: args.profile,
             inputSource: args.inputSource,
+            inputFilePath: args.inputFilePath,
             inputText: args.inputText,
             globalComment: args.globalComment,
             shotComments: args.shotComments,
@@ -1186,13 +1253,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
             .object({
               kind: RenoiseSubjectKindSchema.optional(),
               query: z.string().optional(),
-              limit: z
-                .number()
-                .int()
-                .min(1)
-                .max(100)
-                .transform((v) => Math.min(20, v))
-                .optional(),
+              limit: z.number().int().min(1).max(20).optional(),
             })
             .parse(raw);
           const res = await requireProductionService().listRenoiseSubjects(args);

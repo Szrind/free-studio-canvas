@@ -22,9 +22,10 @@ Every PR must pass our automated GitHub Actions CI before review:
    ```bash
    npm run build
    ```
-3. **All 19 zero-cost E2E smoke tests pass**:
+3. **All 19 zero-cost E2E smoke tests and 26-tool HTTP + stdio MCP contract checks pass**:
    ```bash
    PROVIDER_MODE=mock IDEA_AGENT_MODE=mock npm run smoke-test
+   PROVIDER_MODE=mock IDEA_AGENT_MODE=mock npm run test:mcp-contract
    ```
 4. **Respect core architectural guardrails**:
    - Never add native C++ Node addons (keep pure JS/TS + external `ffmpeg`/`yt-dlp`).

@@ -1,11 +1,11 @@
 {
   "name": "free-studio-canvas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Free Studio Canvas — Mobile-first (80% phone / 20% desktop) self-hosted AI filmmaking studio, infinite node canvas & 26-tool MCP server for your personal AI agents.",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.12.0"
   },
   "workspaces": [
     "packages/shared",
@@ -22,6 +22,7 @@
     "start": "node server/dist/index.js",
     "mcp:stdio": "node server/dist/mcp/stdioProxy.js",
     "smoke-test": "node server/dist/scripts/smokeTest.js",
+    "test:mcp-contract": "node server/dist/scripts/mcpContractTest.js",
     "audit:public": "node scripts/audit-public.mjs"
   },
   "devDependencies": {

@@ -11,15 +11,15 @@ permissions:
 
 jobs:
   verify:
-    name: Audit, Build & 19 E2E Tests (Zero-Cost Mock)
+    name: Audit, Build, Auth E2E & 26-Tool MCP Contract (Zero-Cost Mock)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 22 (>= 22.12.0)
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -28,11 +28,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
 
-      - name: Run public redline secret & privacy audit
+      - name: Run public redline secret, privacy & EXIF audit
         run: npm run audit:public
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install locked dependencies (reproducible npm ci)
+        run: npm ci --no-audit --no-fund
 
       - name: Build shared, server, and web workspaces
         run: npm run build
@@ -45,11 +45,23 @@ jobs:
             exit 1
           else
             grep -q "SECURITY BLOCK" /tmp/sec.log || { cat /tmp/sec.log; exit 1; }
+            grep -q "Refusing to bind 0.0.0.0 without STUDIO_AUTH_TOKEN" /tmp/sec.log || { cat /tmp/sec.log; exit 1; }
             echo "OK: Unauthenticated non-localhost bind blocked as expected."
           fi
 
-      - name: Run 19-item zero-cost E2E smoke test
+      - name: Run 19-item zero-cost E2E smoke test (default no-token mode)
         env:
           PROVIDER_MODE: mock
           IDEA_AGENT_MODE: mock
         run: npm run smoke-test
+
+      - name: Verify install.sh token-generated .env flow (authenticated E2E)
+        run: |
+          bash scripts/install.sh
+          rm -f .env
+
+      - name: Run 26-tool HTTP + stdio MCP contract & parity test
+        env:
+          PROVIDER_MODE: mock
+          IDEA_AGENT_MODE: mock
+        run: npm run test:mcp-contract
