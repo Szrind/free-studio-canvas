@@ -14,6 +14,7 @@ import {
   Activity,
 } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
 import { CircularBalanceGauge } from "./CircularBalanceGauge";
@@ -58,6 +59,7 @@ export function InspectorPanel() {
     pushToast,
   } = useStudioStore();
   const openReviewRoom = useIdeaStore((s) => s.openReviewRoom);
+  const { t } = useI18n();
 
   const node = nodes.find((n) => n.id === selectedNodeId);
   const [draft, setDraft] = React.useState<CanvasNode | null>(null);
@@ -334,7 +336,8 @@ export function InspectorPanel() {
               />
             </label>
             <div className="rounded-sm border border-stroke bg-obsidian p-2 font-mono-tech text-[10px] text-zinc-400 break-all">
-              VPS 路徑：{draft.data.filePath || "（僅外部參考）"}
+              {t("主機檔案路徑：", "Host file path: ")}
+              {draft.data.filePath || t("（僅外部參考）", "(External ref only)")}
             </div>
           </div>
         )}
@@ -766,7 +769,7 @@ export function InspectorPanel() {
                       <button
                         onClick={() => {
                           void navigator.clipboard.writeText(take.filePath);
-                          pushToast("info", "已複製 VPS 絕對路徑");
+                          pushToast("info", t("已複製主機檔案路徑", "Copied host file path"));
                         }}
                         className="chamfer-sm flex-1 inline-flex items-center justify-center gap-1 border border-stroke bg-obsidian py-1.5 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold transition-colors duration-100"
                       >

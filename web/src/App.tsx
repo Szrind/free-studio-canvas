@@ -203,7 +203,13 @@ export default function App() {
 
     const onApproval = () => {
       onCanvasSync();
-      pushToast("warn", "收到來自外部 Agent 的待核准扣費請求，請前往「審核」分頁檢視！");
+      const enNow = useStudioStore.getState().uiLang === "en";
+      pushToast(
+        "warn",
+        enNow
+          ? "New paid generation request awaiting approval — open the Approve tab to check continuity & confirm."
+          : "收到來自外部 Agent 的待核准扣費請求，請前往「扣費核准」分頁檢查連戲並確認！"
+      );
     };
 
     es.addEventListener("connected", () => setSseConnected(true));

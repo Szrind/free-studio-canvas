@@ -1,12 +1,25 @@
 import { spawn } from "node:child_process";
 import os from "node:os";
-import type { JobRecord, ProjectMeta, StudioEvent } from "@studio/shared";
+import type {
+  JobContinuityContext,
+  JobRecord,
+  ProjectMeta,
+  StudioEvent,
+} from "@studio/shared";
 import { killProcessGroup } from "../providers/agentCliTypes.js";
+import {
+  compactText,
+  formatApprovalContinuityLines,
+  resolveJobContinuityContext,
+} from "./continuityResolver.js";
+import { sanitizeClientErrorMessage } from "./errorSanitize.js";
 import type { StudioEventBus } from "./eventBus.js";
+import type { IdeaStore } from "./ideaStore.js";
 import type { ProjectStore } from "./store.js";
 
 const DEBOUNCE_WINDOW_MS = 10_000;
 const SEND_TIMEOUT_MS = 10_000;
+const MAX_NOTIFY_TEXT_CHARS = 1800;
 
 const STAGE_LABELS: Record<string, string> = {
   prose: "草稿轉正文",
@@ -39,10 +52,12 @@ export interface TelegramNotifyResult {
  */
 export class TelegramNotifier {
   private readonly lastSentAt = new Map<string, number>();
+  private readonly inFlight = new Set<string>();
 
   constructor(
     private readonly store: ProjectStore,
-    private readonly eventBus: StudioEventBus
+    private readonly eventBus: StudioEventBus,
+    private readonly ideaStore?: IdeaStore
   ) {}
 
   /**
@@ -168,13 +183,16 @@ export class TelegramNotifier {
     }
   }
 
-  private shouldDebounce(projectId: string, eventType: StudioEvent["type"]): boolean {
+  private isWithinDebounce(projectId: string, eventType: StudioEvent["type"]): boolean {
     const now = Date.now();
     const key = `${projectId}:${eventType}`;
     const prev = this.lastSentAt.get(key);
-    if (prev !== undefined && now - prev < DEBOUNCE_WINDOW_MS) {
-      return true;
-    }
+    return prev !== undefined && now - prev < DEBOUNCE_WINDOW_MS;
+  }
+
+  private markDebouncedNow(projectId: string, eventType: StudioEvent["type"]): void {
+    const now = Date.now();
+    const key = `${projectId}:${eventType}`;
     this.lastSentAt.set(key, now);
     // 輕量清理過期鍵避免記憶體緩慢累積
     if (this.lastSentAt.size > 256) {
@@ -184,7 +202,17 @@ export class TelegramNotifier {
         }
       }
     }
-    return false;
+  }
+
+  /**
+   * 強制將通知內文控管於安全上限內（相容 Discord 2000 字與 Telegram 4096 字），且一律保留末尾深層連結行
+   */
+  private clampNotificationLines(bodyLines: string[], footerLine: string): string {
+    const full = [...bodyLines, footerLine].join("\n");
+    if (full.length <= MAX_NOTIFY_TEXT_CHARS) return full;
+    const budget = Math.max(120, MAX_NOTIFY_TEXT_CHARS - footerLine.length - 4);
+    const bodyText = bodyLines.join("\n").slice(0, budget).trimEnd();
+    return `${bodyText}…\n${footerLine}`;
   }
 
   private formatCostHint(job: Partial<JobRecord>): string {
@@ -200,13 +228,16 @@ export class TelegramNotifier {
     return parts.length > 0 ? parts.join(" / ") : "依實際結算";
   }
 
-  private buildEventMessage(
+  buildEventMessage(
     event: StudioEvent,
     projectName: string,
-    baseUrl: string
+    baseUrl: string,
+    continuity?: JobContinuityContext | null
   ): string | null {
     const pidEnc = encodeURIComponent(event.projectId);
     const payload = event.payload ?? {};
+
+    const safeProjectName = compactText(projectName, 60);
 
     if (event.type === "job.awaiting_approval") {
       const job = (payload.job ?? {}) as Partial<JobRecord>;
@@ -214,13 +245,19 @@ export class TelegramNotifier {
       const url = `${baseUrl}/?project=${pidEnc}&tab=approvals${
         jobId ? `&approveJob=${encodeURIComponent(jobId)}` : ""
       }`;
-      return [
-        `🛡️ 待審核付費請求｜${projectName}`,
-        `模型：${job.provider || "-"} / ${job.modelId || job.presetId || "-"}`,
-        `預估費用：${this.formatCostHint(job)}`,
-        ...(job.note ? [`備註：${String(job.note).slice(0, 80)}`] : []),
-        `👉 開啟審核：${url}`,
-      ].join("\n");
+      const continuityLines = formatApprovalContinuityLines(
+        continuity ?? job.continuityContext ?? null
+      );
+      return this.clampNotificationLines(
+        [
+          `🛡️ 待審核付費請求｜${safeProjectName}`,
+          `模型：${compactText(job.provider || "-", 24)} / ${compactText(job.modelId || job.presetId || "-", 64)}`,
+          `預估費用：${this.formatCostHint(job)}`,
+          ...(job.note ? [`備註：${compactText(String(job.note), 80)}`] : []),
+          ...continuityLines,
+        ],
+        `👉 開啟審核：${url}`
+      );
     }
 
     if (event.type === "job.completed") {
@@ -229,34 +266,42 @@ export class TelegramNotifier {
       const url = `${baseUrl}/?project=${pidEnc}${
         ep ? `&episode=${encodeURIComponent(ep)}` : ""
       }&tab=review`;
-      return [
-        `🎬 算力成片完成｜${projectName}`,
-        `模型：${job.provider || "-"} / ${job.modelId || job.presetId || "-"}`,
-        `版本：${job.takeId || "-"}（${this.formatCostHint(job)}）`,
-        `👉 前往 21:9 審片室：${url}`,
-      ].join("\n");
+      return this.clampNotificationLines(
+        [
+          `🎬 算力成片完成｜${safeProjectName}`,
+          `模型：${compactText(job.provider || "-", 24)} / ${compactText(job.modelId || job.presetId || "-", 64)}`,
+          `版本：${compactText(job.takeId || "-", 32)}（${this.formatCostHint(job)}）`,
+        ],
+        `👉 前往 21:9 審片室：${url}`
+      );
     }
 
     if (event.type === "job.failed") {
       const job = (payload.job ?? {}) as Partial<JobRecord>;
       const ep = typeof job.episodeId === "string" ? job.episodeId : "";
-      const errText = typeof job.error === "string" ? job.error.slice(0, 140) : "未知錯誤";
+      const rawErr = typeof job.error === "string" ? job.error : "未知錯誤";
+      const errText = compactText(
+        sanitizeClientErrorMessage(rawErr, [this.store.config.dataDir]),
+        140
+      );
       const url = `${baseUrl}/?project=${pidEnc}${
         ep ? `&episode=${encodeURIComponent(ep)}` : ""
       }&tab=review`;
-      return [
-        `⚠️ 生圖／生片失敗｜${projectName}`,
-        `模型：${job.provider || "-"} / ${job.modelId || job.presetId || "-"}`,
-        `原因：${errText}`,
-        `👉 查看詳情：${url}`,
-      ].join("\n");
+      return this.clampNotificationLines(
+        [
+          `⚠️ 生圖／生片失敗｜${safeProjectName}`,
+          `模型：${compactText(job.provider || "-", 24)} / ${compactText(job.modelId || job.presetId || "-", 64)}`,
+          `原因：${errText}`,
+        ],
+        `👉 查看詳情：${url}`
+      );
     }
 
     if (event.type === "idea.run.completed") {
       const ideaId = typeof payload.ideaId === "string" ? payload.ideaId : "";
       const stage = typeof payload.stage === "string" ? payload.stage : "";
       const engine = typeof payload.engine === "string" ? payload.engine.toUpperCase() : "AGENT";
-      const modelUsed = typeof payload.modelUsed === "string" ? payload.modelUsed : "";
+      const modelUsed = typeof payload.modelUsed === "string" ? compactText(payload.modelUsed, 64) : "";
       const resultVer =
         typeof payload.resultVersion === "number" ? `v${payload.resultVersion}` : "";
       const hasProposal = Boolean(payload.resultProposalId);
@@ -264,12 +309,14 @@ export class TelegramNotifier {
       const url = `${baseUrl}/?project=${pidEnc}&tab=ideas${
         ideaId ? `&ideaId=${encodeURIComponent(ideaId)}` : ""
       }`;
-      return [
-        `💡 想法演變完成｜${projectName}`,
-        `階段：${stageLabel}${hasProposal ? "（點評修訂提案待驗收）" : resultVer ? `（${resultVer}）` : ""}`,
-        `引擎：${engine}${modelUsed ? ` · ${modelUsed}` : ""}`,
-        `👉 開啟演變工作台：${url}`,
-      ].join("\n");
+      return this.clampNotificationLines(
+        [
+          `💡 想法演變完成｜${safeProjectName}`,
+          `階段：${stageLabel}${hasProposal ? "（點評修訂提案待驗收）" : resultVer ? `（${resultVer}）` : ""}`,
+          `引擎：${engine}${modelUsed ? ` · ${modelUsed}` : ""}`,
+        ],
+        `👉 開啟演變工作台：${url}`
+      );
     }
 
     if (event.type === "idea.run.failed") {
@@ -278,18 +325,23 @@ export class TelegramNotifier {
       const ideaId = typeof payload.ideaId === "string" ? payload.ideaId : "";
       const stage = typeof payload.stage === "string" ? payload.stage : "";
       const engine = typeof payload.engine === "string" ? payload.engine.toUpperCase() : "AGENT";
-      const errText =
-        typeof payload.error === "string" ? payload.error.slice(0, 140) : "執行失敗";
+      const rawErr = typeof payload.error === "string" ? payload.error : "執行失敗";
+      const errText = compactText(
+        sanitizeClientErrorMessage(rawErr, [this.store.config.dataDir]),
+        140
+      );
       const stageLabel = STAGE_LABELS[stage] || stage || "想法演變";
       const url = `${baseUrl}/?project=${pidEnc}&tab=ideas${
         ideaId ? `&ideaId=${encodeURIComponent(ideaId)}` : ""
       }`;
-      return [
-        `⚠️ 想法演變失敗｜${projectName}`,
-        `階段：${stageLabel}（${engine}）`,
-        `原因：${errText}`,
-        `👉 前往換引擎重試：${url}`,
-      ].join("\n");
+      return this.clampNotificationLines(
+        [
+          `⚠️ 想法演變失敗｜${safeProjectName}`,
+          `階段：${stageLabel}（${engine}）`,
+          `原因：${errText}`,
+        ],
+        `👉 前往換引擎重試：${url}`
+      );
     }
 
     return null;
@@ -298,30 +350,48 @@ export class TelegramNotifier {
   private async handleEvent(event: StudioEvent): Promise<void> {
     if (this.isEventMocked(event.type)) return;
 
-    let meta: ProjectMeta;
+    const dedupeKey = `${event.projectId}:${event.type}`;
+    // 於任何磁碟 I/O 之前先行防抖與併發去重，避免批次送單造成磁碟讀取風暴
+    if (this.inFlight.has(dedupeKey) || this.isWithinDebounce(event.projectId, event.type)) {
+      return;
+    }
+    this.inFlight.add(dedupeKey);
     try {
-      meta = await this.store.getProjectMeta(event.projectId);
-    } catch {
-      return;
-    }
+      let meta: ProjectMeta;
+      try {
+        meta = await this.store.getProjectMeta(event.projectId);
+      } catch {
+        return;
+      }
 
-    if (meta.settings.telegramNotifyEnabled !== true) {
-      return;
-    }
+      if (meta.settings.telegramNotifyEnabled !== true) {
+        return;
+      }
 
-    const baseUrl = this.resolveBaseUrl(meta.settings.publicBaseUrl);
-    const message = this.buildEventMessage(event, meta.name, baseUrl);
-    if (!message) return;
+      const baseUrl = this.resolveBaseUrl(meta.settings.publicBaseUrl);
+      let continuity: JobContinuityContext | null = null;
+      if (event.type === "job.awaiting_approval") {
+        const job = (event.payload?.job ?? {}) as Partial<JobRecord>;
+        continuity =
+          job.continuityContext ??
+          (await resolveJobContinuityContext(
+            { store: this.store, ideaStore: this.ideaStore },
+            event.projectId,
+            job
+          ).catch(() => null));
+      }
+      const message = this.buildEventMessage(event, meta.name, baseUrl, continuity);
+      if (!message) return;
 
-    if (this.shouldDebounce(event.projectId, event.type)) {
-      return;
-    }
-
-    const res = await this.dispatchNotification(message);
-    if (!res.ok) {
-      console.warn(
-        `[TelegramNotifier] 推播略過/失敗 (${event.projectId}/${event.type}): ${res.error || "unknown"}`
-      );
+      this.markDebouncedNow(event.projectId, event.type);
+      const res = await this.dispatchNotification(message);
+      if (!res.ok) {
+        console.warn(
+          `[TelegramNotifier] 推播略過/失敗 (${event.projectId}/${event.type}): ${res.error || "unknown"}`
+        );
+      }
+    } finally {
+      this.inFlight.delete(dedupeKey);
     }
   }
 

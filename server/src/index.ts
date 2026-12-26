@@ -318,7 +318,7 @@ export async function createAppServer() {
   const ideaCompiler = new IdeaContextCompiler(store, ideaStore);
   const agentRunManager = new AgentRunManager(store, ideaStore, ideaCompiler, eventBus);
   const productionService = new ProductionService(store, ideaStore, eventBus, renoiseClient);
-  const telegramNotifier = new TelegramNotifier(store, eventBus);
+  const telegramNotifier = new TelegramNotifier(store, eventBus, ideaStore);
   const stopTelegramNotifier = telegramNotifier.start();
   app.addHook("onClose", async () => {
     stopTelegramNotifier();

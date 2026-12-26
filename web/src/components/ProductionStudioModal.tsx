@@ -94,8 +94,8 @@ function formatFileSize(bytes: number): string {
 
 /**
  * 黑金製片工坊大彈窗（ProductionStudioModal）
- * - Tab 1：角色＋道具合圖減負（Renoise 角色/產品庫 × VPS 本機庫，兩段防呆報價＋雙向回寫）
- * - Tab 2：完整單集串片匯出 MP4（VPS FFmpeg 零扣費，支援排序、三種轉場與即時預覽下載）
+ * - Tab 1：角色＋道具合圖減負（Renoise 角色/產品庫 × 本機專案庫，兩段防呆報價＋雙向回寫）
+ * - Tab 2：完整單集串片匯出 MP4（本機 FFmpeg 零扣費，支援排序、三種轉場與即時預覽下載）
  */
 export function ProductionStudioModal() {
   const {
@@ -183,6 +183,7 @@ export function ProductionStudioModal() {
     if (!productionModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (useIdeaStore.getState().lightboxImage) return;
         e.preventDefault();
         setProductionModalOpen(false);
       }
@@ -564,7 +565,7 @@ export function ProductionStudioModal() {
         </div>
 
         {/* ============================================================ */}
-        {/* Tab 1：角色＋道具合圖減負（Renoise 角色/產品庫 × VPS 本機庫） */}
+        {/* Tab 1：角色＋道具合圖減負（Renoise 角色/產品庫 × 本機專案庫） */}
         {/* ============================================================ */}
         {productionModalTab === "composite" && (
           <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 text-xs">
@@ -1258,7 +1259,7 @@ export function ProductionStudioModal() {
         )}
 
         {/* ============================================================ */}
-        {/* Tab 2：完整單集串片匯出 MP4（VPS FFmpeg 零扣費） */}
+        {/* Tab 2：完整單集串片匯出 MP4（本機 FFmpeg 零扣費） */}
         {/* ============================================================ */}
         {productionModalTab === "assembly" && (
           <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 text-xs">

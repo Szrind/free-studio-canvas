@@ -1,6 +1,6 @@
 {
   "name": "free-studio-canvas",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "license": "Apache-2.0",
   "description": "Free Studio Canvas — Mobile-first (80% phone / 20% desktop) self-hosted AI filmmaking studio, infinite node canvas & 26-tool MCP server for your personal AI agents.",

@@ -173,7 +173,7 @@ interface ProbedVideoMeta {
  * 進階製片三件套核心引擎（Phase 5）：
  * - Pillar 1：分鏡視覺首幀牆（8 比例自選、融合實拍／2D 動漫／3D 風格鎖、一鍵鋪畫布）
  * - Pillar 2：多段 Clip 零扣費 FFmpeg 單集串片匯出 MP4（硬切／黑場淡入淡出／平滑疊化）
- * - Pillar 3：雙庫角色＋道具合圖減負（Renoise 雲端角色產品庫 × VPS 本機庫，支援雙向回存）
+ * - Pillar 3：雙庫角色＋道具合圖減負（Renoise 雲端角色產品庫 × 本機專案庫，支援雙向回存）
  */
 export class ProductionService {
   constructor(
@@ -1343,7 +1343,7 @@ export class ProductionService {
   }
 
   // ==========================================================================
-  // Pillar 2：多段 Clip 一鍵串片匯出完整單集 MP4（VPS FFmpeg 零扣費）
+  // Pillar 2：多段 Clip 一鍵串片匯出完整單集 MP4（本機 FFmpeg 零扣費）
   // ==========================================================================
 
   private getAssembliesIndexFile(projectId: string): string {
@@ -1724,7 +1724,7 @@ export class ProductionService {
   }
 
   // ==========================================================================
-  // Pillar 3：雙庫角色＋道具合圖減負（Renoise 角色產品庫 × VPS 本機庫）
+  // Pillar 3：雙庫角色＋道具合圖減負（Renoise 角色產品庫 × 本機專案庫）
   // ==========================================================================
 
   private parseSubjectsPayload(
@@ -2114,7 +2114,7 @@ export class ProductionService {
         if (!slot.localAssetId || !assetById.has(slot.localAssetId)) {
           throw new StudioError(
             "NOT_FOUND",
-            `合圖槽位 #${i + 1} 找不到對應的 VPS 本機資產：${slot.localAssetId || "(空)"}`,
+            `合圖槽位 #${i + 1} 找不到對應的本機專案資產：${slot.localAssetId || "(空)"}`,
             404
           );
         }
@@ -2248,7 +2248,7 @@ export class ProductionService {
         if (!asset) {
           throw new StudioError(
             "NOT_FOUND",
-            `找不到槽位 #${i + 1} 的 VPS 本機資產：${slot.localAssetId || "(空)"}`,
+            `找不到槽位 #${i + 1} 的本機專案資產：${slot.localAssetId || "(空)"}`,
             404
           );
         }
@@ -2433,7 +2433,7 @@ export class ProductionService {
         }
       }
 
-      // 4. 自動分配資產編碼（CPxx / Cxx / Pxx / Sxx）並註冊回 VPS 專案資產庫（manifest.json）
+      // 4. 自動分配資產編碼（CPxx / Cxx / Pxx / Sxx）並註冊回本機專案資產庫（manifest.json）
       const hasMixedProp =
         req.saveAssetRole === "character" &&
         req.slots.some((s) => s.slotRole === "prop" || s.slotRole === "costume");

@@ -98,7 +98,7 @@ class StdioMcpHarness {
     const res = await this.request("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "mcp-contract-test", version: "0.1.3" },
+      clientInfo: { name: "mcp-contract-test", version: "0.1.4" },
     });
     assert.ok(res.result, "stdio MCP initialize 應成功回傳 result");
     this.notify("notifications/initialized");
@@ -164,7 +164,7 @@ async function createHttpMcpClient(baseUrl: string, token: string) {
       params: {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "http-contract-test", version: "0.1.3" },
+        clientInfo: { name: "http-contract-test", version: "0.1.4" },
       },
     }),
   });
@@ -527,6 +527,42 @@ async function main() {
       typeof runRes.data.approvalUrl === "string" &&
         runRes.data.approvalUrl.startsWith(`${publicUrl}/?project=`),
       `run_node approvalUrl 必須使用 PUBLIC_BASE_URL（實際：${String(runRes.data.approvalUrl)}）`
+    );
+
+    // 驗證存在 AWAITING_APPROVAL 任務時，get_project_state 與 get_job_status 在 HTTP 與 stdio 的 continuityContext 逐字一致
+    const pendingJobId = String(runRes.data.jobId);
+    const [httpStateWithJob, stdioStateWithJob, httpJobDetail, stdioJobDetail] = await Promise.all([
+      httpMcp.callTool("get_project_state", { projectId: pid }),
+      stdioMcp.callTool("get_project_state", { projectId: pid }),
+      httpMcp.callTool("get_job_status", { projectId: pid, jobId: pendingJobId }),
+      stdioMcp.callTool("get_job_status", { projectId: pid, jobId: pendingJobId }),
+    ]);
+    assert.equal(httpStateWithJob.isError, false);
+    assert.equal(stdioStateWithJob.isError, false);
+    assert.equal(httpJobDetail.isError, false);
+    assert.equal(stdioJobDetail.isError, false);
+    assert.deepEqual(
+      stdioStateWithJob.data,
+      httpStateWithJob.data,
+      "存在待審核任務時，get_project_state（含 continuityContext）在 HTTP 與 stdio 必須逐字一致"
+    );
+    assert.deepEqual(
+      stdioJobDetail.data,
+      httpJobDetail.data,
+      "待審核任務 get_job_status（含 continuityContext）在 HTTP 與 stdio 必須逐字一致"
+    );
+    assert.ok(
+      stdioJobDetail.data.continuityContext &&
+        typeof (stdioJobDetail.data.continuityContext as { source?: unknown }).source === "string",
+      "AWAITING_APPROVAL 任務之 get_job_status 必須包含結構完整之 continuityContext"
+    );
+    const pendingList = stdioStateWithJob.data.pendingApprovals as Array<{
+      jobId: string;
+      continuityContext?: { source?: string };
+    }>;
+    assert.ok(
+      pendingList.some((j) => j.jobId === pendingJobId && Boolean(j.continuityContext?.source)),
+      "get_project_state pendingApprovals 必須附帶 continuityContext"
     );
 
     // Verify patch_idea_stage accepts both outputText and stageParamsPatch via stdio

@@ -113,7 +113,14 @@ export class ProjectStore {
 
   getProjectDir(projectId: string): string {
     const safe = path.basename(projectId);
-    if (safe !== projectId || !projectId || projectId.includes("..")) {
+    if (
+      !projectId ||
+      safe !== projectId ||
+      safe === "." ||
+      safe === ".." ||
+      projectId.includes("..") ||
+      /[\\/]/.test(projectId)
+    ) {
       throw new StudioError("VALIDATION_ERROR", `無效的 projectId：${projectId}`, 400);
     }
     return path.join(this.config.dataDir, safe);
@@ -151,7 +158,13 @@ export class ProjectStore {
     const raw = (episodeId || "").trim();
     if (!raw || raw === DEFAULT_EPISODE_ID) return DEFAULT_EPISODE_ID;
     const safe = path.basename(raw);
-    if (safe !== raw || raw.includes("..")) {
+    if (
+      safe !== raw ||
+      safe === "." ||
+      safe === ".." ||
+      raw.includes("..") ||
+      /[\\/]/.test(raw)
+    ) {
       throw new StudioError("VALIDATION_ERROR", `無效的 episodeId：${episodeId}`, 400);
     }
     return safe;
@@ -1587,22 +1600,49 @@ export class ProjectStore {
   }
 
   // === Job 讀寫 ===
+  private assertSafeJobId(jobId: string): string {
+    const safe = path.basename(jobId);
+    if (
+      !jobId ||
+      safe !== jobId ||
+      safe === "." ||
+      safe === ".." ||
+      jobId.includes("..") ||
+      /[\\/]/.test(jobId)
+    ) {
+      throw new StudioError("VALIDATION_ERROR", `無效的 jobId：${jobId}`, 400);
+    }
+    return safe;
+  }
+
+  private parsePersistedJob(raw: unknown): JobRecord {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      // 讀取磁碟時顯式剝除意外殘留的 continuityContext，確保零污染與容錯
+      const { continuityContext: _ignored, ...cleanRaw } = raw as Record<string, unknown>;
+      return JobRecordSchema.parse(cleanRaw);
+    }
+    return JobRecordSchema.parse(raw);
+  }
+
   async saveJob(job: JobRecord): Promise<void> {
+    const safeId = this.assertSafeJobId(job.jobId);
     await this.withProjectLock(job.projectId, async () => {
       const { jobsRoot } = this.getProjectPaths(job.projectId);
       await fs.mkdir(jobsRoot, { recursive: true });
-      await writeJsonAtomic(path.join(jobsRoot, `${job.jobId}.json`), job);
+      // 動態查詢附掛的 continuityContext 不寫入磁碟，確保每次審核皆反映最新畫布與分鏡
+      const { continuityContext: _ephemeral, ...persisted } = job;
+      await writeJsonAtomic(path.join(jobsRoot, `${safeId}.json`), persisted);
     });
   }
 
   async getJob(projectId: string, jobId: string): Promise<JobRecord> {
-    const safe = path.basename(jobId);
+    const safe = this.assertSafeJobId(jobId);
     const jobFile = path.join(
       this.getProjectPaths(projectId).jobsRoot,
       `${safe}.json`
     );
     try {
-      return JobRecordSchema.parse(await readJsonFile(jobFile));
+      return this.parsePersistedJob(await readJsonFile(jobFile));
     } catch {
       throw new StudioError("NOT_FOUND", `找不到任務：${jobId}`, 404);
     }
@@ -1616,7 +1656,7 @@ export class ProjectStore {
       for (const f of files) {
         if (!f.endsWith(".json")) continue;
         try {
-          jobs.push(JobRecordSchema.parse(await readJsonFile(path.join(jobsRoot, f))));
+          jobs.push(this.parsePersistedJob(await readJsonFile(path.join(jobsRoot, f))));
         } catch {
           // 忽略損壞檔
         }

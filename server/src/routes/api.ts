@@ -14,6 +14,10 @@ import {
   StudioError,
 } from "@studio/shared";
 import { REPO_ROOT } from "../config.js";
+import {
+  enrichJobsWithContinuity,
+  resolveJobContinuityContext,
+} from "../core/continuityResolver.js";
 import { probeToolVersion } from "../core/execTool.js";
 import type { StudioEventBus } from "../core/eventBus.js";
 import type { JobRunner } from "../core/jobRunner.js";
@@ -82,6 +86,7 @@ export async function registerApiRoutes(
     jobRunner,
     renoiseAuth,
     renoiseClient,
+    ideaStore,
     telegramNotifier,
   } = deps;
 
@@ -502,6 +507,13 @@ export async function registerApiRoutes(
         store.listAnalyses(projectId),
         store.resolveProjectStyleContext(projectId),
       ]);
+      const rawPending = jobs.filter((j) => j.status === "AWAITING_APPROVAL");
+      const pendingApprovals = await enrichJobsWithContinuity(
+        { store, ideaStore },
+        projectId,
+        rawPending,
+        { episodeId, canvas }
+      );
       return {
         project,
         episodes,
@@ -509,7 +521,7 @@ export async function registerApiRoutes(
         revision: canvas.revision,
         nodeCount: canvas.nodes.length,
         edgeCount: canvas.edges.length,
-        pendingApprovals: jobs.filter((j) => j.status === "AWAITING_APPROVAL"),
+        pendingApprovals,
         activeJobs: jobs.filter((j) =>
           ["QUEUED", "RUNNING", "DOWNLOADING"].includes(j.status)
         ),
@@ -732,10 +744,20 @@ export async function registerApiRoutes(
         note: body.note,
       });
       if (res.approvalRequired) {
+        const enrichedJob = res.job
+          ? {
+              ...res.job,
+              continuityContext: await resolveJobContinuityContext(
+                { store, ideaStore },
+                req.params.id,
+                res.job
+              ),
+            }
+          : res.job;
         return reply.code(202).send({
           code: "APPROVAL_REQUIRED",
           approvalRequired: true,
-          job: res.job,
+          job: enrichedJob,
           quote: res.quote,
           approvalUrl: `/?project=${encodeURIComponent(req.params.id)}&approveJob=${encodeURIComponent(
             res.job?.jobId || ""
@@ -754,7 +776,16 @@ export async function registerApiRoutes(
   app.get<{ Params: { id: string; jobId: string } }>(
     "/api/projects/:id/jobs/:jobId",
     async (req) => {
-      return store.getJob(req.params.id, req.params.jobId);
+      const job = await store.getJob(req.params.id, req.params.jobId);
+      if (job.status === "AWAITING_APPROVAL") {
+        const continuityContext = await resolveJobContinuityContext(
+          { store, ideaStore },
+          req.params.id,
+          job
+        );
+        return { ...job, continuityContext };
+      }
+      return job;
     }
   );
 
@@ -881,7 +912,7 @@ export async function registerApiRoutes(
     }
   );
 
-  // === 7. 媒體串流（支援 HTTP Range，供瀏覽器拖拉播片與 Windows AGY 下載）===
+  // === 7. 媒體串流（支援 HTTP Range，供瀏覽器拖拉播片與遠端 Agent 下載）===
   app.get<{ Params: { id: string; "*": string } }>(
     "/api/projects/:id/media/*",
     async (req, reply) => {

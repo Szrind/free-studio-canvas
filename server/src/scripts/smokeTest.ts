@@ -2,17 +2,23 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { StoryboardPayload } from "@studio/shared";
+import type { JobContinuityContext, JobRecord, StoryboardPayload } from "@studio/shared";
 import { createAppServer } from "../index.js";
 import { sanitizeClientErrorMessage } from "../core/errorSanitize.js";
+import {
+  analyzeLighting,
+  formatApprovalContinuityLines,
+  sanitizeSafeThumbUrl,
+} from "../core/continuityResolver.js";
 import { isBlockedIp, resolveSafeRedirectChain } from "../core/externalUrlGuard.js";
 import { runMediaTool } from "../core/execTool.js";
 import { StudioEventBus } from "../core/eventBus.js";
 import { IdeaStore } from "../core/ideaStore.js";
 import { IdeaContextCompiler } from "../core/ideaContextCompiler.js";
+import { TelegramNotifier } from "../core/telegramNotifier.js";
 
 /**
- * Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭預覽庫 + Phase 5 進階製片三件套 端對端自動化驗收測試（19 項全程零扣費）
+ * Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭預覽庫 + Phase 5 進階製片三件套 + 連戲預覽 端對端自動化驗收測試（20 項全程零扣費）
  * 驗證：健康檢查、四層目錄建立、樂觀鎖衝突 (409)、FFmpeg 多場景拉片+2x2拼圖、一鍵轉畫布、
  * Streamable HTTP MCP 26 工具、扣費審核閘門 (AWAITING_APPROVAL)、核准產片、想法演變全流程、
  * 防白屏靜態真 404、多集數子畫布、想法演變 MCP、成片審片流與 Telegram 測試推播、電影風格庫與雙引擎自動注入、
@@ -285,7 +291,7 @@ async function main() {
     };
     assert.equal(typeof veniceSt.configured, "boolean");
     assert.ok(veniceSt.baseUrl.startsWith("http"), "Venice 狀態端點應回傳合法 baseUrl");
-    console.log("[E2E] 1/19 Health, Presets & Venice Status 通過");
+    console.log("[E2E] 1/20 Health, Presets & Venice Status 通過");
 
     // 2. 建立專案並驗證四層結構
     const created = await fetch(`${address}/api/projects`, {
@@ -302,7 +308,7 @@ async function main() {
     for (const dirPath of Object.values(created.manifest.directories)) {
       await fs.access(dirPath);
     }
-    console.log(`[E2E] 2/19 專案建立與四層目錄驗證通過 (${projectId})`);
+    console.log(`[E2E] 2/20 專案建立與四層目錄驗證通過 (${projectId})`);
 
     // 3. 樂觀鎖衝突測試
     const conflictRes = await fetch(`${address}/api/projects/${projectId}/canvas`, {
@@ -313,7 +319,7 @@ async function main() {
     assert.equal(conflictRes.status, 409, "過期 revision 必須回傳 409 REVISION_CONFLICT");
     const conflictBody = (await conflictRes.json()) as { error: { code: string } };
     assert.equal(conflictBody.error.code, "REVISION_CONFLICT");
-    console.log("[E2E] 3/19 樂觀鎖 expectedRevision 衝突防護通過");
+    console.log("[E2E] 3/20 樂觀鎖 expectedRevision 衝突防護通過");
 
     // 4a. SSRF 防護驗證：禁止非 http(s) scheme、loopback、RFC1918 私網與雲端中繼資料 IP
     for (const blockedUrl of [
@@ -369,7 +375,7 @@ async function main() {
     assert.ok(analysis.contactSheets.length >= 1, "應產出至少 1 張 2x2 拼圖");
     assert.ok(analysis.audioTrackPath, "應分離出音軌 WAV");
     await fs.access(analysis.contactSheets[0].filePath);
-    console.log(`[E2E] 4/19 FFmpeg 拉片拆解通過（切出 ${analysis.shots.length} 鏡 ＋ 2x2 拼圖 ＋ WAV 音軌）`);
+    console.log(`[E2E] 4/20 FFmpeg 拉片拆解通過（切出 ${analysis.shots.length} 鏡 ＋ 2x2 拼圖 ＋ WAV 音軌）`);
 
     // 5. 一鍵轉畫布
     const built = await fetch(
@@ -387,7 +393,7 @@ async function main() {
     assert.equal(built.revision, 2);
     const vidNodeId = built.createdNodeIds.find((id) => id.startsWith("node_vid_"));
     assert.ok(vidNodeId, "應建立影片生成節點");
-    console.log(`[E2E] 5/19 一鍵轉畫布通過（新增 ${built.createdNodeIds.length} 個節點）`);
+    console.log(`[E2E] 5/20 一鍵轉畫布通過（新增 ${built.createdNodeIds.length} 個節點）`);
 
     // 6. Streamable HTTP MCP 實測（initialize + tools/list + tools/call run_node 觸發人工審核閘門）
     const mcpHeaders = {
@@ -495,7 +501,7 @@ async function main() {
     };
     assert.equal(runResult.approvalRequired, true);
     assert.equal(runResult.status, "AWAITING_APPROVAL");
-    console.log(`[E2E] 6/19 Streamable HTTP MCP 26 工具與扣費審核閘門攔截通過 (jobId=${runResult.jobId})`);
+    console.log(`[E2E] 6/20 Streamable HTTP MCP 26 工具與扣費審核閘門攔截通過 (jobId=${runResult.jobId})`);
 
     // 7. 模擬使用者在瀏覽器核准扣費 → 等待產出真實 take_1.mp4 → 驗證 manifest 落盤
     await fetch(`${address}/api/projects/${projectId}/jobs/${runResult.jobId}/approve`, {
@@ -515,9 +521,9 @@ async function main() {
     }
     assert.equal(jobStatus, "SUCCEEDED", `任務應成功落盤，目前狀態：${jobStatus}`);
     await fs.access(outputPath);
-    console.log(`[E2E] 7/19 瀏覽器核准 → Mock FFmpeg 真實產片落盤通過 (${outputPath})`);
+    console.log(`[E2E] 7/20 瀏覽器核准 → Mock FFmpeg 真實產片落盤通過 (${outputPath})`);
 
-    // === Phase 4A 想法演變與防白屏靜態驗收（8/19 - 11/19，全程零扣費）===
+    // === Phase 4A 想法演變與防白屏靜態驗收（8/20 - 11/20，全程零扣費）===
     // 8. 雙引擎零 LLM 狀態探測 ＋ 匯入 Renoise 素材表 ＋ 想法演變跳關生成分鏡 ＋ 路徑穿越/字數硬上限
     const agentsRes = (await fetch(`${address}/api/agents/status`).then((r) => r.json())) as {
       agents: Array<{ engineId: string; status: string }>;
@@ -616,7 +622,7 @@ async function main() {
       shots1[0].matchedAssets.some((a) => a.assetCode === "C01" && a.bindStatus === "bound_material"),
       "應確定性自動綁定 C01 @material"
     );
-    console.log("[E2E] 8/19 想法演變跳關分鏡、SH01 命名、@material 綁定與字數/路徑護欄通過");
+    console.log("[E2E] 8/20 想法演變跳關分鏡、SH01 命名、@material 綁定與字數/路徑護欄通過");
 
     // 9. 鎖定鏡硬隔離 ＋ 3-Way 合併衝突偵測
     const lockShotId = shots1[1].shotId;
@@ -722,7 +728,7 @@ async function main() {
     );
     assert.equal(forceApply.status, 200, "明確確認覆蓋後應成功採納提案");
     assert.ok(lockPatchRes.meta.revision > 0);
-    console.log("[E2E] 9/19 鎖定鏡硬攔截與 Shot 級 3-Way 合併衝突防護通過");
+    console.log("[E2E] 9/20 鎖定鏡硬攔截與 Shot 級 3-Way 合併衝突防護通過");
 
     // 10. Stage 4 逐 Clip 獨立編譯 ＋ {{ASSET:...}} 零殘留展開 ＋ 0-Token Rebind ＋ 血統防重複展開畫布
     const prmRunRes = (await fetch(
@@ -829,12 +835,12 @@ async function main() {
       "up_to_date",
       "展開後 canvas-sync-status 必須回報 up_to_date 防重複展開"
     );
-    console.log("[E2E] 10/19 Stage 4 編譯、0-Token Rebind、血統防重複展開畫布通過");
+    console.log("[E2E] 10/20 Stage 4 編譯、0-Token Rebind、血統防重複展開畫布通過");
 
     // 11. 靜態防白屏檢查（/assets/ 不存在檔案必回真 404，絕不回傳 200 index.html）
     const fakeChunkRes = await fetch(`${address}/assets/nonexistent-chunk-abc123.js`);
     assert.equal(fakeChunkRes.status, 404, "過期 chunk 請求必須回真 404 防白屏死機");
-    console.log("[E2E] 11/19 防部署白屏靜態資源真 404 驗證通過");
+    console.log("[E2E] 11/20 防部署白屏靜態資源真 404 驗證通過");
 
     // 12. 單專案多集數（子集）獨立子畫布 CRUD、隔離、指定集數展開與防刪預設集數
     const epList0 = (await fetch(`${address}/api/projects/${projectId}/episodes`).then((r) =>
@@ -944,9 +950,9 @@ async function main() {
     assert.equal(delEp2Res.status, 200);
     const delEp2Body = (await delEp2Res.json()) as { episodes: unknown[] };
     assert.equal(delEp2Body.episodes.length, 1);
-    console.log("[E2E] 12/19 單專案多集數子畫布隔離、改名、指定展開與刪除防護通過");
+    console.log("[E2E] 12/20 單專案多集數子畫布隔離、改名、指定展開與刪除防護通過");
 
-    // === Phase 4B 專屬驗收（13/19 - 14/19，全程零扣費）===
+    // === Phase 4B 專屬驗收（13/20 - 14/20，全程零扣費）===
     // 13. 透過 Streamable HTTP /mcp 完整實測新增的 6 支想法演變 MCP 工具＋跨 Clip 搬移拆段與鎖定鏡硬保護
     const mcpCreated = await callMcpTool<{ meta: { ideaId: string; revision: number } }>(
       "create_idea",
@@ -1159,7 +1165,7 @@ async function main() {
     assert.deepEqual(mcpExportRes.data.exportedClipIds, [mcpCompiledClipId]);
     assert.ok(mcpExportRes.data.createdNodeIds.length >= 3, "應至少建立 prompt/video/result 節點");
     console.log(
-      "[E2E] 13/19 6 支想法演變 MCP 工具（含 addClip/跨段搬移/鎖定鏡拒搬/刪空段/展開畫布）全數通過"
+      "[E2E] 13/20 6 支想法演變 MCP 工具（含 addClip/跨段搬移/鎖定鏡拒搬/刪空段/展開畫布）全數通過"
     );
 
     // 14. 跨集數成片審片流 (/takes) 與 Telegram 零 LLM 測試推播（MOCK 安全零外呼）
@@ -1208,10 +1214,10 @@ async function main() {
       "測試推播訊息應含正確專案深層連結"
     );
     console.log(
-      "[E2E] 14/19 跨集數成片審片流 (/takes) 與 Telegram 測試推播（MOCK 安全零外呼）通過"
+      "[E2E] 14/20 跨集數成片審片流 (/takes) 與 Telegram 測試推播（MOCK 安全零外呼）通過"
     );
 
-    // === 電影風格 × 鏡頭語言視覺預覽庫全鏈路驗收（15/19 - 16/19，全程零扣費）===
+    // === 電影風格 × 鏡頭語言視覺預覽庫全鏈路驗收（15/20 - 16/20，全程零扣費）===
     // 15. 電影風格與鏡頭語言 REST API ＋ 自訂風格 CRUD ＋ 鋪上畫布
     const styleLibRes = await fetch(`${address}/api/styles`);
     assert.equal(styleLibRes.status, 200);
@@ -1398,7 +1404,7 @@ async function main() {
       !delCustomBody.customFilmLooks.some((l) => l.id === customLookId),
       "刪除後 customFilmLooks 應不再包含該自訂風格"
     );
-    console.log("[E2E] 15/19 電影風格與鏡頭語言 REST API、自訂風格 CRUD 與鋪上畫布通過");
+    console.log("[E2E] 15/20 電影風格與鏡頭語言 REST API、自訂風格 CRUD 與鋪上畫布通過");
 
     // 16. MCP list_style_presets / set_project_style ＋ get_project_state/get_idea_bundle 透出 ＋ IdeaContextCompiler 雙引擎注入驗證
     const mcpStyleList = await callMcpTool<{
@@ -1512,10 +1518,10 @@ async function main() {
       "Stage 4 單 Clip 編譯上下文必須同樣注入動漫風格、媒介覆蓋與鎖定鏡頭語言"
     );
     console.log(
-      "[E2E] 16/19 MCP list_style_presets/set_project_style ＋ IdeaContextCompiler 雙引擎全鏈路注入驗證通過"
+      "[E2E] 16/20 MCP list_style_presets/set_project_style ＋ IdeaContextCompiler 雙引擎全鏈路注入驗證通過"
     );
 
-    // === Phase 5 進階製片三件套端對端驗收（17/19 - 19/19，全程 PROVIDER_MODE=mock 零扣費）===
+    // === Phase 5 進階製片三件套端對端驗收（17/20 - 19/20，全程 PROVIDER_MODE=mock 零扣費）===
     const unwrapObj = <T>(raw: unknown, key: string): T => {
       if (raw && typeof raw === "object" && key in (raw as Record<string, unknown>)) {
         const inner = (raw as Record<string, unknown>)[key];
@@ -1737,7 +1743,7 @@ async function main() {
     assert.equal(mcpKfGen.data.generated.length, 1);
     assert.equal(mcpKfGen.data.generated[0].keyframe.aspectRatio, "9:16");
     console.log(
-      "[E2E] 17/19 分鏡首幀牆（16:9 & 9:16 報價/生成/切換選圖/鋪上畫布/MCP generate_shot_keyframes）通過"
+      "[E2E] 17/20 分鏡首幀牆（16:9 & 9:16 報價/生成/切換選圖/鋪上畫布/MCP generate_shot_keyframes）通過"
     );
 
     // 18. FFmpeg 單集串片（2 段真實 mock 影片測 fade_black 與 crossfade、HTTP 200 讀取、列出與刪除、MCP 工具）
@@ -1891,7 +1897,7 @@ async function main() {
       "未刪除之成片應持續保留"
     );
     console.log(
-      "[E2E] 18/19 FFmpeg 零扣費單集串片（fade_black & crossfade、MP4 HTTP 200、列出/刪除、MCP 工具）通過"
+      "[E2E] 18/20 FFmpeg 零扣費單集串片（fade_black & crossfade、MP4 HTTP 200、列出/刪除、MCP 工具）通過"
     );
 
     // 19. Renoise subjects 查詢與建立、雙庫混選（Renoise Subject ＋ VPS 本地資產）3:4 合圖報價/生成/入庫/上畫布、MCP 工具
@@ -2139,11 +2145,540 @@ async function main() {
     assert.equal(mcpCompRun.data.composite.aspectRatio, "3:4");
     assert.equal(mcpCompRun.data.composite.assetId, mcpCompRun.data.asset.assetId);
     console.log(
-      "[E2E] 19/19 Renoise subjects、雙庫 3:4 合圖減負（報價/生成/入庫/上畫布）與 MCP 工具通過"
+      "[E2E] 19/20 Renoise subjects、雙庫 3:4 合圖減負（報價/生成/入庫/上畫布）與 MCP 工具通過"
+    );
+
+    // 20. 零費用「前後兩鏡連戲預覽（Prev / Current / Next Continuity Strip）」與 Telegram 核准通知摘要驗證
+    // 20a. 安全縮圖白名單過濾器、光影解析邊界與單點 "." 路徑防護單元驗證
+    assert.equal(
+      sanitizeSafeThumbUrl("/api/projects/p1/media/shot1_thumb.jpg", "p1"),
+      "/api/projects/p1/media/shot1_thumb.jpg"
+    );
+    assert.equal(
+      sanitizeSafeThumbUrl("https://cdn.example.com/frames/shot01.webp", "p1"),
+      "https://cdn.example.com/frames/shot01.webp",
+      "合法無帳密外部靜態點陣圖應放行"
+    );
+    for (const unsafeThumb of [
+      "/api/projects/p1/media/take_1.mp4",
+      "/api/projects/p1/media/take_1.mp%34",
+      "/api/projects/p1/media/take_1.%6d%70%34",
+      "/api/projects/other_proj/media/secret.png",
+      "/api/projects/p1/media/raw_clip_no_ext",
+      "/api/projects/p1/media/diagram.svg",
+      "/api/projects/p1/events",
+      "/api/projects/p1/media/../../.env",
+      "/api/projects/p1/media/sub/%2e%2e/secret.png",
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+      "file:///etc/passwd",
+      "//evil.example/shot.png",
+      "https://user:pass@example.com/shot.png",
+      "https://cdn.example.com/xss.svg",
+    ]) {
+      assert.equal(
+        sanitizeSafeThumbUrl(unsafeThumb, "p1"),
+        undefined,
+        `縮圖安全白名單必須攔截危險／跨案／非點陣圖網址：${unsafeThumb}`
+      );
+    }
+    assert.equal(analyzeLighting("不要白天陽光，深夜暴雨月光照在青石板").timeOfDay, "night", "否定詞『不要白天』不可誤判成日景");
+    assert.equal(analyzeLighting("no sunlight, midnight neon alley").timeOfDay, "night", "英文否定詞 no sunlight 不可誤判成日景");
+    assert.equal(analyzeLighting("Bright sunny daytime courtyard with clear sunlight").timeOfDay, "day");
+    assert.equal(analyzeLighting("地下室閃爍日光燈，潮濕牆面").timeOfDay, "unknown", "室內『日光燈』不可誤判成日景");
+    assert.equal(analyzeLighting("晴朗夜空下孤燈微亮").timeOfDay, "night", "『晴朗夜空』必須辨識為夜景而非日景");
+    assert.equal(analyzeLighting("無人的深夜街頭冷風吹過").timeOfDay, "night", "『無人的深夜』不可被否定詞誤刪");
+    assert.equal(analyzeLighting("非常晴朗的白天庭院").timeOfDay, "day", "『非常晴朗的白天』不可被否定詞誤刪");
+    assert.equal(analyzeLighting("黃昏夕陽殘陽映照屋瓦").timeOfDay, "golden_hour");
+    assert.equal(analyzeLighting("陰雨濃霧籠罩山道").timeOfDay, "overcast");
+    assert.equal(analyzeLighting("從白天慢慢過渡到深夜").timeOfDay, "unknown", "同時提及日夜時應回 unknown 不誤報");
+
+    // 單點 "." 識別字路徑邊界防護
+    assert.throws(() => store.getProjectDir("."), /無效的 projectId/);
+    assert.throws(() => store.normalizeEpisodeId("."), /無效的 episodeId/);
+    const dotEpRes = await fetch(`${address}/api/projects/${projectId}/canvas?episodeId=.`);
+    assert.equal(dotEpRes.status, 400, "episodeId='.' 必須回傳 400 VALIDATION_ERROR");
+
+    // 20b. 建立獨立 3 鏡測試子集（Shot 1 日景已成片 → Shot 2 夜景待審核 → Shot 3 日景尚未跑）
+    const contEpCreated = (await fetch(`${address}/api/projects/${projectId}/episodes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "EP-Continuity-Test", copyAssetNodes: false }),
+    }).then((r) => r.json())) as { episode: { episodeId: string }; canvas: { revision: number } };
+    const contEpId = contEpCreated.episode.episodeId;
+
+    const patchContRes = await fetch(
+      `${address}/api/projects/${projectId}/canvas?episodeId=${encodeURIComponent(contEpId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: contEpCreated.canvas.revision,
+          episodeId: contEpId,
+          updatedBy: "e2e-continuity",
+          upsertNodes: [
+            {
+              id: "cont_p1",
+              type: "prompt",
+              position: { x: 100, y: 100 },
+              data: {
+                label: "Shot 1 提示詞",
+                content: "晴朗白天陽光灑落古宅庭院，青衫角色緩步走過石橋",
+                sourceTag: "手動微調",
+                shotIndex: 1,
+                history: [],
+              },
+            },
+            {
+              id: "cont_v1",
+              type: "video_gen",
+              position: { x: 420, y: 100 },
+              data: {
+                label: "Shot 1 影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+            {
+              id: "cont_p2",
+              type: "prompt",
+              position: { x: 100, y: 420 },
+              data: {
+                label: "Shot 2 提示詞",
+                content: "深夜暴雨黑夜，冷藍月光照在屋簷滴水與青銅鈴上",
+                sourceTag: "手動微調",
+                shotIndex: 2,
+                history: [],
+              },
+            },
+            {
+              id: "cont_v2",
+              type: "video_gen",
+              position: { x: 420, y: 420 },
+              data: {
+                label: "Shot 2 影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+            {
+              id: "cont_p3",
+              type: "prompt",
+              position: { x: 100, y: 740 },
+              data: {
+                label: "Shot 3 提示詞",
+                content: "正午烈日陽光下，主角推開庭院大門望向長街",
+                sourceTag: "手動微調",
+                shotIndex: 3,
+                history: [],
+              },
+            },
+            {
+              id: "cont_v3",
+              type: "video_gen",
+              position: { x: 420, y: 740 },
+              data: {
+                label: "Shot 3 影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+          ],
+          upsertEdges: [
+            { id: "cont_e1", source: "cont_p1", target: "cont_v1", targetHandle: "prompt" },
+            { id: "cont_e2", source: "cont_p2", target: "cont_v2", targetHandle: "prompt" },
+            { id: "cont_e3", source: "cont_p3", target: "cont_v3", targetHandle: "prompt" },
+          ],
+        }),
+      }
+    );
+    assert.equal(patchContRes.status, 200, "建立連戲測試 3 鏡畫布應成功");
+
+    // 先執行並完成 Shot 1，使其擁有真實靜態縮圖 (take_1_thumb.jpg)
+    const runShot1 = (await fetch(
+      `${address}/api/projects/${projectId}/nodes/cont_v1/run`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ episodeId: contEpId, autoApproveFromUi: true, requestedBy: "e2e-cont" }),
+      }
+    ).then((r) => r.json())) as { job?: { jobId: string } };
+    assert.ok(runShot1.job?.jobId);
+    let shot1Status = "QUEUED";
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      const j = (await fetch(`${address}/api/projects/${projectId}/jobs/${runShot1.job.jobId}`).then((r) => r.json())) as { status: string };
+      shot1Status = j.status;
+      if (shot1Status === "SUCCEEDED" || shot1Status === "FAILED") break;
+    }
+    assert.equal(shot1Status, "SUCCEEDED", "Shot 1 Mock 生成應成功並產出縮圖");
+
+    // 送出外部 Agent 請求執行 Shot 2 → 進入 AWAITING_APPROVAL（零扣費）
+    const runShot2Res = await fetch(
+      `${address}/api/projects/${projectId}/nodes/cont_v2/run`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ episodeId: contEpId, autoApproveFromUi: false, requestedBy: "e2e-agent" }),
+      }
+    );
+    assert.equal(runShot2Res.status, 202, "外部 Agent 執行 Shot 2 應進入 202 待核准佇列");
+    const runShot2Body = (await runShot2Res.json()) as {
+      job: {
+        jobId: string;
+        continuityContext?: {
+          source: string;
+          lightingShiftWarning: boolean;
+          prev?: { nodeId?: string; status: string; thumbUrl?: string; timeOfDay?: string; promptSummary: string } | null;
+          current?: { nodeId?: string; status: string; timeOfDay?: string } | null;
+          next?: { nodeId?: string; status: string; timeOfDay?: string; promptSummary: string } | null;
+        };
+      };
+    };
+    const contJobId = runShot2Body.job.jobId;
+    assert.ok(runShot2Body.job.continuityContext, "202 回應應附帶 continuityContext");
+
+    // 查詢 /state 與單筆 /jobs/:jobId 與 MCP get_job_status
+    const contState = (await fetch(
+      `${address}/api/projects/${projectId}/state?episodeId=${encodeURIComponent(contEpId)}`
+    ).then((r) => r.json())) as {
+      pendingApprovals: Array<JobRecord & { continuityContext?: JobContinuityContext }>;
+    };
+    const pendingShot2 = contState.pendingApprovals.find((j) => j.jobId === contJobId);
+    assert.ok(pendingShot2?.continuityContext, "GET /state pendingApprovals 必須附帶 continuityContext");
+    const cc = pendingShot2.continuityContext;
+    assert.equal(cc.source, "replication");
+    assert.equal(cc.prev?.nodeId, "cont_v1", "上一鏡必須指向 Shot 1 (cont_v1)");
+    assert.equal(cc.prev?.status, "rendered", "已跑完之上一鏡狀態應為 rendered");
+    assert.equal(cc.prev?.timeOfDay, "day", "上一鏡應辨識為日景");
+    assert.ok(cc.prev?.thumbUrl && !cc.prev.thumbUrl.endsWith(".mp4"), "上一鏡必須帶靜態縮圖 URL（絕非 .mp4）");
+    const prevThumbFetch = await fetch(`${address}${cc.prev.thumbUrl}`);
+    assert.equal(prevThumbFetch.status, 200, "上一鏡縮圖必須可經 HTTP 200 讀取");
+    assert.equal(cc.current?.nodeId, "cont_v2");
+    assert.equal(cc.current?.timeOfDay, "night", "本鏡應辨識為夜景");
+    assert.equal(cc.next?.nodeId, "cont_v3", "下一鏡必須指向 Shot 3 (cont_v3)");
+    assert.equal(cc.next?.timeOfDay, "day", "下一鏡應辨識為日景");
+    assert.equal(cc.lightingShiftWarning, true, "日景 ↔ 夜景相鄰切換必須觸發 lightingShiftWarning");
+
+    const mcpJobStatus = await callMcpTool<{
+      jobId: string;
+      continuityContext?: { prev?: { nodeId?: string }; next?: { nodeId?: string }; lightingShiftWarning?: boolean };
+    }>("get_job_status", { projectId, jobId: contJobId });
+    assert.equal(mcpJobStatus.isError, false);
+    assert.equal(mcpJobStatus.data.continuityContext?.prev?.nodeId, "cont_v1");
+    assert.equal(mcpJobStatus.data.continuityContext?.next?.nodeId, "cont_v3");
+    assert.equal(mcpJobStatus.data.continuityContext?.lightingShiftWarning, true);
+
+    // 嚴格驗證：磁碟上 jobs/<jobId>.json 不可寫入 continuityContext（零污染持久化）
+    const jobDiskPath = path.join(store.getProjectPaths(projectId).jobsRoot, `${contJobId}.json`);
+    const persistedJobRaw = JSON.parse(await fs.readFile(jobDiskPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    assert.equal(
+      "continuityContext" in persistedJobRaw,
+      false,
+      "磁碟持久化 job JSON 絕不可被臨時 continuityContext 污染"
+    );
+
+    // 容錯驗證：即使磁碟舊檔被手動塞入無效 continuityContext，讀取端 getJob/listJobs 也應剝除且正常回傳
+    await fs.writeFile(
+      jobDiskPath,
+      JSON.stringify({ ...persistedJobRaw, continuityContext: { corrupted: true } }, null, 2),
+      "utf8"
+    );
+    const recoveredJob = await store.getJob(projectId, contJobId);
+    assert.equal(
+      recoveredJob.continuityContext,
+      undefined,
+      "getJob 讀取磁碟時應剝除任何殘留的 continuityContext"
+    );
+    await fs.writeFile(jobDiskPath, JSON.stringify(persistedJobRaw, null, 2), "utf8");
+
+    // 20c. 驗證 Telegram 核准通知訊息包含前後鏡簡短摘要、日夜連戲提醒、無第四參數回退、總長控管與錯誤脫敏
+    const notifierProbe = new TelegramNotifier(
+      store,
+      new StudioEventBus(),
+      new IdeaStore(store, new StudioEventBus())
+    );
+    const tgMsg = notifierProbe.buildEventMessage(
+      {
+        type: "job.awaiting_approval",
+        projectId,
+        timestamp: new Date().toISOString(),
+        payload: { job: pendingShot2 },
+      },
+      "連戲測試專案",
+      "https://studio.example.test",
+      cc
+    );
+    assert.ok(tgMsg && tgMsg.includes("◀ 上一鏡"), "Telegram 核准通知應含上一鏡摘要");
+    assert.ok(tgMsg.includes("▶ 下一鏡"), "Telegram 核准通知應含下一鏡摘要");
+    assert.ok(tgMsg.includes("連戲提醒"), "Telegram 核准通知在日夜切換時應含連戲提醒");
+    assert.ok(formatApprovalContinuityLines(cc).length === 3);
+
+    // 省略第 4 參數時應從 payload.job.continuityContext 回退讀取
+    const tgFallbackMsg = notifierProbe.buildEventMessage(
+      {
+        type: "job.awaiting_approval",
+        projectId,
+        timestamp: new Date().toISOString(),
+        payload: { job: pendingShot2 },
+      },
+      "連戲測試專案",
+      "https://studio.example.test"
+    );
+    assert.ok(
+      tgFallbackMsg && tgFallbackMsg.includes("◀ 上一鏡") && tgFallbackMsg.includes("▶ 下一鏡"),
+      "省略 continuity 參數時應自動回退讀取 payload.job.continuityContext"
+    );
+
+    // 超長 tag/label 與 job.failed 錯誤路徑脫敏驗證
+    const longLineMsg = notifierProbe.buildEventMessage(
+      {
+        type: "job.awaiting_approval",
+        projectId,
+        timestamp: new Date().toISOString(),
+        payload: { job: pendingShot2 },
+      },
+      "P".repeat(200),
+      "https://studio.example.test",
+      {
+        ...cc,
+        prev: cc.prev
+          ? { ...cc.prev, shotNumber: `SH_${"X".repeat(200)}\nINJECT`, lightingHint: "L".repeat(120) }
+          : null,
+      }
+    );
+    assert.ok(longLineMsg && longLineMsg.length <= 1800, "通知總長度必須嚴格控管 <= 1800 字元");
+    assert.ok(longLineMsg.includes("👉 開啟審核：https://studio.example.test"), "截斷時必須保留末尾審核深層連結");
+    assert.ok(!longLineMsg.includes("\nINJECT"), "tag 內換行字元必須被清理");
+
+    const failedMsg = notifierProbe.buildEventMessage(
+      {
+        type: "job.failed",
+        projectId,
+        timestamp: new Date().toISOString(),
+        payload: {
+          job: {
+            provider: "venice",
+            modelId: "demo",
+            error: `failed reading ${tmpData}/secret.txt Bearer SuperSecretTok99`,
+          },
+        },
+      },
+      "連戲測試專案",
+      "https://studio.example.test"
+    );
+    assert.ok(
+      failedMsg && !failedMsg.includes(tmpData) && !failedMsg.includes("SuperSecretTok99"),
+      "job.failed 推播錯誤文字必須經脫敏過濾本機路徑與憑證"
+    );
+
+    // 20d. 驗證 Idea Evolution 分鏡來源（source: "storyboard"）硬斷言：跨畫布拉取相鄰 Clip 摘要與首幀縮圖
+    const ideaCanvasNow = (await fetch(`${address}/api/projects/${projectId}/canvas`).then((r) =>
+      r.json()
+    )) as {
+      nodes: Array<{
+        id: string;
+        type: string;
+        data: { originMeta?: { ideaId?: string; clipId?: string } };
+      }>;
+    };
+    const ideaVideoNode = ideaCanvasNow.nodes.find(
+      (n) => n.type === "video_gen" && n.data.originMeta?.ideaId === mcpIdeaId
+    );
+    assert.ok(ideaVideoNode, "預設畫布必須存在由想法演變展開的 video_gen 節點（不可靜默跳過）");
+    const ideaRunRes = await fetch(
+      `${address}/api/projects/${projectId}/nodes/${encodeURIComponent(ideaVideoNode.id)}/run`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoApproveFromUi: false, requestedBy: "e2e-idea-cont" }),
+      }
+    );
+    assert.equal(ideaRunRes.status, 202);
+    const ideaRunBody = (await ideaRunRes.json()) as {
+      job: { jobId: string; continuityContext?: JobContinuityContext };
+    };
+    const ideaCc = ideaRunBody.job.continuityContext;
+    assert.ok(ideaCc, "想法演變待審核任務必須回傳 continuityContext");
+    assert.equal(ideaCc.source, "storyboard", "來自想法演變之節點必須識別為 storyboard 連戲來源");
+    assert.ok(ideaCc.current?.clipId, "current 必須標示對應 clipId");
+    assert.ok(
+      ideaCc.current?.thumbUrl && !ideaCc.current.thumbUrl.endsWith(".mp4"),
+      "第 17 步已生成首幀之分鏡段應帶靜態首幀縮圖"
+    );
+    const ideaKfThumbFetch = await fetch(`${address}${ideaCc.current.thumbUrl}`);
+    assert.equal(ideaKfThumbFetch.status, 200, "分鏡首幀縮圖必須可經 HTTP 200 讀取");
+    assert.ok(
+      ideaCc.next?.clipId && ideaCc.next.clipId !== ideaCc.current.clipId,
+      "跨畫布相鄰下一段 Clip 必須被解析出來"
+    );
+    assert.ok(
+      ideaCc.next.promptSummary.length > 0,
+      "相鄰下一段 Clip 即使尚未展開畫布也必須附帶分鏡文字摘要"
+    );
+
+    // 20e. 驗證 canvas_chain 顯式連邊串接（含自環邊防護）與 MCP get_project_state 附掛 continuityContext
+    const chainEpCreated = (await fetch(`${address}/api/projects/${projectId}/episodes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "EP-Chain-Test", copyAssetNodes: false }),
+    }).then((r) => r.json())) as { episode: { episodeId: string }; canvas: { revision: number } };
+    const chainEpId = chainEpCreated.episode.episodeId;
+
+    const patchChainRes = await fetch(
+      `${address}/api/projects/${projectId}/canvas?episodeId=${encodeURIComponent(chainEpId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: chainEpCreated.canvas.revision,
+          episodeId: chainEpId,
+          updatedBy: "e2e-chain",
+          upsertNodes: [
+            {
+              id: "chain_p1",
+              type: "prompt",
+              position: { x: 40, y: 100 },
+              data: {
+                label: "前段詞",
+                content: "正午陽光灑滿河岸碼頭",
+                sourceTag: "手動微調",
+                history: [],
+              },
+            },
+            {
+              id: "chain_v1",
+              type: "video_gen",
+              position: { x: 260, y: 100 },
+              data: {
+                label: "前段影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+            {
+              id: "chain_res1",
+              type: "result",
+              position: { x: 480, y: 100 },
+              data: { label: "前段版本櫃", selectedTakeId: null, takes: [] },
+            },
+            {
+              id: "chain_p2",
+              type: "prompt",
+              position: { x: 700, y: 100 },
+              data: {
+                label: "中段詞",
+                content: "深夜黑夜燈火熄滅的河岸",
+                sourceTag: "手動微調",
+                history: [],
+              },
+            },
+            {
+              id: "chain_v2",
+              type: "video_gen",
+              position: { x: 920, y: 100 },
+              data: {
+                label: "中段影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+            {
+              id: "chain_res2",
+              type: "result",
+              position: { x: 1140, y: 100 },
+              data: { label: "中段版本櫃", selectedTakeId: null, takes: [] },
+            },
+            {
+              id: "chain_p3",
+              type: "prompt",
+              position: { x: 1360, y: 100 },
+              data: {
+                label: "後段詞",
+                content: "晴朗白天微風吹拂船帆",
+                sourceTag: "手動微調",
+                history: [],
+              },
+            },
+            {
+              id: "chain_v3",
+              type: "video_gen",
+              position: { x: 1580, y: 100 },
+              data: {
+                label: "後段影片",
+                provider: "venice",
+                presetId: "venice.happywan_r2v",
+                params: { duration: "5s", resolution: "480p", aspect_ratio: "21:9" },
+              },
+            },
+          ],
+          upsertEdges: [
+            { id: "ce_p1", source: "chain_p1", target: "chain_v1", targetHandle: "prompt" },
+            { id: "ce_r1", source: "chain_v1", target: "chain_res1", targetHandle: "takes_in" },
+            { id: "ce_link12", source: "chain_res1", target: "chain_v2", targetHandle: "first_frame" },
+            { id: "ce_selfloop", source: "chain_v2", target: "chain_v2", targetHandle: "ref_images" },
+            { id: "ce_p2", source: "chain_p2", target: "chain_v2", targetHandle: "prompt" },
+            { id: "ce_r2", source: "chain_v2", target: "chain_res2", targetHandle: "takes_in" },
+            { id: "ce_link23", source: "chain_res2", target: "chain_v3", targetHandle: "first_frame" },
+            { id: "ce_p3", source: "chain_p3", target: "chain_v3", targetHandle: "prompt" },
+          ],
+        }),
+      }
+    );
+    assert.equal(patchChainRes.status, 200, "建立顯式串接鏈測試畫布應成功");
+
+    const chainRun2Res = await fetch(
+      `${address}/api/projects/${projectId}/nodes/chain_v2/run`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ episodeId: chainEpId, autoApproveFromUi: false, requestedBy: "e2e-chain" }),
+      }
+    );
+    assert.equal(chainRun2Res.status, 202);
+    const chainRun2Body = (await chainRun2Res.json()) as {
+      job: { jobId: string; continuityContext?: JobContinuityContext };
+    };
+    const chainCc = chainRun2Body.job.continuityContext;
+    assert.ok(chainCc);
+    assert.equal(chainCc.source, "canvas_chain", "顯式串接鏈必須辨識為 canvas_chain");
+    assert.equal(chainCc.prev?.nodeId, "chain_v1", "顯式上游必須為 chain_v1");
+    assert.equal(chainCc.next?.nodeId, "chain_v3", "顯式下游必須為 chain_v3（且自環邊絕不可選中 chain_v2 自己）");
+    assert.notEqual(chainCc.prev?.nodeId, "chain_v2");
+    assert.notEqual(chainCc.next?.nodeId, "chain_v2");
+    assert.equal(chainCc.lightingShiftWarning, true);
+
+    // 驗證 MCP get_project_state 的 pendingApprovals 同步附帶完整 continuityContext
+    const mcpStateWithPending = await callMcpTool<{
+      pendingApprovals: Array<JobRecord & { continuityContext?: JobContinuityContext }>;
+    }>("get_project_state", { projectId });
+    assert.equal(mcpStateWithPending.isError, false);
+    const mcpFoundCont = mcpStateWithPending.data.pendingApprovals.find(
+      (j) => j.jobId === contJobId
+    );
+    assert.ok(mcpFoundCont?.continuityContext, "MCP get_project_state pendingApprovals 必須附帶 continuityContext");
+    assert.equal(mcpFoundCont.continuityContext.prev?.nodeId, "cont_v1");
+    assert.equal(mcpFoundCont.continuityContext.next?.nodeId, "cont_v3");
+    assert.equal(mcpFoundCont.continuityContext.lightingShiftWarning, true);
+    const mcpFoundChain = mcpStateWithPending.data.pendingApprovals.find(
+      (j) => j.jobId === chainRun2Body.job.jobId
+    );
+    assert.equal(mcpFoundChain?.continuityContext?.source, "canvas_chain");
+
+    console.log(
+      "[E2E] 20/20 前後兩鏡連戲預覽（白名單縮圖／日夜提醒／磁碟零污染／Telegram 鄰鏡與脫敏／storyboard／canvas_chain＋自環防護／MCP state）通過"
     );
 
     console.log(
-      "\n✅ 全部 19 項 Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭庫 + Phase 5 進階製片三件套 端對端驗收測試通過！"
+      "\n✅ 全部 20 項 Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭庫 + Phase 5 進階製片三件套 ＋ 連戲預覽 端對端驗收測試通過！"
     );
   } finally {
     await app.close();

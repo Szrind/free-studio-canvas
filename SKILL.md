@@ -84,7 +84,7 @@ Free Studio Canvas exposes **26 MCP tools** over `/mcp` (Streamable HTTP) and st
 
 ### Five Iron Guardrails (NEVER Violate)
 1. **Optimistic Locking**: Always call `get_canvas` before `upsert_nodes` or `connect_edges` and pass the latest `expectedRevision`. On `409 REVISION_CONFLICT`, re-read and merge — never blind-overwrite user edits.
-2. **Human-in-the-Loop Cost Gate**: Never disable `requireApprovalForPaidRuns` unless the user explicitly asks. When you call `run_node` in `live` mode, it enters `AWAITING_APPROVAL` and notifies the user's phone for one-tap confirmation. Always call `quote_generation` (or `dryRun: true`) before paid generation.
+2. **Human-in-the-Loop Cost Gate**: Never disable `requireApprovalForPaidRuns` unless the user explicitly asks. When you call `run_node` in `live` mode, it enters `AWAITING_APPROVAL` and notifies the user's phone for one-tap confirmation; a zero-cost Prev/Current/Next `continuityContext` preview (static thumbnails + prompt/lighting summaries) is dynamically attached in the mobile/desktop approval cards, Telegram/Webhook notifications, REST `202` response, and MCP `get_project_state` / `get_job_status`. Always call `quote_generation` (or `dryRun: true`) before paid generation.
 3. **Verbatim Prompts & Locked Shots**: Never silently rewrite or "polish" finalized user prompts, and never modify or delete shots marked `approved_locked`.
 4. **Zero Secret Exposure**: Never print, log, or commit `.env`, `STUDIO_AUTH_TOKEN`, `VENICE_API_KEY`, `LLM_API_KEY`, `TELEGRAM_BOT_TOKEN`, or `.renoise-oauth.json`.
 5. **Zero-Cost Verification**: Always verify changes using `PROVIDER_MODE=mock` / `IDEA_AGENT_MODE=mock`, free quote endpoints, `npm run smoke-test`, and `npm run test:mcp-contract`.

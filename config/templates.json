@@ -459,8 +459,8 @@
     {
       "id": "tpl.first_frame_lock_pullout",
       "category": "進階精修 · 換人／鎖站位",
-      "name": "實拍首幀抹人鎖站位 3s 拉遠鏈（HappyWan 核武 SOP）",
-      "summary": "完整落地您的實戰 SOP：先抽站位正確的實拍幀 → Seedream 5.0 Pro Edit 抹除多餘角色 → 結果直連 HappyWan I2V 首幀做 3s 極緩拉遠，站位誤差 0 毫米。",
+      "name": "實拍首幀抹人鎖站位 3s 拉遠鏈（HappyWan I2V 鎖位工作流）",
+      "summary": "零位移接鏡標準工作流：先抽站位正確的實拍幀 → Seedream 5.0 Pro Edit 抹除多餘角色 → 結果直連 HappyWan I2V 首幀做 3s 極緩拉遠，鎖定主角站位與背景結構。",
       "estimatedUsdHint": "~$0.45 全鏈 (修圖+3s 720p)",
       "badge": "零位移接鏡 SOP",
       "accent": "amber",

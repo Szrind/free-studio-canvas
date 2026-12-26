@@ -41,6 +41,7 @@ import { useStudioStore } from "../store";
 import { useIdeaStore, type DisplayModePref } from "../ideaStore";
 import { formatFriendlyModelName, resolveFriendlyModelName } from "../utils/modelDisplay";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
+import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
 import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
 import { TemplateLibraryModal } from "./TemplateLibraryModal";
@@ -501,6 +502,11 @@ export function MobileShell() {
                     <div className="max-h-28 overflow-y-auto whitespace-pre-wrap border border-stroke bg-obsidian p-2.5 text-[11px] text-zinc-200">
                       {job.quoteSnapshot.resolvedPrompt || t("（無提示詞）", "(No prompt)")}
                     </div>
+
+                    <ApprovalContinuityStrip
+                      continuity={job.continuityContext}
+                      fallbackPrompt={job.quoteSnapshot.resolvedPrompt}
+                    />
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button

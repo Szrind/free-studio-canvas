@@ -2,7 +2,10 @@ import React from "react";
 import { ShieldAlert, CheckCircle2, XCircle, X, AlertTriangle } from "lucide-react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
+import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
+import { resolveFriendlyModelName } from "../utils/modelDisplay";
+import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
 
 export function ApprovalModal() {
   const {
@@ -10,12 +13,27 @@ export function ApprovalModal() {
     setApprovalModalOpen,
     currentProjectId,
     pendingApprovals,
+    presets,
     refreshProject,
     pushToast,
   } = useStudioStore();
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const { t } = useI18n();
+
+  React.useEffect(() => {
+    if (!approvalModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        // 若燈箱正在前景開啟，讓燈箱優先處理 Esc，不可連帶誤關本視窗
+        if (useIdeaStore.getState().lightboxImage) return;
+        e.preventDefault();
+        setApprovalModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [approvalModalOpen, setApprovalModalOpen]);
 
   if (!approvalModalOpen || !currentProjectId) return null;
 
@@ -24,8 +42,11 @@ export function ApprovalModal() {
     try {
       await api.approveJob(currentProjectId, jobId);
       await refreshProject(currentProjectId, true);
-      pushToast("success", `已核准任務 ${jobId}，開始執行！`);
-      if (pendingApprovals.length <= 1) {
+      pushToast(
+        "success",
+        t(`已核准任務 ${jobId}，開始執行！`, `Approved job ${jobId} — generation started!`)
+      );
+      if (useStudioStore.getState().pendingApprovals.length === 0) {
         setApprovalModalOpen(false);
       }
     } catch (err) {
@@ -38,9 +59,16 @@ export function ApprovalModal() {
   const handleReject = async (jobId: string) => {
     setBusyId(jobId);
     try {
-      await api.rejectJob(currentProjectId, jobId, "使用者於審核佇列駁回");
+      await api.rejectJob(
+        currentProjectId,
+        jobId,
+        t("使用者於審核佇列駁回", "Rejected by user from approval queue")
+      );
       await refreshProject(currentProjectId, true);
-      pushToast("info", `已駁回任務 ${jobId}（未扣款）`);
+      pushToast(
+        "info",
+        t(`已駁回任務 ${jobId}（未扣款）`, `Rejected job ${jobId} (no charge)`)
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -57,7 +85,7 @@ export function ApprovalModal() {
         onClick={(e) => e.stopPropagation()}
         className="chamfer-card gold-border-glow flex max-h-[90dvh] w-full max-w-2xl flex-col border border-gold-border bg-surface shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-stroke bg-obsidian/70 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-stroke bg-obsidian/70 px-4 sm:px-5 py-3.5">
           <div className="flex items-center gap-2 text-sm font-bold text-ink">
             <ShieldAlert className="h-4 w-4 text-gold" />
             <span>{t("扣費人工核准閘門", "Human Cost-Approval Gate")}</span>
@@ -68,13 +96,15 @@ export function ApprovalModal() {
           <button
             type="button"
             onClick={() => setApprovalModalOpen(false)}
+            title={t("關閉 (Esc)", "Close (Esc)")}
+            aria-label={t("關閉核准視窗", "Close approval dialog")}
             className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-gold-border hover:text-gold transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
           {pendingApprovals.length === 0 ? (
             <div className="py-12 text-center text-sm text-zinc-400">
               {t(
@@ -86,28 +116,40 @@ export function ApprovalModal() {
             pendingApprovals.map((job) => (
               <div
                 key={job.jobId}
-                className="chamfer-card border border-stroke bg-panel p-4 space-y-3 text-xs"
+                className="chamfer-card border border-stroke bg-panel p-3 sm:p-4 space-y-3 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-ink">
-                      節點：{job.nodeId}（{job.modelId}）
+                  <div className="space-y-0.5 min-w-0">
+                    <div
+                      className="font-bold text-ink truncate"
+                      title={`${job.nodeId} · ${job.modelId}`}
+                    >
+                      {t("節點：", "Node: ")}
+                      {job.nodeId}
+                      {t("（", " (")}
+                      {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
+                      {t("）", ")")}
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      發起者：<span className="font-mono-tech text-gold">{job.requestedBy}</span> · 模式：
+                      {t("發起者：", "By: ")}
+                      <span className="font-mono-tech text-gold">{job.requestedBy}</span> ·{" "}
+                      {t("模式：", "Mode: ")}
                       <span className="uppercase font-mono-tech text-zinc-200">
                         {job.providerMode}
                       </span>{" "}
-                      · Job：<span className="font-mono-tech">{job.jobId}</span>
+                      · {t("Job：", "Job: ")}
+                      <span className="font-mono-tech">{job.jobId}</span>
                     </div>
                   </div>
-                  <div className="chamfer-sm border border-gold-border bg-gold/10 px-3 py-1.5 text-right">
+                  <div className="chamfer-sm border border-gold-border bg-gold/10 px-3 py-1.5 text-right shrink-0">
                     <div className="text-[10px] text-zinc-300">
-                      {job.provider === "renoise" ? "預估消耗（Renoise）" : "預估費用（Venice）"}
+                      {job.provider === "renoise"
+                        ? t("預估消耗（Renoise）", "Estimated (Renoise)")
+                        : t("預估費用（Venice）", "Estimated (Venice)")}
                     </div>
                     <div className="font-mono-tech text-sm font-bold text-gold">
                       {job.provider === "renoise" && typeof job.estimatedCredits === "number"
-                        ? `${job.estimatedCredits} 積分`
+                        ? `${job.estimatedCredits} ${t("積分", "pts")}`
                         : `$${job.estimatedUsd.toFixed(4)} USD`}
                     </div>
                   </div>
@@ -125,14 +167,21 @@ export function ApprovalModal() {
                 )}
 
                 <div className="border border-stroke bg-obsidian p-2.5 space-y-1">
-                  <div className="text-[10px] text-zinc-500">原樣提示詞與解析參數：</div>
+                  <div className="text-[10px] text-zinc-500">
+                    {t("原樣提示詞與解析參數：", "Verbatim Prompt & Resolved Parameters:")}
+                  </div>
                   <div className="max-h-28 overflow-y-auto whitespace-pre-wrap text-[11px] text-zinc-200">
-                    {job.quoteSnapshot.resolvedPrompt || "（無提示詞）"}
+                    {job.quoteSnapshot.resolvedPrompt || t("（無提示詞）", "(No prompt)")}
                   </div>
                   <pre className="mt-1 overflow-x-auto font-mono-tech text-[10px] text-zinc-400">
                     {JSON.stringify(job.quoteSnapshot.resolvedParams, null, 2)}
                   </pre>
                 </div>
+
+                <ApprovalContinuityStrip
+                  continuity={job.continuityContext}
+                  fallbackPrompt={job.quoteSnapshot.resolvedPrompt}
+                />
 
                 <div className="flex justify-end gap-2 pt-1">
                   <button

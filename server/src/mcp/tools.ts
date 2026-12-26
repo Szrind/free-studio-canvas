@@ -22,6 +22,10 @@ import {
   RenoiseSubjectKindSchema,
   StudioError,
 } from "@studio/shared";
+import {
+  enrichJobsWithContinuity,
+  resolveJobContinuityContext,
+} from "../core/continuityResolver.js";
 import { sanitizeClientErrorMessage } from "../core/errorSanitize.js";
 import type { ProductionService } from "../core/productionService.js";
 import type { RouteDeps } from "../routes/api.js";
@@ -62,7 +66,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "get_project_state",
-    description: "讀取專案總覽、最新 revision、待審核扣費佇列、執行中任務與 manifest.json",
+    description: "讀取專案總覽、最新 revision、待審核扣費佇列（含零費用前後鏡 continuityContext）、執行中任務與 manifest.json",
     inputSchema: {
       type: "object",
       properties: { projectId: { type: "string" } },
@@ -197,7 +201,7 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "get_job_status",
-    description: "查詢指定任務的執行狀態、進度百分比、審核結果與成品路徑",
+    description: "查詢指定任務的執行狀態、進度百分比、審核結果、成品路徑與待審核前後鏡 continuityContext",
     inputSchema: {
       type: "object",
       properties: {
@@ -676,7 +680,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.3" },
+    { name: "studio-canvas-mcp", version: "0.1.4" },
     { capabilities: { tools: {} } }
   );
 
@@ -742,10 +746,16 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
             store.listAnalyses(projectId),
             store.resolveProjectStyleContext(projectId),
           ]);
+          const pendingApprovals = await enrichJobsWithContinuity(
+            { store, ideaStore },
+            projectId,
+            jobs.filter((j) => j.status === "AWAITING_APPROVAL"),
+            { episodeId: canvas.episodeId, canvas }
+          );
           return okJson({
             project,
             revision: canvas.revision,
-            pendingApprovals: jobs.filter((j) => j.status === "AWAITING_APPROVAL"),
+            pendingApprovals,
             activeJobs: jobs.filter((j) => ["QUEUED", "RUNNING", "DOWNLOADING"].includes(j.status)),
             analysisCount: analyses.length,
             activeStyle,
@@ -959,6 +969,14 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
             .object({ projectId: z.string().min(1), jobId: z.string().min(1) })
             .parse(raw);
           const job = await store.getJob(projectId, jobId);
+          if (job.status === "AWAITING_APPROVAL") {
+            const continuityContext = await resolveJobContinuityContext(
+              { store, ideaStore },
+              projectId,
+              job
+            );
+            return okJson({ ...job, continuityContext });
+          }
           return okJson(job);
         }
 

@@ -262,6 +262,7 @@ export function ReviewRoomModal() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape") {
+        if (useIdeaStore.getState().lightboxImage) return;
         e.preventDefault();
         closeReviewRoom();
         return;

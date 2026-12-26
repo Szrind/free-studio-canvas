@@ -124,7 +124,14 @@ export class IdeaStore {
 
   getIdeaDir(projectId: string, ideaId: string): string {
     const safe = path.basename(ideaId);
-    if (!safe || safe !== ideaId || safe.includes("..")) {
+    if (
+      !safe ||
+      safe !== ideaId ||
+      safe === "." ||
+      safe === ".." ||
+      safe.includes("..") ||
+      /[\\/]/.test(ideaId)
+    ) {
       throw new StudioError("VALIDATION_ERROR", `無效的 ideaId：${ideaId}`, 400);
     }
     return path.join(this.getIdeasRoot(projectId), safe);

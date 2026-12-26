@@ -18,7 +18,7 @@ import {
   applyUiLangToDom,
   loadInitialUiLang,
   type UiLang,
-} from "./i18n";
+} from "./utils/uiLang";
 import {
   api,
   ApiError,
@@ -356,7 +356,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       }
 
       await get().selectProject(targetId, urlEpisode);
-      if (urlApprove) {
+      if (urlApprove && (typeof window === "undefined" || window.innerWidth >= 1024)) {
         set({ approvalModalOpen: true });
       }
     } catch (err) {

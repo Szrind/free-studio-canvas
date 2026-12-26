@@ -37,6 +37,41 @@ export const QuoteResultSchema = z.object({
 });
 export type QuoteResult = z.infer<typeof QuoteResultSchema>;
 
+export const ContinuityTimeOfDaySchema = z.enum([
+  "day",
+  "night",
+  "golden_hour",
+  "overcast",
+  "unknown",
+]);
+export type ContinuityTimeOfDay = z.infer<typeof ContinuityTimeOfDaySchema>;
+
+export const ContinuityShotBriefSchema = z.object({
+  label: z.string(),
+  shotNumber: z.string().optional(),
+  clipId: z.string().optional(),
+  nodeId: z.string().optional(),
+  thumbUrl: z.string().optional(),
+  promptSummary: z.string().default(""),
+  lightingHint: z.string().optional(),
+  timeOfDay: ContinuityTimeOfDaySchema.optional(),
+  status: z
+    .enum(["rendered", "keyframe", "reference", "planned", "pending"])
+    .default("planned"),
+});
+export type ContinuityShotBrief = z.infer<typeof ContinuityShotBriefSchema>;
+
+export const JobContinuityContextSchema = z.object({
+  source: z
+    .enum(["storyboard", "canvas_chain", "replication", "canvas_order", "none"])
+    .default("none"),
+  prev: ContinuityShotBriefSchema.nullable().default(null),
+  current: ContinuityShotBriefSchema.nullable().default(null),
+  next: ContinuityShotBriefSchema.nullable().default(null),
+  lightingShiftWarning: z.boolean().default(false),
+});
+export type JobContinuityContext = z.infer<typeof JobContinuityContextSchema>;
+
 export const JobRecordSchema = z.object({
   jobId: z.string(),
   projectId: z.string(),
@@ -68,6 +103,8 @@ export const JobRecordSchema = z.object({
   approvedAt: z.string().optional(),
   approvedBy: z.string().optional(),
   completedAt: z.string().optional(),
+  /** 動態查詢時附帶的輕量前後鏡連戲預覽（不寫入磁碟持久化 JSON） */
+  continuityContext: JobContinuityContextSchema.optional(),
 });
 export type JobRecord = z.infer<typeof JobRecordSchema>;
 
