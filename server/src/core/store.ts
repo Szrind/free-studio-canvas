@@ -26,6 +26,7 @@ import {
   ProjectMetaSchema,
   ProjectSettings,
   ProjectSettingsSchema,
+  PromptHistoryCameraSnap,
   ResolvedProjectStyleContext,
   StudioError,
   StyleLibraryFile,
@@ -1060,7 +1061,29 @@ export class ProjectStore {
             existing.data.content !== incoming.data.content
           ) {
             const prevHistory = existing.data.history ?? [];
-            const nextVer = prevHistory.length + 1;
+            const nextVer = prevHistory.reduce((m, h) => Math.max(m, h.version), 0) + 1;
+            const cameraSnapshot: PromptHistoryCameraSnap[] = [];
+            for (const edge of current.edges) {
+              if (edge.target !== existing.id) continue;
+              const src = current.nodes.find((n) => n.id === edge.source);
+              if (src?.type !== "camera_motion") continue;
+              const baselineId = src.data.pendingPromptSync
+                ? src.data.appliedCameraStyleId ||
+                  src.data.changeRequest?.fromCameraStyleId ||
+                  src.data.cameraStyleId
+                : src.data.cameraStyleId;
+              cameraSnapshot.push({
+                cameraNodeId: src.id,
+                shotNumber: src.data.shotNumber,
+                timeRangeLabel: src.data.timeRangeLabel,
+                usedByShots:
+                  src.data.usedByShots && src.data.usedByShots.length > 0
+                    ? src.data.usedByShots
+                    : undefined,
+                cameraStyleId: baselineId,
+                label: baselineId === src.data.cameraStyleId ? src.data.label : undefined,
+              });
+            }
             const mergedHistory = [
               ...prevHistory,
               {
@@ -1068,6 +1091,8 @@ export class ProjectStore {
                 savedAt: now,
                 author,
                 content: existing.data.content,
+                reason: req.changeReason?.trim().slice(0, 240) || undefined,
+                cameraSnapshot: cameraSnapshot.length > 0 ? cameraSnapshot : undefined,
               },
             ].slice(-30);
             nodeMap.set(incoming.id, {
@@ -1154,6 +1179,217 @@ export class ProjectStore {
       });
 
       return { canvas: nextCanvas, updatedNodeIds, deletedNodeIds };
+    });
+  }
+
+  /**
+   * 原子還原指定提示詞節點至歷史版本（還原前自動將目前內容與運鏡快照備份至 history，確保 100% 可反悔）
+   */
+  async restorePromptVersion(
+    projectId: string,
+    opts: {
+      expectedRevision: number;
+      episodeId?: string;
+      promptNodeId: string;
+      targetVersion: number;
+      restoreCameraCards?: boolean;
+      updatedBy?: string;
+    }
+  ): Promise<{
+    canvas: CanvasState;
+    restoredVersion: number;
+    backupVersion: number;
+    restoredCameraNodeIds: string[];
+  }> {
+    const ep = this.normalizeEpisodeId(opts.episodeId);
+    const shouldRestoreCams = opts.restoreCameraCards !== false;
+    const styleLib = shouldRestoreCams
+      ? await this.loadStyleLibrary().catch(() => null)
+      : null;
+    const camPresetMap = new Map(
+      (styleLib?.cameraStyles ?? []).map((c) => [c.id, c])
+    );
+
+    return this.withProjectLock(projectId, async () => {
+      const paths = this.getProjectPaths(projectId);
+      const canvasFile = this.getCanvasFilePath(projectId, ep);
+      const current = await this.getCanvas(projectId, ep);
+
+      if (opts.expectedRevision !== current.revision) {
+        throw new StudioError(
+          "REVISION_CONFLICT",
+          `畫布版本衝突（集數 ${ep}）：預期 revision=${opts.expectedRevision}，但目前最新為 revision=${current.revision}，請先重讀畫布後再還原。`,
+          409,
+          {
+            episodeId: ep,
+            expectedRevision: opts.expectedRevision,
+            currentRevision: current.revision,
+          }
+        );
+      }
+
+      const promptNode = current.nodes.find(
+        (n): n is Extract<CanvasNode, { type: "prompt" }> =>
+          n.id === opts.promptNodeId && n.type === "prompt"
+      );
+      if (!promptNode) {
+        throw new StudioError(
+          "NOT_FOUND",
+          `找不到提示詞節點：${opts.promptNodeId}`,
+          404
+        );
+      }
+
+      const history = promptNode.data.history ?? [];
+      const targetEntry = history.find((h) => h.version === opts.targetVersion);
+      if (!targetEntry) {
+        throw new StudioError(
+          "NOT_FOUND",
+          `找不到提示詞歷史版本 v${opts.targetVersion}`,
+          404
+        );
+      }
+
+      const now = new Date().toISOString();
+      const author = opts.updatedBy || "web-ui";
+      const nodeMap = new Map<string, CanvasNode>(
+        current.nodes.map((n) => [n.id, n])
+      );
+
+      // 備份還原前的目前內容＋連入運鏡快照，讓使用者隨時能切回（與 patchCanvas 相同：待改卡保留基準運鏡 ID）
+      const linkedCamIds = new Set<string>();
+      const currentCamSnapshot: PromptHistoryCameraSnap[] = [];
+      for (const edge of current.edges) {
+        if (edge.target !== promptNode.id) continue;
+        const src = nodeMap.get(edge.source);
+        if (src?.type !== "camera_motion") continue;
+        linkedCamIds.add(src.id);
+        const baselineId = src.data.pendingPromptSync
+          ? src.data.appliedCameraStyleId ||
+            src.data.changeRequest?.fromCameraStyleId ||
+            src.data.cameraStyleId
+          : src.data.cameraStyleId;
+        currentCamSnapshot.push({
+          cameraNodeId: src.id,
+          shotNumber: src.data.shotNumber,
+          timeRangeLabel: src.data.timeRangeLabel,
+          usedByShots:
+            src.data.usedByShots && src.data.usedByShots.length > 0
+              ? src.data.usedByShots
+              : undefined,
+          cameraStyleId: baselineId,
+          label: baselineId === src.data.cameraStyleId ? src.data.label : undefined,
+        });
+      }
+
+      const maxPrevVer = history.reduce((m, h) => Math.max(m, h.version), 0);
+      const backupVersion = maxPrevVer + 1;
+      const nextHistory = [
+        ...history,
+        {
+          version: backupVersion,
+          savedAt: now,
+          author,
+          content: promptNode.data.content,
+          reason: `還原至 v${opts.targetVersion} 前自動備份`,
+          cameraSnapshot:
+            currentCamSnapshot.length > 0 ? currentCamSnapshot : undefined,
+        },
+      ].slice(-30);
+
+      nodeMap.set(promptNode.id, {
+        ...promptNode,
+        data: {
+          ...promptNode.data,
+          content: targetEntry.content,
+          history: nextHistory,
+        },
+      });
+
+      const updatedNodeIds: string[] = [promptNode.id];
+      const restoredCameraNodeIds: string[] = [];
+
+      if (shouldRestoreCams && targetEntry.cameraSnapshot?.length) {
+        for (const snap of targetEntry.cameraSnapshot) {
+          if (!linkedCamIds.has(snap.cameraNodeId)) continue;
+          const camNode = nodeMap.get(snap.cameraNodeId);
+          if (!camNode || camNode.type !== "camera_motion") continue;
+          const preset = camPresetMap.get(snap.cameraStyleId);
+          const shotTag = camNode.data.shotNumber || snap.shotNumber || "SH01";
+          const nextLabel =
+            snap.label ||
+            (preset ? `${shotTag} · ${preset.name}` : camNode.data.label);
+          nodeMap.set(camNode.id, {
+            ...camNode,
+            data: {
+              ...camNode.data,
+              label: nextLabel,
+              cameraStyleId: snap.cameraStyleId,
+              appliedCameraStyleId: snap.cameraStyleId,
+              feelingEffect: preset?.feelingEffect ?? camNode.data.feelingEffect,
+              focalLengthHint:
+                preset?.focalLengthHint ?? camNode.data.focalLengthHint,
+              cameraMoveSummary:
+                preset?.physicalMovePrompt ?? camNode.data.cameraMoveSummary,
+              usedByShots:
+                snap.usedByShots && snap.usedByShots.length > 0
+                  ? snap.usedByShots
+                  : camNode.data.usedByShots,
+              pendingPromptSync: false,
+              changeRequest: undefined,
+              lastSyncedAt: now,
+            },
+          });
+          updatedNodeIds.push(camNode.id);
+          restoredCameraNodeIds.push(camNode.id);
+        }
+      }
+
+      const nextCanvas = CanvasStateSchema.parse({
+        projectId,
+        episodeId: ep,
+        revision: current.revision + 1,
+        updatedAt: now,
+        updatedBy: author,
+        viewport: current.viewport,
+        nodes: Array.from(nodeMap.values()),
+        edges: current.edges,
+      });
+
+      await writeJsonAtomic(canvasFile, nextCanvas);
+
+      const meta = await this.getProjectMeta(projectId);
+      const nextEpisodes = (meta.episodes ?? []).map((e) =>
+        e.episodeId === ep
+          ? {
+              ...e,
+              nodeCount: nextCanvas.nodes.length,
+              revision: nextCanvas.revision,
+              updatedAt: now,
+            }
+          : e
+      );
+      await writeJsonAtomic(paths.projectFile, {
+        ...meta,
+        episodes: nextEpisodes,
+        updatedAt: now,
+      });
+      await this.syncManifestOutputsLocked(projectId, nextCanvas);
+
+      this.eventBus.publish(projectId, "canvas.updated", {
+        episodeId: ep,
+        revision: nextCanvas.revision,
+        updatedBy: author,
+        updatedNodeIds,
+        deletedNodeIds: [],
+      });
+
+      return {
+        canvas: nextCanvas,
+        restoredVersion: opts.targetVersion,
+        backupVersion,
+        restoredCameraNodeIds,
+      };
     });
   }
 

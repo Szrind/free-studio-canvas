@@ -663,6 +663,38 @@ export async function registerApiRoutes(
     }
   );
 
+  // 零扣費：還原提示詞節點至指定歷史版本（自動備份當前版，並可同步還原連入的 06·CAM 運鏡卡）
+  app.post<{ Params: { id: string } }>(
+    "/api/projects/:id/canvas/restore-prompt-version",
+    async (req) => {
+      const BodySchema = z.object({
+        expectedRevision: z.number().int().min(1),
+        episodeId: z.string().max(128).optional(),
+        promptNodeId: z.string().min(1).max(256),
+        targetVersion: z.number().int().min(1),
+        restoreCameraCards: z.boolean().default(true),
+        updatedBy: z.string().max(128).optional(),
+      });
+      const body = BodySchema.parse(req.body ?? {});
+      const episodeId = store.normalizeEpisodeId(body.episodeId);
+      const restored = await store.restorePromptVersion(req.params.id, {
+        expectedRevision: body.expectedRevision,
+        episodeId,
+        promptNodeId: body.promptNodeId,
+        targetVersion: body.targetVersion,
+        restoreCameraCards: body.restoreCameraCards,
+        updatedBy: body.updatedBy || "web-ui",
+      });
+      return {
+        canvas: restored.canvas,
+        revision: restored.canvas.revision,
+        restoredVersion: restored.restoredVersion,
+        backupVersion: restored.backupVersion,
+        restoredCameraNodeIds: restored.restoredCameraNodeIds,
+      };
+    }
+  );
+
   // === 4. 素材上傳、本機白名單匯入與 Renoise 對照表匯入 ===
   app.post<{ Params: { id: string } }>("/api/projects/:id/assets/upload", async (req) => {
     const projectId = req.params.id;

@@ -7,11 +7,23 @@ export const PositionSchema = z.object({
   y: z.number(),
 });
 
+export const PromptHistoryCameraSnapSchema = z.object({
+  cameraNodeId: z.string(),
+  shotNumber: z.string().optional(),
+  timeRangeLabel: z.string().optional(),
+  usedByShots: z.array(z.string()).optional(),
+  cameraStyleId: CameraMotionTypeSchema,
+  label: z.string().optional(),
+});
+export type PromptHistoryCameraSnap = z.infer<typeof PromptHistoryCameraSnapSchema>;
+
 export const PromptHistoryEntrySchema = z.object({
   version: z.number().int().min(1),
   savedAt: z.string(),
   author: z.string(),
   content: z.string(),
+  reason: z.string().max(240).optional(),
+  cameraSnapshot: z.array(PromptHistoryCameraSnapSchema).optional(),
 });
 
 export const TakeRecordSchema = z.object({
@@ -93,6 +105,15 @@ export const VideoGenNodeDataSchema = z.object({
   originMeta: NodeOriginMetaSchema,
 });
 
+export const CameraChangeRequestSchema = z.object({
+  fromCameraStyleId: CameraMotionTypeSchema.optional(),
+  toCameraStyleId: CameraMotionTypeSchema,
+  note: z.string().max(400).optional(),
+  requestedAt: z.string(),
+  requestedBy: z.string().default("user"),
+});
+export type CameraChangeRequest = z.infer<typeof CameraChangeRequestSchema>;
+
 export const CameraMotionNodeDataSchema = z.object({
   label: z.string().default("運鏡基準卡"),
   cameraStyleId: CameraMotionTypeSchema.default("static_locked_breathing"),
@@ -104,6 +125,11 @@ export const CameraMotionNodeDataSchema = z.object({
   feelingEffect: z.string().optional(),
   focalLengthHint: z.string().optional(),
   autoMatched: z.boolean().default(false),
+  usedByShots: z.array(z.string()).default([]),
+  appliedCameraStyleId: CameraMotionTypeSchema.optional(),
+  pendingPromptSync: z.boolean().default(false),
+  changeRequest: CameraChangeRequestSchema.optional(),
+  lastSyncedAt: z.string().optional(),
   originMeta: NodeOriginMetaSchema,
 });
 
@@ -203,6 +229,7 @@ export const PatchCanvasRequestSchema = z.object({
   expectedRevision: z.number().int().min(1),
   episodeId: z.string().optional(),
   updatedBy: z.string().optional(),
+  changeReason: z.string().max(240).optional(),
   upsertNodes: z.array(CanvasNodeSchema).optional(),
   deleteNodeIds: z.array(z.string()).optional(),
   upsertEdges: z.array(CanvasEdgeSchema).optional(),

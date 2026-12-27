@@ -3087,6 +3087,45 @@ async function main() {
     assert.equal(redosCheck.status, 200);
     assert.ok(elapsedMs < 500, `parsePromptShotSegments 必須抗 ReDoS（實際耗時 ${elapsedMs}ms）`);
 
+    // 21e2. 驗證純數量範圍（例：「2-3 个路人…」）不會誤判為時間段，且「第1镜」/ 長轉場可正確解析
+    const falseRangeRes = (await fetch(`${address}/api/projects/${projectId}/canvas`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: (
+          (await fetch(`${address}/api/projects/${projectId}/canvas`).then((r) =>
+            r.json()
+          )) as { revision: number }
+        ).revision,
+        upsertNodes: [
+          {
+            id: "node_false_range_prm",
+            type: "prompt",
+            position: { x: 600, y: 2500 },
+            data: {
+              label: "False Range Guard",
+              content: "2-3 个路人走过巷口。\n第2镜：固定机位。",
+              sourceTag: "測試",
+              history: [],
+            },
+          },
+        ],
+      }),
+    }).then((r) => r.json())) as { canvas: { revision: number } };
+    const falseRangeCam = (await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: falseRangeRes.canvas.revision,
+          promptNodeId: "node_false_range_prm",
+          replaceExisting: true,
+        }),
+      }
+    ).then((r) => r.json())) as { segmentCount: number };
+    assert.equal(falseRangeCam.segmentCount, 1, "『2-3 个路人』不可誤判為分鏡時間段，應僅解析『第2镜』");
+
     // 21f. 驗證 MCP 推送多鏡提示詞時自動兜底補掛 06·CAM 運鏡卡
     const revBeforeMcpCam = (
       (await fetch(`${address}/api/projects/${projectId}/canvas`).then((r) =>
@@ -3127,8 +3166,279 @@ async function main() {
     );
     assert.equal(rejErrRes.status, 400, "已完成的任務呼叫 reject 應回 400");
 
+    // 21h. 驗證 v0.1.7：多格式中文分鏡解析（含「分镜1 [0-4s]：」、跳過「素材锁定：/统一守则：」、防「转场：」劫持）、
+    //      非預設集數標注待改運鏡閉環（pendingPromptSync → get_project_state → upsert_nodes sync → restore-prompt-version）
+    const epCamCreate = (await fetch(`${address}/api/projects/${projectId}/episodes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Test Cam Episode" }),
+    }).then((r) => r.json())) as { episode: { episodeId: string }; revision: number };
+    const camEpId = epCamCreate.episode.episodeId;
+
+    const multiFmtPrompt = [
+      "14秒三镜硬切测试。",
+      "素材锁定：甲角色在左、乙角色在右，冷青自然光。",
+      "分镜1 [0-4s]：35mm后斜侧平视中全景，缓推至院心停稳。甲角色跨入门槛。转场：硬切螺旋环绕。",
+      "分镜2 [4-9s]：50mm正面微斜中近景，固定机位抗压。乙角色静止转身。转场：硬切高空斜坠。",
+      "分镜3 [00:09-00:14]：24mm高斜俯拍全景，缓慢上拉稳住。两人对峙。",
+      "统一守则：无字幕，无背景音乐。",
+    ].join("\n");
+
+    const epPrmSave = (await fetch(
+      `${address}/api/projects/${projectId}/canvas?episodeId=${encodeURIComponent(camEpId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: 1,
+          episodeId: camEpId,
+          upsertNodes: [
+            {
+              id: "node_ep_cam_prm",
+              type: "prompt",
+              position: { x: 800, y: 200 },
+              data: {
+                label: "多格式分鏡測試",
+                content: multiFmtPrompt,
+                sourceTag: "AI 編導編譯",
+                history: [],
+              },
+            },
+          ],
+        }),
+      }
+    ).then((r) => r.json())) as { canvas: { revision: number } };
+
+    const epAutoCam = (await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: epPrmSave.canvas.revision,
+          episodeId: camEpId,
+          promptNodeId: "node_ep_cam_prm",
+          replaceExisting: true,
+        }),
+      }
+    ).then((r) => r.json())) as {
+      revision: number;
+      segmentCount: number;
+      canvas: {
+        nodes: Array<{
+          id: string;
+          type: string;
+          position: { x: number; y: number };
+          data: {
+            shotNumber?: string;
+            cameraStyleId?: string;
+            appliedCameraStyleId?: string;
+            usedByShots?: string[];
+            pendingPromptSync?: boolean;
+            changeRequest?: Record<string, unknown>;
+            content?: string;
+            history?: Array<{
+              version: number;
+              reason?: string;
+              cameraSnapshot?: Array<{
+              cameraNodeId: string;
+              cameraStyleId: string;
+              label?: string;
+            }>;
+            }>;
+          };
+        }>;
+      };
+    };
+
+    assert.equal(epAutoCam.segmentCount, 3, "必須完整解析 3 個中文／MM:SS 分鏡且忽略素材锁定／统一守则");
+    const epCamNodes = epAutoCam.canvas.nodes.filter((n) => n.type === "camera_motion");
+    assert.equal(epCamNodes.length, 3);
+    const sh1 = epCamNodes.find((n) => n.data.shotNumber === "SH01");
+    const sh2 = epCamNodes.find((n) => n.data.shotNumber === "SH02");
+    const sh3 = epCamNodes.find((n) => n.data.shotNumber === "SH03");
+    assert.equal(sh1?.data.cameraStyleId, "slow_dolly_in", "SH01 首句緩推不可被句尾『转场：硬切螺旋环绕』劫持");
+    assert.equal(sh2?.data.cameraStyleId, "static_locked_breathing", "SH02 固定机位抗压不可被『转场：硬切高空斜坠』劫持");
+    assert.equal(sh3?.data.cameraStyleId, "high_angle_dread", "SH03 高斜俯拍應命中 high_angle_dread");
+    assert.deepEqual(sh1?.data.usedByShots, ["SH01 (0-4s)"], "自動生成的運鏡卡必帶 usedByShots");
+    assert.equal(sh2?.data.appliedCameraStyleId, "static_locked_breathing");
+
+    // 使用者於 SH02 切換為 orbit_180 並標注待改提示詞
+    const flaggedSh2 = {
+      ...sh2!,
+      data: {
+        ...sh2!.data,
+        cameraStyleId: "orbit_180" as const,
+        appliedCameraStyleId: "static_locked_breathing" as const,
+        pendingPromptSync: true,
+        changeRequest: {
+          fromCameraStyleId: "static_locked_breathing" as const,
+          toCameraStyleId: "orbit_180" as const,
+          note: "改成半圓環繞更有壓迫感",
+          requestedAt: new Date().toISOString(),
+          requestedBy: "user",
+        },
+      },
+    };
+    const flagRes = (await fetch(
+      `${address}/api/projects/${projectId}/canvas?episodeId=${encodeURIComponent(camEpId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: epAutoCam.revision,
+          episodeId: camEpId,
+          upsertNodes: [flaggedSh2],
+        }),
+      }
+    ).then((r) => r.json())) as { canvas: { revision: number } };
+
+    // MCP get_project_state 應跨集數偵測出這筆 pendingCameraChange
+    const stateWithPending = await callMcpTool<{
+      pendingCameraChangeCount: number;
+      pendingCameraChanges: Array<{
+        episodeId: string;
+        cameraNodeId: string;
+        fromCameraStyleId?: string;
+        toCameraStyleId: string;
+        note?: string;
+      }>;
+    }>("get_project_state", { projectId });
+    assert.equal(stateWithPending.isError, false);
+    assert.ok(stateWithPending.data.pendingCameraChangeCount >= 1);
+    const hit = stateWithPending.data.pendingCameraChanges.find(
+      (c) => c.episodeId === camEpId && c.cameraNodeId === sh2!.id
+    );
+    assert.ok(hit, "get_project_state 必須跨集數回報待改運鏡卡");
+    assert.equal(hit?.fromCameraStyleId, "static_locked_breathing");
+    assert.equal(hit?.toCameraStyleId, "orbit_180");
+    assert.equal(hit?.note, "改成半圓環繞更有壓迫感");
+
+    // MCP 依 episodeId 改寫提示詞並原子解除待改標注
+    const updatedPromptText = multiFmtPrompt.replace(
+      "固定机位抗压",
+      "180度弧线环绕半圈停稳"
+    );
+    const syncMcpRes = await callMcpTool<{
+      episodeId: string;
+      revision: number;
+      syncedCameraNodeIds?: string[];
+    }>("upsert_nodes", {
+      projectId,
+      episodeId: camEpId,
+      expectedRevision: flagRes.canvas.revision,
+      changeReason: "依使用者標注：SH02 改為 180° 弧線環繞",
+      markCameraChangeSyncedIds: [sh2!.id],
+      nodes: [
+        {
+          id: "node_ep_cam_prm",
+          type: "prompt",
+          position: { x: 800, y: 200 },
+          data: {
+            label: "多格式分鏡測試",
+            content: updatedPromptText,
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(syncMcpRes.isError, false);
+    assert.equal(syncMcpRes.data.episodeId, camEpId);
+    assert.deepEqual(syncMcpRes.data.syncedCameraNodeIds, [sh2!.id]);
+
+    // 驗證歷史版本包含舊文與修改前基準運鏡快照（static_locked_breathing）
+    const afterSyncCanvas = await callMcpTool<{
+      revision: number;
+      pendingCameraChangeCount: number;
+      nodes: Array<{
+        id: string;
+        type: string;
+        data: {
+          content?: string;
+          cameraStyleId?: string;
+          appliedCameraStyleId?: string;
+          pendingPromptSync?: boolean;
+          history?: Array<{
+            version: number;
+            reason?: string;
+            content: string;
+            cameraSnapshot?: Array<{
+              cameraNodeId: string;
+              cameraStyleId: string;
+              label?: string;
+            }>;
+          }>;
+        };
+      }>;
+    }>("get_canvas", { projectId, episodeId: camEpId });
+    assert.equal(afterSyncCanvas.data.pendingCameraChangeCount, 0);
+    const syncedPrm = afterSyncCanvas.data.nodes.find((n) => n.id === "node_ep_cam_prm");
+    assert.equal(syncedPrm?.data.history?.length, 1);
+    assert.equal(syncedPrm?.data.history?.[0].reason, "依使用者標注：SH02 改為 180° 弧線環繞");
+    const sh2Snap = syncedPrm?.data.history?.[0].cameraSnapshot?.find(
+      (s) => s.cameraNodeId === sh2!.id
+    );
+    assert.equal(
+      sh2Snap?.cameraStyleId,
+      "static_locked_breathing",
+      "歷史版本快照必須保存修改前的基準運鏡以便一鍵完整還原"
+    );
+    assert.equal(
+      sh2Snap?.label,
+      undefined,
+      "pending 狀態切換後快照不應抄錄新運鏡 label，避免還原後 ID 與標題錯配"
+    );
+
+    // 還原至 v1：應自動備份當前版為 v2，並同步將提示詞與 SH02 運鏡卡還原至 static_locked_breathing
+    const restoreRes = (await fetch(
+      `${address}/api/projects/${projectId}/canvas/restore-prompt-version`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: afterSyncCanvas.data.revision,
+          episodeId: camEpId,
+          promptNodeId: "node_ep_cam_prm",
+          targetVersion: 1,
+          restoreCameraCards: true,
+        }),
+      }
+    ).then((r) => r.json())) as {
+      revision: number;
+      restoredVersion: number;
+      backupVersion: number;
+      restoredCameraNodeIds: string[];
+      canvas: {
+        nodes: Array<{
+          id: string;
+          data: {
+            content?: string;
+            cameraStyleId?: string;
+            appliedCameraStyleId?: string;
+            pendingPromptSync?: boolean;
+            history?: Array<{ version: number; reason?: string }>;
+          };
+        }>;
+      };
+    };
+    assert.equal(restoreRes.restoredVersion, 1);
+    assert.equal(restoreRes.backupVersion, 2);
+    assert.ok(restoreRes.restoredCameraNodeIds.includes(sh2!.id));
+    const restoredPrm = restoreRes.canvas.nodes.find((n) => n.id === "node_ep_cam_prm");
+    const restoredSh2 = restoreRes.canvas.nodes.find((n) => n.id === sh2!.id);
+    assert.equal(restoredPrm?.data.content, multiFmtPrompt, "提示詞應完整還原回 v1");
+    assert.equal(restoredSh2?.data.cameraStyleId, "static_locked_breathing", "運鏡卡應同步還原回 v1 基準");
+    assert.equal(restoredSh2?.data.appliedCameraStyleId, "static_locked_breathing");
+    assert.equal(restoredSh2?.data.pendingPromptSync, false);
+    assert.equal(restoredPrm?.data.history?.length, 2, "還原前必須自動備份目前版本");
+    assert.ok(
+      (restoredSh2 as { data: { label?: string } })?.data.label?.includes("固定"),
+      "還原後 SH02 標題必須回到舊基準運鏡名稱而非殘留新名稱"
+    );
+
     console.log(
-      "[E2E] 21/21 全自動分鏡運鏡基準卡（06·CAM 強制綁定／展開／零拼接／auto-camera-cards／MCP 自動兜底）通過"
+      "[E2E] 21/21 全自動分鏡運鏡基準卡（多格式解析／防轉場劫持／分鏡歸屬／待改標注／MCP 跨集數同步／版本對比還原）通過"
     );
 
     console.log(

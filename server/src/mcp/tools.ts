@@ -24,7 +24,9 @@ import {
 } from "@studio/shared";
 import {
   buildCameraNodesForPrompt,
+  collectPendingCameraChanges,
   findLinkedCameraCardsForPrompt,
+  type PendingCameraChangeSummary,
 } from "../core/cameraCardsHelper.js";
 import {
   enrichJobsWithContinuity,
@@ -70,7 +72,8 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "get_project_state",
-    description: "讀取專案總覽、最新 revision、待審核扣費佇列（含零費用前後鏡 continuityContext）、執行中任務與 manifest.json",
+    description:
+      "讀取專案總覽、最新 revision、跨集數待改運鏡標注（pendingCameraChanges）、待審核扣費佇列（含零費用前後鏡 continuityContext）、執行中任務與 manifest.json",
     inputSchema: {
       type: "object",
       properties: { projectId: { type: "string" } },
@@ -79,11 +82,13 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "get_canvas",
-    description: "讀取專案無限畫布完整節點、邊與當前樂觀鎖 revision（寫入前必呼叫）",
+    description:
+      "讀取專案無限畫布（可指定 episodeId 集數子畫布）完整節點、邊、待改運鏡清單 pendingCameraChanges 與當前樂觀鎖 revision（寫入前必呼叫）",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
+        episodeId: { type: "string", description: "選填集數子畫布 ID（未填則讀預設主畫布）" },
         summaryOnly: { type: "boolean", description: "設為 true 時截斷長提示詞以節省 Token" },
       },
       required: ["projectId"],
@@ -92,11 +97,12 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "upsert_nodes",
     description:
-      "批次新增或更新畫布節點（必帶 expectedRevision 樂觀鎖；提示詞將原樣保存不自動改寫）。支援 6 種節點：asset/prompt/camera_motion/image_gen/video_gen/result。推送多鏡提示詞時請務必先查 list_style_presets 並為每鏡附上 camera_motion（06·CAM 運鏡基準卡）連至 prompt.camera_ref；若未手動附帶且為多鏡時間碼提示詞，伺服器將自動拆解補掛。",
+      "批次新增或更新畫布節點（必帶 expectedRevision 樂觀鎖；可指定 episodeId 寫入特定集數子畫布；提示詞異動會自動保存前一版與當時 06·CAM 運鏡快照供隨時還原）。支援 6 種節點：asset/prompt/camera_motion/image_gen/video_gen/result。若完成使用者標注的運鏡改詞，請傳入 changeReason 與 markCameraChangeSyncedIds，即可原子清除待改標注並鎖定新基準。",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
+        episodeId: { type: "string", description: "選填集數子畫布 ID（未填則寫入預設主畫布）" },
         expectedRevision: { type: "integer", minimum: 1 },
         nodes: { type: "array", items: { type: "object" } },
         deleteNodeIds: { type: "array", items: { type: "string" } },
@@ -104,6 +110,15 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
           type: "boolean",
           description:
             "選填；推送多鏡提示詞且未附帶 camera_motion 時預設自動拆解補掛 06·CAM 運鏡基準卡（傳 true 可連單鏡一併補掛，傳 false 關閉）",
+        },
+        changeReason: {
+          type: "string",
+          description: "選填；本次提示詞修改摘要（寫入歷史版本紀錄供前後對比，例：SH02 改為 180° 環繞）",
+        },
+        markCameraChangeSyncedIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "選填；本次已同步修正提示詞完成的 camera_motion 節點 ID 清單（原子解除 pendingPromptSync 並更新基準）",
         },
         updatedBy: { type: "string" },
       },
@@ -113,11 +128,12 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   {
     name: "connect_edges",
     description:
-      "批次建立或刪除節點連線（必帶 expectedRevision 樂觀鎖；支援 prompt / camera_ref / first_frame / end_frame / ref_images / ref_videos / ref_audios / takes_in 插槽）",
+      "批次建立或刪除節點連線（必帶 expectedRevision 樂觀鎖；可指定 episodeId；支援 prompt / camera_ref / first_frame / end_frame / ref_images / ref_videos / ref_audios / takes_in 插槽）",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
+        episodeId: { type: "string", description: "選填集數子畫布 ID" },
         expectedRevision: { type: "integer", minimum: 1 },
         edges: { type: "array", items: { type: "object" } },
         deleteEdgeIds: { type: "array", items: { type: "string" } },
@@ -185,11 +201,12 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "quote_generation",
-    description: "對指定生圖或生片節點進行 dry-run 報價試算與參數防呆檢查（絕不扣款）",
+    description: "對指定生圖或生片節點進行 dry-run 報價試算與參數防呆檢查（絕不扣款，可指定 episodeId）",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
+        episodeId: { type: "string", description: "選填集數子畫布 ID" },
         nodeId: { type: "string" },
       },
       required: ["projectId", "nodeId"],
@@ -197,11 +214,12 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "run_node",
-    description: "送出節點生成任務；若開啟人工扣費審核，預設僅進入網頁端待審核佇列 (AWAITING_APPROVAL)，等使用者核准才扣款",
+    description: "送出節點生成任務；若開啟人工扣費審核，預設僅進入網頁端待審核佇列 (AWAITING_APPROVAL)，等使用者核准才扣款（可指定 episodeId）",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
+        episodeId: { type: "string", description: "選填集數子畫布 ID" },
         nodeId: { type: "string" },
         dryRun: { type: "boolean" },
         note: { type: "string" },
@@ -749,14 +767,35 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
 
         case "get_project_state": {
           const { projectId } = z.object({ projectId: z.string().min(1) }).parse(raw);
-          const [project, canvas, manifest, jobs, analyses, activeStyle] = await Promise.all([
-            store.getProjectMeta(projectId),
-            store.getCanvas(projectId),
-            store.getManifest(projectId),
-            store.listJobs(projectId),
-            store.listAnalyses(projectId),
-            store.resolveProjectStyleContext(projectId),
-          ]);
+          const [project, episodes, canvas, manifest, jobs, analyses, activeStyle, styleLib] =
+            await Promise.all([
+              store.getProjectMeta(projectId),
+              store.listEpisodes(projectId),
+              store.getCanvas(projectId),
+              store.getManifest(projectId),
+              store.listJobs(projectId),
+              store.listAnalyses(projectId),
+              store.resolveProjectStyleContext(projectId),
+              store.loadStyleLibrary().catch(() => null),
+            ]);
+          const pendingCameraChanges: PendingCameraChangeSummary[] = [];
+          const episodeCanvases = await Promise.all(
+            episodes.map((ep) =>
+              ep.episodeId === canvas.episodeId
+                ? Promise.resolve(canvas)
+                : store.getCanvas(projectId, ep.episodeId).catch(() => null)
+            )
+          );
+          episodes.forEach((ep, idx) => {
+            const epCanvas = episodeCanvases[idx];
+            if (!epCanvas) return;
+            pendingCameraChanges.push(
+              ...collectPendingCameraChanges(epCanvas, styleLib, {
+                episodeId: ep.episodeId,
+                episodeName: ep.name,
+              })
+            );
+          });
           const pendingApprovals = await enrichJobsWithContinuity(
             { store, ideaStore },
             projectId,
@@ -765,7 +804,10 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
           );
           return okJson({
             project,
+            episodes,
             revision: canvas.revision,
+            pendingCameraChangeCount: pendingCameraChanges.length,
+            pendingCameraChanges,
             pendingApprovals,
             activeJobs: jobs.filter((j) => ["QUEUED", "RUNNING", "DOWNLOADING"].includes(j.status)),
             analysisCount: analyses.length,
@@ -775,13 +817,29 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
         }
 
         case "get_canvas": {
-          const { projectId, summaryOnly } = z
-            .object({ projectId: z.string().min(1), summaryOnly: z.boolean().optional() })
+          const { projectId, episodeId, summaryOnly } = z
+            .object({
+              projectId: z.string().min(1),
+              episodeId: z.string().min(1).optional(),
+              summaryOnly: z.boolean().optional(),
+            })
             .parse(raw);
-          const canvas = await store.getCanvas(projectId);
+          const ep = store.normalizeEpisodeId(episodeId);
+          const [canvas, styleLib, episodes] = await Promise.all([
+            store.getCanvas(projectId, ep),
+            store.loadStyleLibrary().catch(() => null),
+            store.listEpisodes(projectId).catch(() => []),
+          ]);
+          const epMeta = episodes.find((e) => e.episodeId === ep);
+          const pendingCameraChanges = collectPendingCameraChanges(canvas, styleLib, {
+            episodeId: ep,
+            episodeName: epMeta?.name,
+          });
           if (summaryOnly) {
             return okJson({
               ...canvas,
+              pendingCameraChangeCount: pendingCameraChanges.length,
+              pendingCameraChanges,
               nodes: canvas.nodes.map((n) =>
                 n.type === "prompt"
                   ? {
@@ -799,48 +857,60 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
               ),
             });
           }
-          return okJson(canvas);
+          return okJson({
+            ...canvas,
+            pendingCameraChangeCount: pendingCameraChanges.length,
+            pendingCameraChanges,
+          });
         }
 
         case "upsert_nodes": {
           const args = z
             .object({
               projectId: z.string().min(1),
+              episodeId: z.string().min(1).optional(),
               expectedRevision: z.number().int().min(1),
               nodes: z.array(CanvasNodeSchema).default([]),
               deleteNodeIds: z.array(z.string()).optional(),
               autoAttachCameraCards: z.boolean().optional(),
+              changeReason: z.string().max(240).optional(),
+              markCameraChangeSyncedIds: z.array(z.string()).optional(),
               updatedBy: z.string().optional(),
             })
             .parse(raw);
 
+          const ep = store.normalizeEpisodeId(args.episodeId);
           const hasExplicitCameraNodes = args.nodes.some((n) => n.type === "camera_motion");
           const promptNodes = args.nodes.filter(
             (n): n is Extract<(typeof args.nodes)[number], { type: "prompt" }> =>
               n.type === "prompt" && n.data.content.trim().length > 0
           );
+          const syncCamIds = (args.markCameraChangeSyncedIds ?? []).filter(Boolean);
+          const needsExistingCanvas =
+            (args.autoAttachCameraCards !== false &&
+              !hasExplicitCameraNodes &&
+              promptNodes.length > 0) ||
+            syncCamIds.length > 0;
 
           const autoCamNodes: z.infer<typeof CanvasNodeSchema>[] = [];
           const autoCamEdges: z.infer<typeof CanvasEdgeSchema>[] = [];
+          const syncedCamUpdates: z.infer<typeof CanvasNodeSchema>[] = [];
 
           const MAX_AUTO_CAMERA_CARDS_PER_BATCH = 64;
           const deletedNodeSet = new Set(args.deleteNodeIds ?? []);
 
-          if (
-            args.autoAttachCameraCards !== false &&
-            !hasExplicitCameraNodes &&
-            promptNodes.length > 0
-          ) {
+          if (needsExistingCanvas) {
             const [existingCanvas, styleLib] = await Promise.all([
-              store.getCanvas(args.projectId),
+              store.getCanvas(args.projectId, ep),
               store.loadStyleLibrary().catch(() => null),
             ]);
             if (existingCanvas.revision !== args.expectedRevision) {
               throw new StudioError(
                 "REVISION_CONFLICT",
-                `畫布版本已變更（目前為 #${existingCanvas.revision}，請求為 #${args.expectedRevision}），請先重新呼叫 get_canvas。`,
+                `畫布版本已變更（集數 ${ep} 目前為 #${existingCanvas.revision}，請求為 #${args.expectedRevision}），請先重新呼叫 get_canvas。`,
                 409,
                 {
+                  episodeId: ep,
                   currentRevision: existingCanvas.revision,
                   expectedRevision: args.expectedRevision,
                 }
@@ -857,34 +927,97 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
                   }
                 : existingCanvas;
 
-            for (const pNode of promptNodes) {
-              if (deletedNodeSet.has(pNode.id)) continue;
-              if (autoCamNodes.length >= MAX_AUTO_CAMERA_CARDS_PER_BATCH) break;
-              const linked = findLinkedCameraCardsForPrompt(effectiveCanvas, pNode.id);
-              if (linked.cameraEdgeIds.length > 0) continue;
-              const generated = buildCameraNodesForPrompt(pNode, styleLib, {
-                onlyIfMultiShot: args.autoAttachCameraCards !== true,
-              });
-              const remainBudget = MAX_AUTO_CAMERA_CARDS_PER_BATCH - autoCamNodes.length;
-              if (generated.nodes.length > remainBudget) break;
-              autoCamNodes.push(...generated.nodes);
-              autoCamEdges.push(...generated.edges);
+            if (
+              args.autoAttachCameraCards !== false &&
+              !hasExplicitCameraNodes &&
+              promptNodes.length > 0
+            ) {
+              for (const pNode of promptNodes) {
+                if (deletedNodeSet.has(pNode.id)) continue;
+                if (autoCamNodes.length >= MAX_AUTO_CAMERA_CARDS_PER_BATCH) break;
+                const linked = findLinkedCameraCardsForPrompt(effectiveCanvas, pNode.id);
+                if (linked.cameraEdgeIds.length > 0) continue;
+                const generated = buildCameraNodesForPrompt(pNode, styleLib, {
+                  onlyIfMultiShot: args.autoAttachCameraCards !== true,
+                });
+                const remainBudget = MAX_AUTO_CAMERA_CARDS_PER_BATCH - autoCamNodes.length;
+                if (generated.nodes.length > remainBudget) break;
+                autoCamNodes.push(...generated.nodes);
+                autoCamEdges.push(...generated.edges);
+              }
+            }
+
+            if (syncCamIds.length > 0) {
+              const nowIso = new Date().toISOString();
+              const incomingById = new Map(args.nodes.map((n) => [n.id, n]));
+              const camPresetMap = new Map(
+                (styleLib?.cameraStyles ?? []).map((c) => [c.id, c])
+              );
+              for (const camId of syncCamIds) {
+                if (deletedNodeSet.has(camId)) continue;
+                const candidate =
+                  incomingById.get(camId) ??
+                  existingCanvas.nodes.find((n) => n.id === camId);
+                if (!candidate || candidate.type !== "camera_motion") continue;
+                const targetStyleId =
+                  candidate.data.cameraStyleId ||
+                  candidate.data.changeRequest?.toCameraStyleId;
+                const preset = camPresetMap.get(targetStyleId);
+                const shotTag = candidate.data.shotNumber || "SH01";
+                syncedCamUpdates.push({
+                  ...candidate,
+                  data: {
+                    ...candidate.data,
+                    label: preset ? `${shotTag} · ${preset.name}` : candidate.data.label,
+                    cameraStyleId: targetStyleId,
+                    appliedCameraStyleId: targetStyleId,
+                    feelingEffect: preset?.feelingEffect ?? candidate.data.feelingEffect,
+                    focalLengthHint:
+                      preset?.focalLengthHint ?? candidate.data.focalLengthHint,
+                    cameraMoveSummary:
+                      preset?.physicalMovePrompt ?? candidate.data.cameraMoveSummary,
+                    pendingPromptSync: false,
+                    changeRequest: undefined,
+                    lastSyncedAt: nowIso,
+                  },
+                });
+              }
             }
           }
 
-          const res = await store.patchCanvas(args.projectId, {
-            expectedRevision: args.expectedRevision,
-            updatedBy: args.updatedBy || "mcp-agent",
-            upsertNodes: [...args.nodes, ...autoCamNodes],
-            deleteNodeIds: args.deleteNodeIds,
-            upsertEdges: autoCamEdges.length > 0 ? autoCamEdges : undefined,
-          });
+          const mergedNodes = [...args.nodes, ...autoCamNodes];
+          if (syncedCamUpdates.length > 0) {
+            const byId = new Map(mergedNodes.map((n) => [n.id, n]));
+            for (const sNode of syncedCamUpdates) {
+              byId.set(sNode.id, sNode);
+            }
+            mergedNodes.length = 0;
+            mergedNodes.push(...byId.values());
+          }
+
+          const res = await store.patchCanvas(
+            args.projectId,
+            {
+              expectedRevision: args.expectedRevision,
+              episodeId: ep,
+              updatedBy: args.updatedBy || "mcp-agent",
+              changeReason: args.changeReason,
+              upsertNodes: mergedNodes,
+              deleteNodeIds: args.deleteNodeIds,
+              upsertEdges: autoCamEdges.length > 0 ? autoCamEdges : undefined,
+            },
+            ep
+          );
           return okJson({
+            episodeId: ep,
             revision: res.canvas.revision,
             updatedNodeIds: res.updatedNodeIds,
             deletedNodeIds: res.deletedNodeIds,
             ...(autoCamNodes.length > 0
               ? { attachedCameraNodeIds: autoCamNodes.map((n) => n.id) }
+              : {}),
+            ...(syncedCamUpdates.length > 0
+              ? { syncedCameraNodeIds: syncedCamUpdates.map((n) => n.id) }
               : {}),
           });
         }
@@ -893,19 +1026,27 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
           const args = z
             .object({
               projectId: z.string().min(1),
+              episodeId: z.string().min(1).optional(),
               expectedRevision: z.number().int().min(1),
               edges: z.array(CanvasEdgeSchema).default([]),
               deleteEdgeIds: z.array(z.string()).optional(),
               updatedBy: z.string().optional(),
             })
             .parse(raw);
-          const res = await store.patchCanvas(args.projectId, {
-            expectedRevision: args.expectedRevision,
-            updatedBy: args.updatedBy || "mcp-agent",
-            upsertEdges: args.edges,
-            deleteEdgeIds: args.deleteEdgeIds,
-          });
+          const ep = store.normalizeEpisodeId(args.episodeId);
+          const res = await store.patchCanvas(
+            args.projectId,
+            {
+              expectedRevision: args.expectedRevision,
+              episodeId: ep,
+              updatedBy: args.updatedBy || "mcp-agent",
+              upsertEdges: args.edges,
+              deleteEdgeIds: args.deleteEdgeIds,
+            },
+            ep
+          );
           return okJson({
+            episodeId: ep,
             revision: res.canvas.revision,
             edgeCount: res.canvas.edges.length,
           });
@@ -1000,10 +1141,15 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
         }
 
         case "quote_generation": {
-          const { projectId, nodeId } = z
-            .object({ projectId: z.string().min(1), nodeId: z.string().min(1) })
+          const { projectId, episodeId, nodeId } = z
+            .object({
+              projectId: z.string().min(1),
+              episodeId: z.string().min(1).optional(),
+              nodeId: z.string().min(1),
+            })
             .parse(raw);
-          const quote = await jobRunner.quoteNode(projectId, nodeId);
+          const ep = episodeId ? store.normalizeEpisodeId(episodeId) : undefined;
+          const quote = await jobRunner.quoteNode(projectId, nodeId, ep);
           return okJson(quote);
         }
 
@@ -1011,14 +1157,17 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
           const args = z
             .object({
               projectId: z.string().min(1),
+              episodeId: z.string().min(1).optional(),
               nodeId: z.string().min(1),
               dryRun: z.boolean().optional(),
               note: z.string().optional(),
               requestedBy: z.string().optional(),
             })
             .parse(raw);
+          const ep = args.episodeId ? store.normalizeEpisodeId(args.episodeId) : undefined;
           const res = await jobRunner.submitNodeRun(args.projectId, args.nodeId, {
             requestedBy: args.requestedBy || "mcp-agent",
+            episodeId: ep,
             dryRun: args.dryRun,
             autoApproveFromUi: false,
             note: args.note,

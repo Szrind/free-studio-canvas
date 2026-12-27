@@ -839,7 +839,56 @@ async function main() {
     });
     assert.equal(invalidCamStyle.isError, true, "非法 cameraStyleId 必須遭 Zod 拒絕");
 
-    console.log("[MCP Contract] 3/4 HTTP 與 stdio 輸出契約欄位逐項一致（含 06·CAM 自動／單鏡／去重／連線／防呆）驗證通過");
+    // 驗證 episodeId 跨集數 MCP 讀寫與待改標注欄位（HTTP + stdio 一致）
+    const epRes = await fetch(`${address}/api/projects/${pid}/episodes`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${testToken}`,
+      },
+      body: JSON.stringify({ name: "Contract Ep2" }),
+    });
+    assert.equal(epRes.status, 201);
+    const epId = ((await epRes.json()) as { episode: { episodeId: string } }).episode.episodeId;
+
+    const epUpsert = await httpMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      episodeId: epId,
+      expectedRevision: 1,
+      nodes: [
+        {
+          id: "contract_ep_prm",
+          type: "prompt",
+          position: { x: 400, y: 200 },
+          data: {
+            label: "Ep2 Multi Shot",
+            content: "分镜1 [0-4s]：缓推中景。转场：硬切螺旋环绕。\n分镜2 [4-8s]：固定机位抗压。",
+            sourceTag: "AI 編導編譯",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(epUpsert.isError, false);
+    assert.equal(epUpsert.data.episodeId, epId);
+    assert.equal((epUpsert.data.attachedCameraNodeIds as string[] | undefined)?.length, 2);
+
+    const epCanvasStdio = await stdioMcp.callTool("get_canvas", {
+      projectId: pid,
+      episodeId: epId,
+      summaryOnly: true,
+    });
+    assert.equal(epCanvasStdio.isError, false);
+    assert.equal(epCanvasStdio.data.episodeId, epId);
+    assert.equal(typeof epCanvasStdio.data.pendingCameraChangeCount, "number");
+    assert.ok(Array.isArray(epCanvasStdio.data.pendingCameraChanges));
+
+    const epStateHttp = await httpMcp.callTool("get_project_state", { projectId: pid });
+    assert.equal(epStateHttp.isError, false);
+    assert.equal(typeof epStateHttp.data.pendingCameraChangeCount, "number");
+    assert.ok(Array.isArray(epStateHttp.data.pendingCameraChanges));
+
+    console.log("[MCP Contract] 3/4 HTTP 與 stdio 輸出契約欄位逐項一致（含 06·CAM 自動／單鏡／去重／連線／跨集數／防呆）驗證通過");
 
     // 4. Verify offline stdioProxy returns DAEMON_UNREACHABLE & wrong-token stdioProxy passes through 401 UNAUTHORIZED
     const badAuthStdio = new StdioMcpHarness({

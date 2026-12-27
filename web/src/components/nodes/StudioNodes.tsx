@@ -235,12 +235,14 @@ export function PromptNode({ data, selected }: NodeProps) {
 /**
  * 06·CAM 分鏡運鏡基準卡節點（純視覺參考，內嵌 60fps 動態示意圖，絕不重複拼接進生片提示詞）
  */
-export function CameraMotionNode({ data, selected }: NodeProps) {
+export function CameraMotionNode({ id, data, selected }: NodeProps) {
   const { t, lang } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "camera_motion" }>["data"];
-  const preset = useStudioStore((s) =>
-    s.styleLibrary?.cameraStyles.find((c) => c.id === d.cameraStyleId)
-  );
+  const styleLibrary = useStudioStore((s) => s.styleLibrary);
+  const nodes = useStudioStore((s) => s.nodes);
+  const edges = useStudioStore((s) => s.edges);
+
+  const preset = styleLibrary?.cameraStyles.find((c) => c.id === d.cameraStyleId);
   const displayName =
     lang === "en" && preset?.enName
       ? preset.enName
@@ -248,14 +250,61 @@ export function CameraMotionNode({ data, selected }: NodeProps) {
   const feeling = d.feelingEffect || preset?.feelingEffect;
   const focal = d.focalLengthHint || preset?.focalLengthHint;
 
+  // 檢查所有連入的提示詞節點下是否有多張分鏡卡使用同一款運鏡
+  const hasSameStylePeer = React.useMemo(() => {
+    const outTargets = new Set(
+      edges
+        .filter((e) => {
+          if (e.source !== id) return false;
+          const targetNode = nodes.find((n) => n.id === e.target);
+          return e.targetHandle === "camera_ref" || targetNode?.type === "prompt";
+        })
+        .map((e) => e.target)
+    );
+    if (outTargets.size === 0) return false;
+    return edges.some((e) => {
+      if (e.source === id || !outTargets.has(e.target)) return false;
+      const peer = nodes.find((n) => n.id === e.source);
+      return peer?.type === "camera_motion" && peer.data.cameraStyleId === d.cameraStyleId;
+    });
+  }, [edges, nodes, id, d.cameraStyleId]);
+
+  const usedByChips =
+    d.usedByShots && d.usedByShots.length > 0
+      ? d.usedByShots
+      : d.shotNumber
+      ? [d.timeRangeLabel ? `${d.shotNumber} (${d.timeRangeLabel})` : d.shotNumber]
+      : [];
+
+  const isPending = Boolean(d.pendingPromptSync);
+  const fromId = d.changeRequest?.fromCameraStyleId || d.appliedCameraStyleId;
+  const fromPreset = fromId
+    ? styleLibrary?.cameraStyles.find((c) => c.id === fromId)
+    : undefined;
+  const fromName =
+    fromId && fromId !== d.cameraStyleId
+      ? (lang === "en" && fromPreset?.enName ? fromPreset.enName : fromPreset?.name) ||
+        fromId
+      : undefined;
+
   return (
     <div className="relative w-64">
       <div
         className={`chamfer-card border bg-panel shadow-2xl transition-all duration-100 ${
-          selected ? "border-gold gold-border-glow" : "border-gold-border/80"
+          isPending
+            ? "border-amber-400 ring-1 ring-amber-400/50"
+            : selected
+            ? "border-gold gold-border-glow"
+            : "border-gold-border/80"
         }`}
       >
-        <div className="flex items-center justify-between gap-1.5 border-b border-gold-border/60 bg-gold/10 px-2.5 py-1.5">
+        <div
+          className={`flex items-center justify-between gap-1.5 border-b px-2.5 py-1.5 ${
+            isPending
+              ? "border-amber-400/60 bg-amber-500/15"
+              : "border-gold-border/60 bg-gold/10"
+          }`}
+        >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink truncate">
             <span className="font-mono-tech rounded-sm bg-obsidian border border-gold-border px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-gold shrink-0">
               06·CAM
@@ -266,12 +315,20 @@ export function CameraMotionNode({ data, selected }: NodeProps) {
             </span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            {isPending && (
+              <span
+                title={t("已標注待修改提示詞（通知 Agent）", "Marked pending prompt update for Agent")}
+                className="font-mono-tech rounded-sm border border-amber-400/80 bg-amber-500/25 px-1 py-0.5 text-[8px] font-bold text-amber-200"
+              >
+                {t("待改詞", "PENDING")}
+              </span>
+            )}
             {d.timeRangeLabel && (
               <span className="font-mono-tech rounded-sm border border-stroke bg-obsidian px-1.5 py-0.5 text-[9px] text-zinc-200">
                 {d.timeRangeLabel}
               </span>
             )}
-            {d.autoMatched && (
+            {d.autoMatched && !isPending && (
               <span
                 title={t("由關鍵字自動對應（點開可手動調整）", "Auto-inferred from text (click to adjust)")}
                 className="font-mono-tech rounded-sm border border-gold-border/50 bg-obsidian px-1 py-0.5 text-[8px] text-zinc-400"
@@ -295,6 +352,47 @@ export function CameraMotionNode({ data, selected }: NodeProps) {
               </span>
             )}
           </div>
+
+          {(usedByChips.length > 0 || hasSameStylePeer) && (
+            <div className="flex flex-wrap items-center gap-1">
+              {usedByChips.slice(0, 3).map((chip) => (
+                <span
+                  key={chip}
+                  className="font-mono-tech rounded-sm border border-gold-border/60 bg-obsidian px-1 py-0.5 text-[8px] text-gold-light"
+                >
+                  {chip}
+                </span>
+              ))}
+              {usedByChips.length > 3 && (
+                <span className="font-mono-tech text-[8px] text-zinc-400">
+                  +{usedByChips.length - 3}
+                </span>
+              )}
+              {hasSameStylePeer && (
+                <span
+                  title={t("同段有其他分鏡也使用相同運鏡款", "Another shot in this clip uses the same camera style")}
+                  className="rounded-sm border border-stroke bg-panel-high px-1 py-0.5 text-[8px] text-zinc-300"
+                >
+                  {t("同款運鏡", "Shared")}
+                </span>
+              )}
+            </div>
+          )}
+
+          {isPending && (
+            <div className="rounded-sm border border-amber-400/50 bg-amber-500/10 px-1.5 py-1 text-[9px] leading-snug text-amber-200">
+              <div className="font-semibold truncate">
+                {fromName
+                  ? t(`改為：${displayName}（原：${fromName}）`, `→ ${displayName} (was ${fromName})`)
+                  : t(`待依「${displayName}」改寫提示詞`, `Pending sync to "${displayName}"`)}
+              </div>
+              {d.changeRequest?.note && (
+                <div className="truncate text-amber-100/80">
+                  {d.changeRequest.note}
+                </div>
+              )}
+            </div>
+          )}
 
           {feeling && (
             <div className="text-[10px] font-semibold text-gold-light truncate">

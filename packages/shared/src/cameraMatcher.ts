@@ -150,6 +150,13 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "绕拍", weight: 8 },
       { term: "弧形環繞", weight: 10 },
       { term: "弧形环绕", weight: 10 },
+      { term: "側弧環繞", weight: 12 },
+      { term: "侧弧环绕", weight: 12 },
+      { term: "二百四十度", weight: 11 },
+      { term: "九十度側弧", weight: 11 },
+      { term: "九十度侧弧", weight: 11 },
+      { term: "大環繞", weight: 10 },
+      { term: "大环绕", weight: 10 },
       { term: "環繞", weight: 6 },
       { term: "环绕", weight: 6 },
       { term: "orbit", weight: 8 },
@@ -319,6 +326,9 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
     keywords: [
       { term: "搖臂拉升", weight: 12 },
       { term: "摇臂拉升", weight: 12 },
+      { term: "螺旋爬升", weight: 11 },
+      { term: "緩慢上拉", weight: 10 },
+      { term: "缓慢上拉", weight: 10 },
       { term: "搖臂", weight: 9 },
       { term: "摇臂", weight: 9 },
       { term: "拉升", weight: 8 },
@@ -358,6 +368,9 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "侧面横移", weight: 10 },
       { term: "平行橫移", weight: 10 },
       { term: "平行横移", weight: 10 },
+      { term: "平行急跟", weight: 11 },
+      { term: "貼身高速橫移", weight: 12 },
+      { term: "贴身高速横移", weight: 12 },
       { term: "lateral track", weight: 11 },
       { term: "truck", weight: 8 },
       { term: "slider", weight: 8 },
@@ -374,6 +387,10 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "水平慢摇", weight: 12 },
       { term: "橫搖揭示", weight: 11 },
       { term: "横摇揭示", weight: 11 },
+      { term: "橫搖掃鏡", weight: 12 },
+      { term: "横摇扫镜", weight: 12 },
+      { term: "橫掃", weight: 8 },
+      { term: "横扫", weight: 8 },
       { term: "緩搖", weight: 9 },
       { term: "缓摇", weight: 9 },
       { term: "橫搖", weight: 8 },
@@ -396,6 +413,9 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "低機位仰拍", weight: 12 },
       { term: "低机位仰拍", weight: 12 },
       { term: "低角仰拍", weight: 11 },
+      { term: "極低仰拍", weight: 12 },
+      { term: "极低仰拍", weight: 12 },
+      { term: "檐角仰拍", weight: 11 },
       { term: "低角緩推", weight: 9 },
       { term: "低角缓推", weight: 9 },
       { term: "仰拍", weight: 9 },
@@ -417,6 +437,12 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "高位壓迫", weight: 11 },
       { term: "高位压迫", weight: 11 },
       { term: "高角俯拍", weight: 10 },
+      { term: "高斜俯拍", weight: 11 },
+      { term: "高空斜墜", weight: 11 },
+      { term: "高空斜坠", weight: 11 },
+      { term: "垂直跟降", weight: 11 },
+      { term: "俯衝", weight: 9 },
+      { term: "俯冲", weight: 9 },
       { term: "高角度", weight: 9 },
       { term: "45度", weight: 8 },
       { term: "45°", weight: 8 },
@@ -522,6 +548,10 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "handheld", weight: 10 },
       { term: "手持", weight: 8 },
       { term: "跟拍", weight: 7 },
+      { term: "急跟", weight: 9 },
+      { term: "追滑", weight: 9 },
+      { term: "跟搖", weight: 8 },
+      { term: "跟摇", weight: 8 },
     ],
   },
   {
@@ -534,6 +564,12 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "慢拉", weight: 10 },
       { term: "緩拉", weight: 10 },
       { term: "缓拉", weight: 10 },
+      { term: "緩慢後拉", weight: 11 },
+      { term: "缓慢后拉", weight: 11 },
+      { term: "極緩後拉", weight: 11 },
+      { term: "极缓后拉", weight: 11 },
+      { term: "高速倒退", weight: 10 },
+      { term: "疾撤", weight: 9 },
       { term: "後拉", weight: 9 },
       { term: "后拉", weight: 9 },
       { term: "拉遠", weight: 8 },
@@ -565,6 +601,8 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "前推", weight: 7 },
       { term: "推進", weight: 6 },
       { term: "推进", weight: 6 },
+      { term: "前衝", weight: 9 },
+      { term: "前冲", weight: 9 },
     ],
   },
   {
@@ -582,6 +620,8 @@ export const CAMERA_STYLE_KEYWORD_RULES: readonly CameraKeywordRule[] = [
       { term: "靜止機位", weight: 9 },
       { term: "静止机位", weight: 9 },
       { term: "微呼吸", weight: 8 },
+      { term: "抗壓", weight: 7 },
+      { term: "抗压", weight: 7 },
       { term: "固定", weight: 6 },
     ],
   },
@@ -666,11 +706,53 @@ const MAX_PARSE_CHARS = 20_000;
 const MAX_PARSE_SEGMENTS = 16;
 const MAX_LINE_PREFIX_CHARS = 240;
 
-// 嚴格消除相鄰 \s* 與重疊字元類（杜絕 O(N²) 回溯 ReDoS），並僅對截斷後的行首前綴匹配
-const TIME_RANGE_LINE_RE =
-  /^\s*(?:[-*•]\s*)?\[?(?:SH\d{1,3}(?:\s*[:：·])?\s*)?(\d{1,3}(?:\.\d{1,2})?)(?:\s*(?:s|秒))?\s*[-–—~～至]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:s|秒)\]?(?:\s*[:：、，,])?\s*(.*)$/i;
-const SHOT_NUM_LINE_RE =
-  /^\s*(?:[-*•]\s*)?(?:SH(\d{1,3})|(?:镜头|鏡頭|镜|鏡)\s*(\d{1,2}))[\s:：·、，,]+(.*)$/i;
+// 行首前綴已截斷至 240 字，採固定錨點線性匹配（零回溯風險）
+const SHOT_PREFIX_RE =
+  /^(?:[-*•]\s*)?(?:(SH|Shot|分镜|分鏡|镜头|鏡頭|镜|鏡)\s*(\d{1,3})|第\s*(\d{1,2})\s*[镜鏡]|(S)(\d{1,3})(?=[\s:：·、,，.\-\[(（]))(?:[:：·、,，.\-]\s*|\s+)?(.*)$/i;
+const BRACKET_TIME_RANGE_RE =
+  /^\[(?:(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)|(\d{1,3}(?:\.\d{1,2})?)(?:s|秒)?)\s*[-–—~～至]\s*(?:(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)|(\d{1,3}(?:\.\d{1,2})?)(?:s|秒)?)\](?:[:：、，,])?\s*(.*)$/i;
+const PAREN_TIME_RANGE_PREFIX_RE =
+  /^[（(](?:(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)|(\d{1,3}(?:\.\d{1,2})?)(?:s|秒)?)\s*[-–—~～至]\s*(?:(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)|(\d{1,3}(?:\.\d{1,2})?)(?:s|秒)?)[）)](?:[:：、，,])?\s*(.*)$/i;
+const BARE_TIME_RANGE_RE =
+  /^(?:(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)\s*[-–—~～至]\s*(\d{1,2}):([0-5]\d(?:\.\d{1,2})?)|(\d{1,3}(?:\.\d{1,2})?)(?:s|秒)?\s*[-–—~～至]\s*(\d{1,3}(?:\.\d{1,2})?)(?:s|秒))(?:[:：、，,])?\s*(.*)$/i;
+const NON_SHOT_LINE_RE =
+  /^(?:[-*•]\s*)?(?:[【\[]\s*)?(?:全局基準|全局基准|全局鎖|全局锁|母色卡|色彩鎖|色彩锁|資產鎖|资产锁|素材鎖定|素材锁定|統一守則|统一守则|统一规则|統一規則|角色鎖定|角色锁定|音畫基準|音画基准|禁止事項|禁止事项)/;
+const TRANSITION_TAIL_RE = /(?:转场|轉場)\s*[:：].*$/;
+
+function parseTimeToken(
+  minStr: string | undefined,
+  secStr: string | undefined,
+  plainSecStr: string | undefined
+): number {
+  if (minStr !== undefined && secStr !== undefined) {
+    return Number.parseInt(minStr, 10) * 60 + Number.parseFloat(secStr);
+  }
+  return Number.parseFloat(plainSecStr || "0");
+}
+
+function formatSecLabel(sec: number): string {
+  return Number.isInteger(sec) ? String(sec) : String(Number(sec.toFixed(2)));
+}
+
+function stripTransitionTail(text: string): string {
+  const idx = text.search(TRANSITION_TAIL_RE);
+  return idx >= 0 ? text.slice(0, idx).trim() : text.trim();
+}
+
+function inferCameraFromShotBody(body: string): InferredCameraResult {
+  const cleanedBody = stripTransitionTail(body);
+  // 首句優先（通常是機位焦段與運鏡定義），避免被後段動作或下一鏡轉場誤判
+  const firstPeriod = cleanedBody.search(/[。；\n]/);
+  const leadSentence =
+    firstPeriod > 0 && firstPeriod <= 120
+      ? cleanedBody.slice(0, firstPeriod)
+      : cleanedBody.slice(0, 65);
+  const leadResult = inferCameraStyleId(leadSentence);
+  if (leadResult.matched) {
+    return leadResult;
+  }
+  return inferCameraStyleId(cleanedBody);
+}
 
 const KNOWN_SHOT_SIZES = [
   "大遠景",
@@ -718,35 +800,64 @@ export function parsePromptShotSegments(promptText: string): ParsedPromptShotsRe
     const rawLine = lines[i].trim();
     if (!rawLine) continue;
 
-    // 跳過明顯的首行總結或全局鎖行
-    if (
-      segments.length === 0 &&
-      /^(全局基準|全局基准|全局鎖|全局锁|母色卡|色彩鎖|色彩锁|資產鎖|资产锁)/.test(rawLine)
-    ) {
+    // 跳過素材鎖定、統一守則、全局基準等非分鏡說明行
+    if (NON_SHOT_LINE_RE.test(rawLine)) {
       continue;
     }
 
     const prefix = rawLine.slice(0, MAX_LINE_PREFIX_CHARS);
     const tail = rawLine.length > MAX_LINE_PREFIX_CHARS ? rawLine.slice(MAX_LINE_PREFIX_CHARS) : "";
 
-    const tm = TIME_RANGE_LINE_RE.exec(prefix);
-    if (tm) {
-      const startSec = Number.parseFloat(tm[1]);
-      const endSec = Number.parseFloat(tm[2]);
-      const rest = `${tm[3] || ""}${tail}`.trim();
+    let explicitShotNum: number | null = null;
+    let hasExplicitShotPrefix = false;
+    let afterShotPrefix = prefix;
+    const shotPrefixMatch = SHOT_PREFIX_RE.exec(prefix);
+    if (shotPrefixMatch) {
+      const parsedNum = Number.parseInt(
+        shotPrefixMatch[2] || shotPrefixMatch[3] || shotPrefixMatch[5],
+        10
+      );
+      if (Number.isFinite(parsedNum) && parsedNum >= 1 && parsedNum <= 99) {
+        explicitShotNum = parsedNum;
+        hasExplicitShotPrefix = Boolean(
+          shotPrefixMatch[1] || shotPrefixMatch[3] || shotPrefixMatch[4]
+        );
+        afterShotPrefix = (shotPrefixMatch[6] || "").trimStart();
+      }
+    }
+
+    const tm =
+      BRACKET_TIME_RANGE_RE.exec(afterShotPrefix) ||
+      PAREN_TIME_RANGE_PREFIX_RE.exec(afterShotPrefix);
+    const bareTm = !tm ? BARE_TIME_RANGE_RE.exec(afterShotPrefix) : null;
+    if (tm || bareTm) {
+      const startSec = tm
+        ? parseTimeToken(tm[1], tm[2], tm[3])
+        : bareTm![1] !== undefined
+        ? parseTimeToken(bareTm![1], bareTm![2], undefined)
+        : Number.parseFloat(bareTm![5] || "0");
+      const endSec = tm
+        ? parseTimeToken(tm[4], tm[5], tm[6])
+        : bareTm![3] !== undefined
+        ? parseTimeToken(bareTm![3], bareTm![4], undefined)
+        : Number.parseFloat(bareTm![6] || "0");
+      const rest = `${(tm ? tm[7] : bareTm![7]) || ""}${tail}`.trim();
       if (Number.isFinite(startSec) && Number.isFinite(endSec) && endSec > startSec) {
-        const idx = segments.length + 1;
-        const shotNumber = `SH${String(idx).padStart(2, "0")}`;
+        const num = explicitShotNum ?? segments.length + 1;
+        const shotNumber = `SH${String(num).padStart(2, "0")}`;
         const durationSec = Number((endSec - startSec).toFixed(2));
-        const inferred = inferCameraStyleId(rest || rawLine);
+        const inferred = inferCameraFromShotBody(rest || rawLine);
+        const bodyClean = stripTransitionTail(rest);
         segments.push({
           shotNumber,
           startSec,
           endSec,
           durationSec: Math.max(0.5, durationSec),
-          timeRangeLabel: `${startSec}-${endSec}s`,
-          shotSize: extractShotSize(rest),
-          summary: rest.replace(/^[（(][^）)]{0,40}[）)]\s*[:：]?\s*/, "").slice(0, 80) || rawLine.slice(0, 80),
+          timeRangeLabel: `${formatSecLabel(startSec)}-${formatSecLabel(endSec)}s`,
+          shotSize: extractShotSize(bodyClean),
+          summary:
+            bodyClean.replace(/^[（(][^）)]{0,40}[）)]\s*[:：]?\s*/, "").slice(0, 80) ||
+            rawLine.slice(0, 80),
           cameraStyleId: inferred.cameraStyleId,
           matched: inferred.matched,
         });
@@ -755,22 +866,22 @@ export function parsePromptShotSegments(promptText: string): ParsedPromptShotsRe
       }
     }
 
-    const sm = SHOT_NUM_LINE_RE.exec(prefix);
-    if (sm) {
-      const num = Number.parseInt(sm[1] || sm[2], 10);
-      const rest = `${sm[3] || ""}${tail}`.trim();
-      if (Number.isFinite(num) && num >= 1 && num <= 99 && rest.length > 0) {
+    // 純分鏡編號行（無時間碼）：僅接受明確的分鏡／鏡頭／第N鏡／Shot／SH／S 前綴
+    if (explicitShotNum !== null && hasExplicitShotPrefix) {
+      const rest = `${afterShotPrefix}${tail}`.trim();
+      if (rest.length > 0) {
         const startSec = cursorSec;
         const endSec = cursorSec + 3;
-        const inferred = inferCameraStyleId(rest);
+        const inferred = inferCameraFromShotBody(rest);
+        const bodyClean = stripTransitionTail(rest);
         segments.push({
-          shotNumber: `SH${String(num).padStart(2, "0")}`,
+          shotNumber: `SH${String(explicitShotNum).padStart(2, "0")}`,
           startSec,
           endSec,
           durationSec: 3,
-          timeRangeLabel: `${startSec}-${endSec}s`,
-          shotSize: extractShotSize(rest),
-          summary: rest.slice(0, 80),
+          timeRangeLabel: `${formatSecLabel(startSec)}-${formatSecLabel(endSec)}s`,
+          shotSize: extractShotSize(bodyClean),
+          summary: bodyClean.slice(0, 80) || rawLine.slice(0, 80),
           cameraStyleId: inferred.cameraStyleId,
           matched: inferred.matched,
         });
@@ -787,7 +898,7 @@ export function parsePromptShotSegments(promptText: string): ParsedPromptShotsRe
   }
 
   // 無明確時間碼時，回傳單段 fallback（isMultiShot: false，供手動一鍵補單張卡使用）
-  const fallbackInferred = inferCameraStyleId(safeText.slice(0, 600));
+  const fallbackInferred = inferCameraFromShotBody(safeText.slice(0, 600));
   return {
     isMultiShot: false,
     segments: safeText.trim()

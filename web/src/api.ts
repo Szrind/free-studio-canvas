@@ -465,6 +465,29 @@ export const api = {
       body: JSON.stringify({ updatedBy: "web-ui", ...body }),
     }),
 
+  restorePromptVersion: (
+    projectId: string,
+    body: {
+      expectedRevision: number;
+      episodeId?: string;
+      promptNodeId: string;
+      targetVersion: number;
+      restoreCameraCards?: boolean;
+      updatedBy?: string;
+    }
+  ) =>
+    requestJson<{
+      canvas: CanvasState;
+      revision: number;
+      restoredVersion: number;
+      backupVersion: number;
+      restoredCameraNodeIds: string[];
+    }>(`/api/projects/${encodeURIComponent(projectId)}/canvas/restore-prompt-version`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updatedBy: "web-ui", ...body }),
+    }),
+
   uploadAsset: (projectId: string, formData: FormData) =>
     requestJson<{ asset: unknown; nodeId?: string; revision: number }>(
       `/api/projects/${encodeURIComponent(projectId)}/assets/upload`,

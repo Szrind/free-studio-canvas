@@ -229,6 +229,41 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     [nodes]
   );
 
+  const pendingCameraNodes = React.useMemo(
+    () =>
+      nodes.filter(
+        (n): n is Extract<CanvasNode, { type: "camera_motion" }> =>
+          n.type === "camera_motion" && Boolean(n.data.pendingPromptSync)
+      ),
+    [nodes]
+  );
+  const pendingCamFocusIdxRef = React.useRef(0);
+  const pendingCamFocusTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (pendingCamFocusTimerRef.current !== null) {
+        window.clearTimeout(pendingCamFocusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const focusNextPendingCameraCard = React.useCallback(() => {
+    if (pendingCameraNodes.length === 0) return;
+    if (!showCameraCards) setShowCameraCards(true);
+    const idx = pendingCamFocusIdxRef.current % pendingCameraNodes.length;
+    pendingCamFocusIdxRef.current = (idx + 1) % pendingCameraNodes.length;
+    const target = pendingCameraNodes[idx];
+    setSelectedNodeId(target.id);
+    if (pendingCamFocusTimerRef.current !== null) {
+      window.clearTimeout(pendingCamFocusTimerRef.current);
+    }
+    pendingCamFocusTimerRef.current = window.setTimeout(() => {
+      pendingCamFocusTimerRef.current = null;
+      void fitView({ nodes: [{ id: target.id }], padding: 0.9, duration: 280 });
+    }, 60);
+  }, [pendingCameraNodes, showCameraCards, setSelectedNodeId, fitView]);
+
   const visibleRfNodes = React.useMemo(
     () =>
       showCameraCards
@@ -376,11 +411,14 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         data: {
           label: "SH01 · 緩推逼近",
           cameraStyleId: "slow_dolly_in",
+          appliedCameraStyleId: "slow_dolly_in",
           shotNumber: "SH01",
           timeRangeLabel: "0-4s",
           durationSec: 4,
           cameraMoveSummary: "攝影機沿中軸線勻速極緩慢平穩前推逼近主體",
           autoMatched: false,
+          usedByShots: ["SH01 (0-4s)"],
+          pendingPromptSync: false,
         },
       };
     } else if (type === "image_gen") {
@@ -861,28 +899,50 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         </div>
 
         {/* 運鏡基準卡快速顯示／隱藏切換膠囊（畫布存在 06·CAM 時自動出現，純視覺篩選不刪資料） */}
-        {cameraCardCount > 0 && !handZoomMode && (
-          <button
-            type="button"
-            onClick={toggleShowCameraCards}
-            title={
-              showCameraCards
-                ? t("暫時隱藏運鏡基準卡（不刪除節點）", "Hide camera guide cards (non-destructive)")
-                : t("顯示所有分鏡運鏡基準卡", "Show all camera guide cards")
-            }
-            className="pointer-events-auto absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 chamfer-sm border border-gold-border/80 bg-surface/90 px-2.5 py-1.5 text-[11px] font-semibold text-gold-light shadow-lg backdrop-blur hover:bg-gold hover:text-obsidian transition-colors"
-          >
-            {showCameraCards ? (
-              <Eye className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <EyeOff className="h-3.5 w-3.5 shrink-0" />
+        {(cameraCardCount > 0 || pendingCameraNodes.length > 0) && !handZoomMode && (
+          <div className="pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
+            {cameraCardCount > 0 && (
+              <button
+                type="button"
+                onClick={toggleShowCameraCards}
+                title={
+                  showCameraCards
+                    ? t("暫時隱藏運鏡基準卡（不刪除節點）", "Hide camera guide cards (non-destructive)")
+                    : t("顯示所有分鏡運鏡基準卡", "Show all camera guide cards")
+                }
+                className="inline-flex items-center gap-1.5 chamfer-sm border border-gold-border/80 bg-surface/90 px-2.5 py-1.5 text-[11px] font-semibold text-gold-light shadow-lg backdrop-blur hover:bg-gold hover:text-obsidian transition-colors"
+              >
+                {showCameraCards ? (
+                  <Eye className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>
+                  {showCameraCards
+                    ? t(`運鏡卡 (${cameraCardCount})`, `Cam Cards (${cameraCardCount})`)
+                    : t(`已隱藏運鏡卡 (${cameraCardCount})`, `Cam Hidden (${cameraCardCount})`)}
+                </span>
+              </button>
             )}
-            <span>
-              {showCameraCards
-                ? t(`運鏡卡 (${cameraCardCount})`, `Cam Cards (${cameraCardCount})`)
-                : t(`已隱藏運鏡卡 (${cameraCardCount})`, `Cam Hidden (${cameraCardCount})`)}
-            </span>
-          </button>
+            {pendingCameraNodes.length > 0 && (
+              <button
+                type="button"
+                onClick={focusNextPendingCameraCard}
+                title={t(
+                  "點擊依序定位已標注「待改提示詞」的運鏡卡",
+                  "Cycle through camera cards flagged for prompt sync"
+                )}
+                className="inline-flex items-center gap-1 chamfer-sm border border-amber-400/80 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-400 hover:text-obsidian transition-colors"
+              >
+                <span>
+                  {t(
+                    `待修運鏡 (${pendingCameraNodes.length})`,
+                    `Pending Cam (${pendingCameraNodes.length})`
+                  )}
+                </span>
+              </button>
+            )}
+          </div>
         )}
 
         {/* 抓手雙指縮放模式浮動狀態膠囊 */}

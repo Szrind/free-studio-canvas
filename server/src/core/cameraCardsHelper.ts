@@ -56,7 +56,9 @@ export function buildCameraNodesFromBindings(
   const baseSuffix = options?.idSuffix || buildShortSuffix(`${promptNode.id}:${promptNode.data.content}`);
   const posX = options?.x ?? promptNode.position.x - 310;
   const startY = options?.startY ?? promptNode.position.y;
-  const stepY = options?.stepY ?? 256;
+  const stepY = options?.stepY ?? 268;
+  const useTwoCols = bindings.length > 3;
+  const colGap = 280;
 
   const nodes: CanvasNode[] = [];
   const edges: CanvasEdge[] = [];
@@ -70,12 +72,17 @@ export function buildCameraNodesFromBindings(
     const nodeId = `node_cam_${shotTag.toLowerCase()}_${baseSuffix}_${idx + 1}`;
     const timeRangeLabel = `${b.startSec}-${b.endSec}s`;
     const styleName = b.cameraStyleName || preset?.name || b.cameraStyleId;
+    const usedByLabel = `${shotTag} (${timeRangeLabel})`;
+    const col = useTwoCols ? idx % 2 : 0;
+    const row = useTwoCols ? Math.floor(idx / 2) : idx;
+    const cardX = useTwoCols ? (col === 0 ? posX - colGap : posX) : posX;
+    const cardY = startY + row * stepY;
     if (!b.autoMatched) matchedCount++;
 
     nodes.push({
       id: nodeId,
       type: "camera_motion",
-      position: { x: posX, y: startY + idx * stepY },
+      position: { x: cardX, y: cardY },
       data: {
         label: `${shotTag} · ${styleName}`,
         cameraStyleId: b.cameraStyleId,
@@ -87,6 +94,9 @@ export function buildCameraNodesFromBindings(
         feelingEffect: b.feelingEffect || preset?.feelingEffect,
         focalLengthHint: b.focalLengthHint || preset?.focalLengthHint,
         autoMatched: b.autoMatched,
+        usedByShots: [usedByLabel],
+        appliedCameraStyleId: b.cameraStyleId,
+        pendingPromptSync: false,
         originMeta: promptNode.data.originMeta,
       },
     });
@@ -243,4 +253,82 @@ export function buildShotCameraBindingsFromShots(
       autoMatched: !parsedExplicit.success && !inferred.matched,
     };
   });
+}
+
+export interface PendingCameraChangeSummary {
+  episodeId: string;
+  episodeName?: string;
+  cameraNodeId: string;
+  cameraNodeLabel: string;
+  promptNodeId?: string;
+  promptNodeLabel?: string;
+  shotNumber?: string;
+  timeRangeLabel?: string;
+  usedByShots: string[];
+  fromCameraStyleId?: string;
+  fromCameraStyleName?: string;
+  toCameraStyleId: string;
+  toCameraStyleName: string;
+  note?: string;
+  requestedAt: string;
+  requestedBy: string;
+}
+
+/**
+ * 掃描畫布中所有被使用者標注「待改提示詞」的 06·CAM 運鏡基準卡，彙整為 Agent 可直接執行的修改清單
+ */
+export function collectPendingCameraChanges(
+  canvas: CanvasState,
+  styleLib: StyleLibraryFile | null | undefined,
+  episodeMeta?: { episodeId?: string; episodeName?: string }
+): PendingCameraChangeSummary[] {
+  const camMap = indexCameraStylesById(styleLib);
+  const nodeMap = new Map(canvas.nodes.map((n) => [n.id, n]));
+  const items: PendingCameraChangeSummary[] = [];
+
+  for (const node of canvas.nodes) {
+    if (node.type !== "camera_motion") continue;
+    if (!node.data.pendingPromptSync) continue;
+
+    const req = node.data.changeRequest;
+    const toId = node.data.cameraStyleId || req?.toCameraStyleId;
+    const fromId = req?.fromCameraStyleId || node.data.appliedCameraStyleId;
+    const linkedEdge = canvas.edges.find(
+      (e) =>
+        e.source === node.id &&
+        (e.targetHandle === "camera_ref" || nodeMap.get(e.target)?.type === "prompt")
+    );
+    const promptNode = linkedEdge ? nodeMap.get(linkedEdge.target) : undefined;
+    const usedByShots =
+      node.data.usedByShots && node.data.usedByShots.length > 0
+        ? node.data.usedByShots
+        : node.data.shotNumber
+        ? [
+            node.data.timeRangeLabel
+              ? `${node.data.shotNumber} (${node.data.timeRangeLabel})`
+              : node.data.shotNumber,
+          ]
+        : [];
+
+    items.push({
+      episodeId: episodeMeta?.episodeId || canvas.episodeId || "default",
+      episodeName: episodeMeta?.episodeName,
+      cameraNodeId: node.id,
+      cameraNodeLabel: node.data.label,
+      promptNodeId: promptNode?.id,
+      promptNodeLabel: promptNode?.type === "prompt" ? promptNode.data.label : undefined,
+      shotNumber: node.data.shotNumber,
+      timeRangeLabel: node.data.timeRangeLabel,
+      usedByShots,
+      fromCameraStyleId: fromId,
+      fromCameraStyleName: fromId ? camMap.get(fromId)?.name || fromId : undefined,
+      toCameraStyleId: toId,
+      toCameraStyleName: camMap.get(toId)?.name || toId,
+      note: req?.note,
+      requestedAt: req?.requestedAt || canvas.updatedAt,
+      requestedBy: req?.requestedBy || "user",
+    });
+  }
+
+  return items;
 }

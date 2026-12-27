@@ -1,6 +1,11 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import type { CameraStyleCategory, CanvasNode, QuoteResult } from "@studio/shared";
+import {
+  parsePromptShotSegments,
+  type CameraStyleCategory,
+  type CanvasNode,
+  type QuoteResult,
+} from "@studio/shared";
 import {
   X,
   Trash2,
@@ -27,6 +32,7 @@ import {
 } from "../utils/safeMediaUrl";
 import { CameraMotionPreview } from "./CameraMotionPreview";
 import { CircularBalanceGauge } from "./CircularBalanceGauge";
+import { computeInlineDiff } from "./idea/simpleDiff";
 
 const NODE_TYPE_CODES: Record<CanvasNode["type"], string> = {
   asset: "01·AST",
@@ -50,6 +56,37 @@ function formatCompactCredits(val: number | null | undefined): string {
   return `${Math.round(val).toLocaleString("en-US")} 分`;
 }
 
+const PromptInlineDiff = React.memo(function PromptInlineDiff({
+  oldText,
+  newText,
+}: {
+  oldText: string;
+  newText: string;
+}) {
+  const segs = React.useMemo(
+    () => computeInlineDiff(oldText, newText),
+    [oldText, newText]
+  );
+  return (
+    <div className="max-h-48 overflow-y-auto rounded-sm border border-stroke bg-obsidian p-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words">
+      {segs.map((seg, i) => (
+        <span
+          key={i}
+          className={
+            seg.type === "removed"
+              ? "bg-red-500/20 text-red-200 line-through"
+              : seg.type === "added"
+              ? "bg-emerald-500/20 text-emerald-200"
+              : "text-zinc-300"
+          }
+        >
+          {seg.text}
+        </span>
+      ))}
+    </div>
+  );
+});
+
 export function InspectorPanel() {
   const {
     health,
@@ -62,6 +99,7 @@ export function InspectorPanel() {
     setSelectedNodeId,
     setPlatformsModalOpen,
     nodes,
+    edges,
     presets,
     styleLibrary,
     recentJobs,
@@ -81,6 +119,10 @@ export function InspectorPanel() {
   const [camAutoBusy, setCamAutoBusy] = React.useState(false);
   const [camFilterCat, setCamFilterCat] = React.useState<"all" | CameraStyleCategory>("all");
   const [camSearchQuery, setCamSearchQuery] = React.useState("");
+  const [camChangeNote, setCamChangeNote] = React.useState("");
+  const [customShotTag, setCustomShotTag] = React.useState("");
+  const [diffVersion, setDiffVersion] = React.useState<number | null>(null);
+  const [restoringVer, setRestoringVer] = React.useState<number | null>(null);
   const [promptModalOpen, setPromptModalOpen] = React.useState(false);
   const [assetThumbFailed, setAssetThumbFailed] = React.useState(false);
   const [debouncedMatId, setDebouncedMatId] = React.useState("");
@@ -102,10 +144,18 @@ export function InspectorPanel() {
     lastSyncedNodeIdRef.current = selectedNodeId;
     lastSyncedNodeJsonRef.current = serialized;
     setDraft(node ? structuredClone(node) : null);
+    if (node?.type === "camera_motion") {
+      setCamChangeNote(node.data.changeRequest?.note ?? "");
+    }
     if (idChanged) {
       setQuote(null);
       setAssetThumbFailed(false);
       setPromptModalOpen(false);
+      setDiffVersion(null);
+      setCustomShotTag("");
+      if (node?.type !== "camera_motion") {
+        setCamChangeNote("");
+      }
       setDebouncedMatId(
         node?.type === "asset"
           ? node.data.externalRefs?.renoiseMaterialId?.trim() || ""
@@ -254,6 +304,91 @@ export function InspectorPanel() {
     } finally {
       camAutoBusyRef.current = false;
       setCamAutoBusy(false);
+    }
+  };
+
+  const handleRestorePromptVersion = async (targetVersion: number) => {
+    if (draft.type !== "prompt" || restoringVer !== null) return;
+    if (savingRef.current || camAutoBusyRef.current) {
+      pushToast(
+        "info",
+        t("目前正在儲存或拆解運鏡卡，請稍候再還原", "Save or camera parse in progress, please wait")
+      );
+      return;
+    }
+    setRestoringVer(targetVersion);
+    try {
+      const latestRev = useStudioStore.getState().revision;
+      const res = await api.restorePromptVersion(currentProjectId, {
+        expectedRevision: latestRev,
+        episodeId: useStudioStore.getState().currentEpisodeId,
+        promptNodeId: draft.id,
+        targetVersion,
+        restoreCameraCards: true,
+      });
+      await refreshProject(currentProjectId, true);
+      setDiffVersion(null);
+      pushToast(
+        "success",
+        t(
+          `已還原至 v${targetVersion}（原內容已自動備份為 v${res.backupVersion}${
+            res.restoredCameraNodeIds.length > 0
+              ? `，並同步還原 ${res.restoredCameraNodeIds.length} 張運鏡卡`
+              : ""
+          }）`,
+          `Restored to v${targetVersion} (backed up as v${res.backupVersion})`
+        )
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setRestoringVer(null);
+    }
+  };
+
+  const handleMarkCameraChange = async (nextPending: boolean) => {
+    if (draft.type !== "camera_motion") return;
+    const baseStyleId =
+      draft.data.appliedCameraStyleId ||
+      draft.data.changeRequest?.fromCameraStyleId ||
+      draft.data.cameraStyleId;
+    const updated: Extract<CanvasNode, { type: "camera_motion" }> = nextPending
+      ? {
+          ...draft,
+          data: {
+            ...draft.data,
+            appliedCameraStyleId: baseStyleId,
+            pendingPromptSync: true,
+            changeRequest: {
+              fromCameraStyleId: baseStyleId,
+              toCameraStyleId: draft.data.cameraStyleId,
+              note: camChangeNote.trim().slice(0, 400) || undefined,
+              requestedAt: new Date().toISOString(),
+              requestedBy: "user",
+            },
+          },
+        }
+      : {
+          ...draft,
+          data: {
+            ...draft.data,
+            pendingPromptSync: false,
+            changeRequest: undefined,
+          },
+        };
+    setDraft(updated);
+    const ok = await saveDraft(updated);
+    if (ok && !nextPending) {
+      setCamChangeNote("");
+    }
+    if (ok && nextPending) {
+      pushToast(
+        "success",
+        t(
+          "已標注待改提示詞！現在可直接回 Antigravity / Hermes 說「我修改了這一集的運鏡，請查看」",
+          "Flagged for prompt update. Tell Antigravity / Hermes to review your camera change."
+        )
+      );
     }
   };
 
@@ -614,27 +749,115 @@ export function InspectorPanel() {
             {draft.data.history && draft.data.history.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold text-zinc-400">
-                  版本紀錄（點擊還原）
+                  {t("版本紀錄與前後對比（還原前會自動備份目前版本）", "Version History & Diff (auto-backs up before restore)")}
                 </div>
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  {[...draft.data.history].reverse().map((h) => (
-                    <button
-                      key={h.version}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          data: { ...draft.data, content: h.content },
-                        })
-                      }
-                      className="chamfer-sm flex w-full items-center justify-between border border-stroke bg-panel px-2.5 py-1.5 text-left hover:border-gold transition-colors duration-100"
-                    >
-                      <span className="truncate text-[11px] text-zinc-300">
-                        <span className="font-mono-tech text-gold">v{h.version}</span> ({h.author})：
-                        {h.content.slice(0, 28)}...
-                      </span>
-                      <RotateCcw className="h-3 w-3 shrink-0 text-gold" />
-                    </button>
-                  ))}
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
+                  {[...draft.data.history].reverse().map((h) => {
+                    const isDiffOpen = diffVersion === h.version;
+                    const charDelta = draft.data.content.length - h.content.length;
+                    const deltaLabel =
+                      charDelta === 0
+                        ? t("字數相同", "0Δ")
+                        : charDelta > 0
+                        ? `+${charDelta} ${t("字", "ch")}`
+                        : `${charDelta} ${t("字", "ch")}`;
+                    const timeText = (() => {
+                      const d = new Date(h.savedAt);
+                      return Number.isNaN(d.getTime())
+                        ? ""
+                        : d.toLocaleString("zh-TW", {
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          });
+                    })();
+                    return (
+                      <div
+                        key={h.version}
+                        className="chamfer-sm border border-stroke bg-panel p-2 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                              <span className="font-mono-tech font-bold text-gold">
+                                v{h.version}
+                              </span>
+                              <span className="text-zinc-300 truncate">{h.author}</span>
+                              {timeText && (
+                                <span className="font-mono-tech text-[9px] text-zinc-500">
+                                  {timeText}
+                                </span>
+                              )}
+                              <span className="font-mono-tech rounded-sm border border-stroke bg-obsidian px-1 py-0.5 text-[9px] text-zinc-400">
+                                {deltaLabel}
+                              </span>
+                            </div>
+                            {h.reason && (
+                              <div className="text-[10px] font-medium text-gold-light">
+                                {h.reason}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDiffVersion(isDiffOpen ? null : h.version)
+                              }
+                              className={`chamfer-sm border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                                isDiffOpen
+                                  ? "border-gold bg-gold text-obsidian"
+                                  : "border-stroke bg-obsidian text-zinc-300 hover:border-gold-border hover:text-gold"
+                              }`}
+                            >
+                              {isDiffOpen ? t("收起", "Hide") : t("對比", "Diff")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={restoringVer !== null}
+                              onClick={() => void handleRestorePromptVersion(h.version)}
+                              className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-1.5 py-1 text-[10px] font-semibold text-gold-light hover:bg-gold hover:text-obsidian disabled:opacity-40 transition-colors"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              {restoringVer === h.version
+                                ? t("還原中", "...")
+                                : t("還原此版", "Restore")}
+                            </button>
+                          </div>
+                        </div>
+
+                        {h.cameraSnapshot && h.cameraSnapshot.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {h.cameraSnapshot.slice(0, 6).map((snap) => {
+                              const camPreset = styleLibrary?.cameraStyles.find(
+                                (c) => c.id === snap.cameraStyleId
+                              );
+                              const camName =
+                                (lang === "en" && camPreset?.enName
+                                  ? camPreset.enName
+                                  : camPreset?.name) || snap.cameraStyleId;
+                              return (
+                                <span
+                                  key={`${snap.cameraNodeId}_${snap.cameraStyleId}`}
+                                  className="font-mono-tech rounded-sm border border-gold-border/40 bg-obsidian px-1 py-0.5 text-[9px] text-zinc-300"
+                                >
+                                  {snap.shotNumber || "CAM"}: {camName}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {isDiffOpen && (
+                          <PromptInlineDiff
+                            oldText={h.content}
+                            newText={draft.data.content}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -665,6 +888,203 @@ export function InspectorPanel() {
           return (
             <div className="space-y-3">
               <CameraMotionPreview motionType={draft.data.cameraStyleId} active />
+
+              {/* === 運鏡改版標注（通知 Agent 修改提示詞） === */}
+              {(() => {
+                const baselineId =
+                  draft.data.appliedCameraStyleId ||
+                  draft.data.changeRequest?.fromCameraStyleId ||
+                  draft.data.cameraStyleId;
+                const baselineCam = allCams.find((c) => c.id === baselineId);
+                const baselineName =
+                  (lang === "en" && baselineCam?.enName
+                    ? baselineCam.enName
+                    : baselineCam?.name) || baselineId;
+                const selectedName =
+                  (lang === "en" && activeCam?.enName
+                    ? activeCam.enName
+                    : activeCam?.name) || draft.data.cameraStyleId;
+                const isStyleChanged = baselineId !== draft.data.cameraStyleId;
+                const isPending = Boolean(draft.data.pendingPromptSync);
+                return (
+                  <div
+                    className={`chamfer-sm border p-2.5 space-y-2 ${
+                      isPending
+                        ? "border-amber-400/80 bg-amber-500/10"
+                        : isStyleChanged
+                        ? "border-gold bg-gold/10"
+                        : "border-stroke bg-panel"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span
+                        className={`font-bold ${
+                          isPending ? "text-amber-200" : "text-gold-light"
+                        }`}
+                      >
+                        {isPending
+                          ? t("已標注待改提示詞（等待 Agent 處理）", "Pending Prompt Update (Agent Notified)")
+                          : t("運鏡改版標注（通知 Agent）", "Flag Camera Change for Agent")}
+                      </span>
+                      {isPending && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleMarkCameraChange(false)}
+                          className="chamfer-sm border border-stroke bg-obsidian px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-amber-300 hover:text-amber-200"
+                        >
+                          {t("取消標注", "Clear")}
+                        </button>
+                      )}
+                    </div>
+                    <div className="rounded-sm border border-stroke/80 bg-obsidian px-2 py-1 text-[10px] text-zinc-300">
+                      <span className="text-zinc-500">{t("原基準：", "Was: ")}</span>
+                      <span className="font-medium text-zinc-200">{baselineName}</span>
+                      <span className="mx-1.5 text-zinc-500">→</span>
+                      <span className="text-zinc-500">{t("目前：", "Now: ")}</span>
+                      <span
+                        className={`font-bold ${
+                          isStyleChanged ? "text-amber-200" : "text-gold-light"
+                        }`}
+                      >
+                        {selectedName}
+                      </span>
+                    </div>
+                    <input
+                      value={camChangeNote}
+                      onChange={(e) => setCamChangeNote(e.target.value)}
+                      placeholder={t(
+                        "給 Agent 的微調備註（選填），例：推慢一點、保持背影",
+                        "Optional note for Agent, e.g. slower push-in, keep back view"
+                      )}
+                      className="w-full rounded-sm border border-stroke bg-obsidian px-2 py-1.5 text-base sm:text-[11px] text-ink focus:border-gold focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleMarkCameraChange(true)}
+                      className={`chamfer-sm w-full px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40 ${
+                        isPending
+                          ? "border border-amber-400 bg-amber-500/20 text-amber-100 hover:bg-amber-400 hover:text-obsidian"
+                          : "bg-gold text-obsidian hover:bg-gold-light"
+                      }`}
+                    >
+                      {isPending
+                        ? t("更新待改備註", "Update Change Note")
+                        : t("標注待改提示詞（通知 Agent）", "Mark Pending Update (Notify Agent)")}
+                    </button>
+                    {isPending && (
+                      <div className="text-[10px] leading-snug text-amber-100/80">
+                        {t(
+                          "標注完成後，回 Antigravity / Hermes 說「我修改了這一集的運鏡，請查看」即可自動改寫並保留前一版本。",
+                          "Done! Tell Antigravity / Hermes to review this episode's camera change; previous version is saved automatically."
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* === 套用分鏡歸屬（可勾選多個分鏡共用同一張卡） === */}
+              {(() => {
+                const linkedEdge = edges.find((e) => e.source === draft.id);
+                const linkedPrompt = linkedEdge
+                  ? nodes.find((n) => n.id === linkedEdge.target && n.type === "prompt")
+                  : undefined;
+                const parsedShots =
+                  linkedPrompt?.type === "prompt"
+                    ? parsePromptShotSegments(linkedPrompt.data.content || "").segments
+                    : [];
+                const shotOptions = parsedShots.map(
+                  (s) => `${s.shotNumber} (${s.timeRangeLabel})`
+                );
+                const currentUsed = draft.data.usedByShots ?? [];
+                const toggleUsedShot = (tag: string) => {
+                  const exists = currentUsed.includes(tag);
+                  const nextUsed = exists
+                    ? currentUsed.filter((x) => x !== tag)
+                    : [...currentUsed, tag];
+                  setDraft({
+                    ...draft,
+                    data: { ...draft.data, usedByShots: nextUsed },
+                  });
+                };
+                const addCustomTag = () => {
+                  const clean = customShotTag.trim();
+                  if (!clean || currentUsed.includes(clean)) return;
+                  setDraft({
+                    ...draft,
+                    data: { ...draft.data, usedByShots: [...currentUsed, clean] },
+                  });
+                  setCustomShotTag("");
+                };
+                return (
+                  <div className="chamfer-sm border border-stroke bg-panel p-2.5 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-zinc-300">
+                      {t("套用分鏡歸屬（可多選）", "Assigned Shots (Multi-select)")}
+                    </div>
+                    {shotOptions.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {shotOptions.map((opt) => {
+                          const checked = currentUsed.includes(opt);
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => toggleUsedShot(opt)}
+                              className={`chamfer-sm border px-1.5 py-0.5 font-mono-tech text-[10px] transition-colors ${
+                                checked
+                                  ? "border-gold bg-gold text-obsidian font-bold"
+                                  : "border-stroke bg-obsidian text-zinc-300 hover:border-gold-border"
+                              }`}
+                            >
+                              {checked ? "✓ " : ""}
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {currentUsed.filter((x) => !shotOptions.includes(x)).length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {currentUsed
+                          .filter((x) => !shotOptions.includes(x))
+                          .map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => toggleUsedShot(tag)}
+                              className="chamfer-sm border border-gold bg-gold/20 px-1.5 py-0.5 font-mono-tech text-[10px] text-gold-light"
+                            >
+                              {tag} ×
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1">
+                      <input
+                        value={customShotTag}
+                        onChange={(e) => setCustomShotTag(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomTag();
+                          }
+                        }}
+                        placeholder={t("手動新增，如 SH04 (14-19s)", "Add tag, e.g. SH04 (14-19s)")}
+                        className="flex-1 rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-[10px] text-ink focus:border-gold focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={addCustomTag}
+                        className="chamfer-sm border border-gold-border bg-obsidian px-2 py-1 text-[10px] font-semibold text-gold hover:bg-gold hover:text-obsidian"
+                      >
+                        {t("加入", "Add")}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="chamfer-sm border border-gold-border/70 bg-obsidian p-2.5 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
@@ -811,6 +1231,17 @@ export function InspectorPanel() {
                             data: {
                               ...draft.data,
                               cameraStyleId: cam.motionType,
+                              appliedCameraStyleId:
+                                draft.data.appliedCameraStyleId ||
+                                draft.data.changeRequest?.fromCameraStyleId ||
+                                draft.data.cameraStyleId,
+                              changeRequest:
+                                draft.data.pendingPromptSync && draft.data.changeRequest
+                                  ? {
+                                      ...draft.data.changeRequest,
+                                      toCameraStyleId: cam.motionType,
+                                    }
+                                  : draft.data.changeRequest,
                               label: `${draft.data.shotNumber || "SH01"} · ${cam.name}`,
                               feelingEffect: cam.feelingEffect,
                               focalLengthHint: cam.focalLengthHint,
