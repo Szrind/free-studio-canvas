@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
 import { resolveFriendlyModelName } from "../utils/modelDisplay";
+import { ApprovalCameraStrip } from "./ApprovalCameraStrip";
 import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
 import { JobExecutionFeed } from "./ActiveJobsPanel";
 
@@ -214,6 +215,8 @@ export function ApprovalModal() {
                       {JSON.stringify(job.quoteSnapshot.resolvedParams, null, 2)}
                     </pre>
                   </div>
+
+                  <ApprovalCameraStrip nodeId={job.nodeId} />
 
                   <ApprovalContinuityStrip
                     continuity={job.continuityContext}

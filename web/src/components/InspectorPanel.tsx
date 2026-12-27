@@ -1,6 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import type { CanvasNode, QuoteResult } from "@studio/shared";
+import type { CameraStyleCategory, CanvasNode, QuoteResult } from "@studio/shared";
 import {
   X,
   Trash2,
@@ -14,6 +14,8 @@ import {
   Clapperboard,
   Activity,
   Maximize2,
+  Video,
+  Search,
 } from "lucide-react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
@@ -23,11 +25,13 @@ import {
   buildRenoiseMaterialThumbUrl,
   sanitizeSafeMediaUrl,
 } from "../utils/safeMediaUrl";
+import { CameraMotionPreview } from "./CameraMotionPreview";
 import { CircularBalanceGauge } from "./CircularBalanceGauge";
 
 const NODE_TYPE_CODES: Record<CanvasNode["type"], string> = {
   asset: "01·AST",
   prompt: "02·PRM",
+  camera_motion: "06·CAM",
   image_gen: "03·IMG",
   video_gen: "04·VID",
   result: "05·RES",
@@ -59,6 +63,7 @@ export function InspectorPanel() {
     setPlatformsModalOpen,
     nodes,
     presets,
+    styleLibrary,
     recentJobs,
     patchCanvasSafe,
     refreshProject,
@@ -66,13 +71,16 @@ export function InspectorPanel() {
   } = useStudioStore();
   const openReviewRoom = useIdeaStore((s) => s.openReviewRoom);
   const openLightbox = useIdeaStore((s) => s.openLightbox);
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   const node = nodes.find((n) => n.id === selectedNodeId);
   const [draft, setDraft] = React.useState<CanvasNode | null>(null);
   const [quote, setQuote] = React.useState<QuoteResult | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [camAutoBusy, setCamAutoBusy] = React.useState(false);
+  const [camFilterCat, setCamFilterCat] = React.useState<"all" | CameraStyleCategory>("all");
+  const [camSearchQuery, setCamSearchQuery] = React.useState("");
   const [promptModalOpen, setPromptModalOpen] = React.useState(false);
   const [assetThumbFailed, setAssetThumbFailed] = React.useState(false);
   const [debouncedMatId, setDebouncedMatId] = React.useState("");
@@ -81,6 +89,7 @@ export function InspectorPanel() {
   const lastSyncedNodeJsonRef = React.useRef<string>("");
   const draftRef = React.useRef<CanvasNode | null>(null);
   const savingRef = React.useRef(false);
+  const camAutoBusyRef = React.useRef(false);
   draftRef.current = draft;
 
   // 僅於切換節點或伺服器端該節點內容真實異動時同步草稿，防止 8 秒背景輪詢／SSE 覆寫未儲存提示詞
@@ -124,9 +133,22 @@ export function InspectorPanel() {
   }, [rawDraftMatId, debouncedMatId]);
 
   const saveDraft = React.useCallback(
-    async (override?: CanvasNode): Promise<boolean> => {
+    async (
+      override?: CanvasNode,
+      options?: { skipCamAutoGuard?: boolean }
+    ): Promise<boolean> => {
       const toSave = override ?? draftRef.current;
       if (!toSave || savingRef.current) return false;
+      if (!options?.skipCamAutoGuard && camAutoBusyRef.current) {
+        const enNow = useStudioStore.getState().uiLang === "en";
+        pushToast(
+          "info",
+          enNow
+            ? "Parsing camera cards, please wait..."
+            : "正在自動拆解運鏡卡，請稍候再儲存"
+        );
+        return false;
+      }
       savingRef.current = true;
       setSaving(true);
       try {
@@ -191,6 +213,47 @@ export function InspectorPanel() {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleAutoAttachCameraCards = async () => {
+    if (draft.type !== "prompt" || camAutoBusyRef.current) return;
+    if (savingRef.current) {
+      pushToast(
+        "info",
+        t("目前正在儲存中，請稍候再按", "Saving in progress, please try again shortly")
+      );
+      return;
+    }
+    if (!draft.data.content.trim()) {
+      pushToast("warn", t("請先輸入提示詞內容再拆解運鏡卡", "Please enter prompt text first"));
+      return;
+    }
+    camAutoBusyRef.current = true;
+    setCamAutoBusy(true);
+    try {
+      const saved = await saveDraft(undefined, { skipCamAutoGuard: true });
+      if (!saved) return;
+      const latestRev = useStudioStore.getState().revision;
+      const res = await api.autoAttachCameraCards(currentProjectId, {
+        expectedRevision: latestRev,
+        episodeId: useStudioStore.getState().currentEpisodeId,
+        promptNodeId: draft.id,
+        replaceExisting: true,
+      });
+      await refreshProject(currentProjectId, true);
+      pushToast(
+        "success",
+        t(
+          `已自動掛載 ${res.createdNodeIds.length} 張分鏡運鏡基準卡（零扣費、生片不重複塞詞）`,
+          `Attached ${res.createdNodeIds.length} camera guide cards ($0, visual reference only)`
+        )
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      camAutoBusyRef.current = false;
+      setCamAutoBusy(false);
     }
   };
 
@@ -511,6 +574,21 @@ export function InspectorPanel() {
                   </button>
                   <button
                     type="button"
+                    disabled={camAutoBusy || saving}
+                    onClick={() => void handleAutoAttachCameraCards()}
+                    title={t(
+                      "免費掃描本段時間碼並自動拆解 06·CAM 運鏡基準卡（純視覺參考，生片絕不重複拼接）",
+                      "Scan timestamps and auto-attach 06·CAM reference cards ($0)"
+                    )}
+                    className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-panel px-2 py-1 text-[10px] font-semibold text-gold hover:bg-gold hover:text-obsidian disabled:opacity-40 transition-colors"
+                  >
+                    <Video className="h-3 w-3" />
+                    {camAutoBusy
+                      ? t("拆解中…", "Parsing...")
+                      : t("自動運鏡卡", "Cam Cards")}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setPromptModalOpen(true)}
                     title={t("彈出大視窗查看與修改提示詞", "Open full-size prompt editor")}
                     className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-2 py-1 text-[10px] font-bold text-gold-light hover:bg-gold hover:text-obsidian transition-colors"
@@ -562,6 +640,212 @@ export function InspectorPanel() {
             )}
           </div>
         )}
+
+        {/* === 6. 06·CAM 分鏡運鏡基準卡節點 === */}
+        {draft.type === "camera_motion" && (() => {
+          const allCams = styleLibrary?.cameraStyles ?? [];
+          const activeCam = allCams.find((c) => c.id === draft.data.cameraStyleId);
+          const q = camSearchQuery.trim().toLowerCase();
+          const filteredCams = allCams.filter((c) => {
+            if (camFilterCat !== "all" && c.category !== camFilterCat) return false;
+            if (!q) return true;
+            return `${c.name} ${c.enName} ${c.feelingEffect ?? ""} ${c.whenToUse ?? ""} ${c.focalLengthHint}`
+              .toLowerCase()
+              .includes(q);
+          });
+          const catOptions: Array<{ id: "all" | CameraStyleCategory; label: string }> = [
+            { id: "all", label: t("全部", "All") },
+            { id: "push_pull", label: t("推拉", "Push/Pull") },
+            { id: "pan_crane", label: t("平移升降", "Pan/Crane") },
+            { id: "angle", label: t("角度", "Angle") },
+            { id: "framing", label: t("構圖", "Framing") },
+            { id: "tracking", label: t("跟拍環繞", "Track/Orbit") },
+            { id: "optical", label: t("光學特寫", "Optical") },
+          ];
+          return (
+            <div className="space-y-3">
+              <CameraMotionPreview motionType={draft.data.cameraStyleId} active />
+
+              <div className="chamfer-sm border border-gold-border/70 bg-obsidian p-2.5 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-ink">
+                    {lang === "en" && activeCam?.enName
+                      ? activeCam.enName
+                      : activeCam?.name || draft.data.cameraStyleId}
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-gold">
+                    {activeCam?.focalLengthHint || draft.data.focalLengthHint || ""}
+                  </span>
+                </div>
+                {(activeCam?.feelingEffect || draft.data.feelingEffect) && (
+                  <div className="text-gold-light font-semibold">
+                    {t("體感：", "Feel: ")}
+                    {activeCam?.feelingEffect || draft.data.feelingEffect}
+                  </div>
+                )}
+                {activeCam?.whenToUse && (
+                  <div className="text-zinc-300 leading-relaxed">
+                    <span className="text-zinc-500">{t("何時用：", "When: ")}</span>
+                    {activeCam.whenToUse}
+                  </div>
+                )}
+                {activeCam?.physicalMovePrompt && (
+                  <div className="text-zinc-400 leading-relaxed">
+                    <span className="text-zinc-500">{t("畫面怎麼動：", "Motion: ")}</span>
+                    {activeCam.physicalMovePrompt}
+                  </div>
+                )}
+                {activeCam?.blockingTip && (
+                  <div className="text-[10px] text-gold/90 pt-0.5">
+                    {t("💡 小提醒：", "Tip: ")}
+                    {activeCam.blockingTip}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-sm border border-stroke bg-panel/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-400">
+                {t(
+                  "此卡為純視覺參考（零扣費），生片時不會重複塞進提示詞；若你切換成別種運鏡，請記得同步微調對應提示詞內該分鏡的描述。",
+                  "Visual reference only ($0, never duplicated into prompts). If you switch camera motion, remember to update the matching shot line in the prompt."
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">{t("鏡號", "Shot")}</span>
+                  <input
+                    value={draft.data.shotNumber ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        data: { ...draft.data, shotNumber: e.target.value },
+                      })
+                    }
+                    className="w-full rounded-sm border border-stroke bg-obsidian px-2 py-1.5 font-mono-tech text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">{t("時間段", "Time")}</span>
+                  <input
+                    value={draft.data.timeRangeLabel ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        data: { ...draft.data, timeRangeLabel: e.target.value },
+                      })
+                    }
+                    className="w-full rounded-sm border border-stroke bg-obsidian px-2 py-1.5 font-mono-tech text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">{t("景別", "Size")}</span>
+                  <input
+                    value={draft.data.shotSize ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        data: { ...draft.data, shotSize: e.target.value },
+                      })
+                    }
+                    className="w-full rounded-sm border border-stroke bg-obsidian px-2 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-[10px] text-zinc-400">
+                  {t("本鏡運鏡白話說明", "Shot Camera Note")}
+                </span>
+                <textarea
+                  rows={2}
+                  value={draft.data.cameraMoveSummary}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      data: { ...draft.data, cameraMoveSummary: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-sm border border-stroke bg-obsidian p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                />
+              </label>
+
+              <div className="space-y-1.5 border-t border-stroke pt-2.5">
+                <div className="text-[11px] font-semibold text-gold-light">
+                  {t("切換 32 種標準運鏡基準卡", "Switch Standard Camera Card (32)")}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {catOptions.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCamFilterCat(cat.id)}
+                      className={`chamfer-sm border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        camFilterCat === cat.id
+                          ? "border-gold bg-gold text-obsidian"
+                          : "border-stroke bg-panel text-zinc-300 hover:border-gold-border hover:text-gold"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    value={camSearchQuery}
+                    onChange={(e) => setCamSearchQuery(e.target.value)}
+                    placeholder={t("搜名稱、體感、焦段…", "Search name, mood, lens...")}
+                    className="w-full rounded-sm border border-stroke bg-obsidian pl-7 pr-2 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
+                  />
+                </div>
+                <div className="max-h-56 space-y-1 overflow-y-auto pr-0.5">
+                  {filteredCams.map((cam) => {
+                    const isActive = cam.id === draft.data.cameraStyleId;
+                    return (
+                      <button
+                        key={cam.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            data: {
+                              ...draft.data,
+                              cameraStyleId: cam.motionType,
+                              label: `${draft.data.shotNumber || "SH01"} · ${cam.name}`,
+                              feelingEffect: cam.feelingEffect,
+                              focalLengthHint: cam.focalLengthHint,
+                              cameraMoveSummary: cam.physicalMovePrompt,
+                              autoMatched: false,
+                            },
+                          })
+                        }
+                        className={`chamfer-sm w-full border p-2 text-left transition-colors ${
+                          isActive
+                            ? "border-gold bg-gold/15"
+                            : "border-stroke bg-panel hover:border-gold-border"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[11px]">
+                          <span className="font-bold text-ink truncate">
+                            {lang === "en" && cam.enName ? cam.enName : cam.name}
+                          </span>
+                          <span className="font-mono-tech text-[9px] text-gold shrink-0">
+                            {cam.focalLengthHint}
+                          </span>
+                        </div>
+                        {cam.feelingEffect && (
+                          <div className="text-[10px] text-gold-light truncate">
+                            {cam.feelingEffect}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* === 3. 生圖 / 影片生成節點 === */}
         {(draft.type === "image_gen" || draft.type === "video_gen") && (
@@ -1034,7 +1318,7 @@ export function InspectorPanel() {
       <div className="border-t border-stroke bg-surface p-3">
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || camAutoBusy}
           onClick={() => void saveDraft()}
           className="chamfer-sm flex w-full items-center justify-center gap-1.5 bg-gold py-2 text-xs font-semibold text-obsidian hover:bg-gold-light disabled:opacity-50 transition-colors duration-100"
         >
@@ -1164,7 +1448,7 @@ export function InspectorPanel() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || camAutoBusy}
                     onClick={async () => {
                       const ok = await saveDraft();
                       if (ok) setPromptModalOpen(false);

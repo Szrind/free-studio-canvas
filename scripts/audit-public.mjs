@@ -43,7 +43,7 @@ const FORBIDDEN_PATTERNS = [
   },
   {
     label: "Hardcoded Windows local drive path",
-    re: /\b[A-Za-z]:\\(?:Users|Projects|Work|Desktop|Documents|Downloads)\b/i,
+    re: /\b[A-Za-z]:[\\/](?:Users|Projects|Work|Desktop|Documents|Downloads)\b/i,
   },
   {
     label: "Hardcoded Unix/macOS user home path",
@@ -55,7 +55,7 @@ const FORBIDDEN_PATTERNS = [
   },
   {
     label: "Possible leaked API key / cloud credential / token",
-    re: /\b(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|ghp_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}|VENICE_API_KEY=\S{12,}|LLM_API_KEY=\S{12,}|TELEGRAM_BOT_TOKEN=\d+:[A-Za-z0-9_-]{20,})\b/,
+    re: /\b(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|ghp_[0-9A-Za-z]{30,}|gho_[0-9A-Za-z]{30,}|xoxb-[0-9A-Za-z-]{20,}|github_pat_[0-9A-Za-z_]{30,}|STUDIO_AUTH_TOKEN=\S{12,}|OPENAI_API_KEY=\S{12,}|OPENROUTER_API_KEY=\S{12,}|VENICE_API_KEY=\S{12,}|LLM_API_KEY=\S{12,}|TELEGRAM_BOT_TOKEN=\d+:[A-Za-z0-9_-]{20,})\b/,
   },
   {
     label: "PEM private key header",
@@ -92,6 +92,7 @@ if (fs.existsSync(localRulesPath)) {
 const TEXT_EXTS = new Set([
   ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".md", ".css", ".html",
   ".yml", ".yaml", ".sh", ".ps1", ".bat", ".txt", ".example", ".webmanifest",
+  ".svg", ".xml", ".toml", ".ini", ".conf", ".csv",
 ]);
 const JPEG_EXTS = new Set([".jpg", ".jpeg"]);
 
@@ -176,7 +177,11 @@ function walk(dir) {
       // Mask only explicit documentation placeholder tokens instead of skipping the entire line
       const sanitizedLine = lines[i]
         .replace(/\b(?:your-machine\.your-tailnet|your-host\.tailXXXX)\.ts\.net\b/gi, "<PLACEHOLDER_TS_HOST>")
-        .replace(/\/(?:home|Users)\/(?:<[^>\s]+>|youruser\b)/gi, "/<PLACEHOLDER_HOME>");
+        .replace(/\/(?:home|Users)\/(?:<[^>\s]+>|youruser\b)/gi, "/<PLACEHOLDER_HOME>")
+        .replace(/STUDIO_AUTH_TOKEN=\$\{STUDIO_AUTH_TOKEN:[^}]*\}/g, "<MASKED_TOKEN_ENV_REF>")
+        .replace(/STUDIO_AUTH_TOKEN=["']?(?:YOUR_STUDIO_TOKEN|<[^>"'\s]+>)["']?/g, "<MASKED_TOKEN_PLACEHOLDER>")
+        .replace(/STUDIO_AUTH_TOKEN=\\r\?\$/g, "<MASKED_TOKEN_REGEX>")
+        .replace(/'STUDIO_AUTH_TOKEN='\+[\w$]+/g, "<MASKED_TOKEN_CONCAT>");
       // Allow explicit SSRF negative test literals inside smokeTest.ts
       const isSsrfTestLiteral =
         rel === "server/src/scripts/smokeTest.ts" && /http:\/\/10\.0\.0\.1\/internal\.mp4/.test(lines[i]);

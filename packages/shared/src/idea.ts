@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ImageAspectRatioSchema, ShotKeyframeTakeSchema } from "./production.js";
+import { CameraMotionTypeSchema } from "./style.js";
 
 export const IdeaStageSchema = z.enum(["prose", "script", "storyboard", "prompts"]);
 export type IdeaStage = z.infer<typeof IdeaStageSchema>;
@@ -190,6 +191,7 @@ export const StoryboardShotSchema = z.object({
   endSec: z.number().nonnegative().default(0),
   durationSec: z.number().positive().default(3),
   shotSize: z.string().default("中景"),
+  cameraStyleId: CameraMotionTypeSchema.optional(),
   cameraMoveSummary: z.string().default("固定微推"),
   openingFrame: z.string().default(""),
   mainAction: z.string().default(""),
@@ -333,6 +335,22 @@ export const PromptCanvasBindingSchema = z.object({
 });
 export type PromptCanvasBinding = z.infer<typeof PromptCanvasBindingSchema>;
 
+export const ShotCameraBindingSchema = z.object({
+  shotId: z.string().optional(),
+  shotNumber: z.string().min(1),
+  startSec: z.number().nonnegative().default(0),
+  endSec: z.number().nonnegative().default(0),
+  durationSec: z.number().positive().default(3),
+  shotSize: z.string().optional(),
+  cameraStyleId: CameraMotionTypeSchema,
+  cameraStyleName: z.string().optional(),
+  cameraMoveSummary: z.string().default(""),
+  feelingEffect: z.string().optional(),
+  focalLengthHint: z.string().optional(),
+  autoMatched: z.boolean().default(false),
+});
+export type ShotCameraBinding = z.infer<typeof ShotCameraBindingSchema>;
+
 export const CompiledClipPromptSchema = z.object({
   clipId: z.string().min(1),
   title: z.string().default(""),
@@ -351,6 +369,7 @@ export const CompiledClipPromptSchema = z.object({
   contentSha256: z.string(),
   charCount: z.number().int().nonnegative().default(0),
   canvasBindings: z.array(PromptCanvasBindingSchema).default([]),
+  shotCameraBindings: z.array(ShotCameraBindingSchema).default([]),
   missingAssetCodes: z.array(z.string()).default([]),
   hardBlockers: z.array(PromptLintIssueSchema).default([]),
   softWarnings: z.array(PromptLintIssueSchema).default([]),

@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   AgentEngineIdSchema,
+  CameraMotionTypeSchema,
   CanvasEdge,
   CanvasNode,
   CanvasState,
@@ -21,10 +22,16 @@ import {
   StoryboardClip,
   StoryboardPayload,
   StudioError,
+  inferCameraStyleId,
 } from "@studio/shared";
 import type { ProjectStore } from "../core/store.js";
 import type { IdeaStore } from "../core/ideaStore.js";
 import type { AgentRunManager } from "../core/agentRunManager.js";
+import {
+  buildCameraNodesForPrompt,
+  buildCameraNodesFromBindings,
+  buildShotCameraBindingsFromShots,
+} from "../core/cameraCardsHelper.js";
 import {
   applyRevisionProposalToStoryboard,
   lintCompiledClipPrompt,
@@ -361,6 +368,18 @@ export async function patchIdeaStageCore(
           );
         }
 
+        const nextMove =
+          typeof p.cameraMoveSummary === "string"
+            ? p.cameraMoveSummary
+            : cur.cameraMoveSummary;
+        const explicitCam = CameraMotionTypeSchema.safeParse(p.cameraStyleId);
+        const nextCamId = explicitCam.success
+          ? explicitCam.data
+          : typeof p.cameraMoveSummary === "string" &&
+            p.cameraMoveSummary !== cur.cameraMoveSummary
+          ? inferCameraStyleId(p.cameraMoveSummary, cur.cameraStyleId).cameraStyleId
+          : cur.cameraStyleId;
+
         nextData.shots[idx] = {
           ...cur,
           clipId: nextClipId,
@@ -377,9 +396,8 @@ export async function patchIdeaStageCore(
             ? { durationSec: p.durationSec }
             : {}),
           ...(typeof p.shotSize === "string" ? { shotSize: p.shotSize } : {}),
-          ...(typeof p.cameraMoveSummary === "string"
-            ? { cameraMoveSummary: p.cameraMoveSummary }
-            : {}),
+          ...(nextCamId ? { cameraStyleId: nextCamId } : {}),
+          cameraMoveSummary: nextMove,
           ...(typeof p.openingFrame === "string" ? { openingFrame: p.openingFrame } : {}),
           ...(typeof p.mainAction === "string" ? { mainAction: p.mainAction } : {}),
           ...(typeof p.endState === "string" ? { endState: p.endState } : {}),
@@ -411,6 +429,9 @@ export async function patchIdeaStageCore(
       );
       const targetClipId = clip?.clipId || nextData.clips[0]?.clipId || "CL01";
       const raw = (sp.addShot.shot ?? {}) as Record<string, unknown>;
+      const rawMove = typeof raw.cameraMoveSummary === "string" ? raw.cameraMoveSummary : "緩推";
+      const rawSize = typeof raw.shotSize === "string" ? raw.shotSize : "中景";
+      const rawCam = CameraMotionTypeSchema.safeParse(raw.cameraStyleId);
       const newShot = {
         shotId: `sh_${randomUUID().slice(0, 6)}`,
         shotNumber: "SH99",
@@ -419,9 +440,11 @@ export async function patchIdeaStageCore(
         startSec: 0,
         endSec: 3,
         durationSec: Math.max(0.5, Number(raw.durationSec) || 3),
-        shotSize: typeof raw.shotSize === "string" ? raw.shotSize : "中景",
-        cameraMoveSummary:
-          typeof raw.cameraMoveSummary === "string" ? raw.cameraMoveSummary : "緩推",
+        shotSize: rawSize,
+        cameraStyleId: rawCam.success
+          ? rawCam.data
+          : inferCameraStyleId(`${rawMove} ${rawSize}`).cameraStyleId,
+        cameraMoveSummary: rawMove,
         openingFrame: typeof raw.openingFrame === "string" ? raw.openingFrame : "",
         mainAction: typeof raw.mainAction === "string" ? raw.mainAction : "",
         endState: typeof raw.endState === "string" ? raw.endState : "",
@@ -588,13 +611,16 @@ export async function exportIdeaPromptsToCanvas(
   const ideaMetaForEp = await ideaStore.getIdeaMeta(projectId, ideaId);
   const targetEp = store.normalizeEpisodeId(input.episodeId ?? ideaMetaForEp.episodeId);
 
-  const [ideaMeta, promptsVer, canvas, manifest, presetsFile] = await Promise.all([
-    Promise.resolve(ideaMetaForEp),
-    ideaStore.getStageVersion<PromptPackPayload>(projectId, ideaId, "prompts"),
-    store.getCanvas(projectId, targetEp),
-    store.getManifest(projectId),
-    store.loadPresets(),
-  ]);
+  const [ideaMeta, promptsVer, sbVer, canvas, manifest, presetsFile, styleLib] =
+    await Promise.all([
+      Promise.resolve(ideaMetaForEp),
+      ideaStore.getStageVersion<PromptPackPayload>(projectId, ideaId, "prompts"),
+      ideaStore.getStageVersion<StoryboardPayload>(projectId, ideaId, "storyboard"),
+      store.getCanvas(projectId, targetEp),
+      store.getManifest(projectId),
+      store.loadPresets(),
+      store.loadStyleLibrary().catch(() => null),
+    ]);
 
   if (!promptsVer) {
     throw new StudioError("NOT_FOUND", "尚未生成完整提示詞，無法展開至畫布", 404);
@@ -619,8 +645,7 @@ export async function exportIdeaPromptsToCanvas(
   }
 
   const maxY = canvas.nodes.reduce((acc, n) => Math.max(acc, n.position.y), -320);
-  const baseY = canvas.nodes.length === 0 ? 80 : maxY + 340;
-  const rowSpacing = 360;
+  let nextRowY = canvas.nodes.length === 0 ? 80 : maxY + 340;
   const suffix = randomUUID().slice(0, 5);
 
   // 既有畫布資產節點查表（優先複用，不重複鋪滿地 AssetNode）
@@ -650,8 +675,8 @@ export async function exportIdeaPromptsToCanvas(
   const epPrefix = (ideaMeta.stageParams.episodeLabel || ideaMeta.title).slice(0, 14);
   const verTag = `v${promptsVer.version}`;
 
-  targetClips.forEach((clip, rowIdx) => {
-    const rowY = baseY + rowIdx * rowSpacing;
+  targetClips.forEach((clip) => {
+    const rowY = nextRowY;
     const preset = presetsFile.presets.find((p) => p.id === clip.presetId);
     const provider: "venice" | "renoise" =
       clip.platform === "renoise" ? "renoise" : "venice";
@@ -681,7 +706,7 @@ export async function exportIdeaPromptsToCanvas(
         : "AGY";
 
     // 1. PromptNode：100% 原樣文字透傳（絕不改寫！）
-    newNodes.push({
+    const promptNode: Extract<CanvasNode, { type: "prompt" }> = {
       id: promptNodeId,
       type: "prompt",
       position: { x: 420, y: rowY },
@@ -693,7 +718,39 @@ export async function exportIdeaPromptsToCanvas(
         history: [],
         originMeta,
       },
-    });
+    };
+    newNodes.push(promptNode);
+
+    // 1.5 自動為本段每顆分鏡展開 06·CAM 運鏡基準卡並連入 PromptNode.camera_ref（純視覺參考，生片絕不重複塞詞）
+    const clipSbShots = sbVer?.data.shots.filter((s) => s.clipId === clip.clipId) ?? [];
+    const camCards =
+      clip.shotCameraBindings && clip.shotCameraBindings.length > 0
+        ? buildCameraNodesFromBindings(clip.shotCameraBindings, promptNode, styleLib, {
+            idSuffix: `${clip.clipId.toLowerCase()}_${suffix}`,
+            x: 60,
+            startY: rowY,
+            stepY: 256,
+          })
+        : clipSbShots.length > 0
+        ? buildCameraNodesFromBindings(
+            buildShotCameraBindingsFromShots(clipSbShots, styleLib),
+            promptNode,
+            styleLib,
+            {
+              idSuffix: `${clip.clipId.toLowerCase()}_${suffix}`,
+              x: 60,
+              startY: rowY,
+              stepY: 256,
+            }
+          )
+        : buildCameraNodesForPrompt(promptNode, styleLib, {
+            idSuffix: `${clip.clipId.toLowerCase()}_${suffix}`,
+            x: 60,
+            startY: rowY,
+            stepY: 256,
+          });
+    newNodes.push(...camCards.nodes);
+    newEdges.push(...camCards.edges);
 
     // 2. VideoGenNode：嚴守 480p 試水鎖與各引擎互斥參數規則
     const params: Record<string, unknown> = {
@@ -756,7 +813,9 @@ export async function exportIdeaPromptsToCanvas(
       }
     );
 
-    // 4. 依 canvasBindings 精確順序連線 AssetNode（優先複用畫布既有節點，不重疊雜亂）
+    // 4. 依 canvasBindings 精確順序連線 AssetNode（優先複用畫布既有節點，新資產放在運鏡卡下方避免重疊）
+    const assetStartY = rowY + camCards.nodes.length * 256 + (camCards.nodes.length > 0 ? 28 : 0);
+    let newAssetCount = 0;
     clip.canvasBindings.forEach((b, bIdx) => {
       const codeUpper = b.assetCode.toUpperCase();
       let assetNodeId =
@@ -776,7 +835,7 @@ export async function exportIdeaPromptsToCanvas(
         newNodes.push({
           id: assetNodeId,
           type: "asset",
-          position: { x: 60, y: rowY + bIdx * 105 },
+          position: { x: 60, y: assetStartY + newAssetCount * 240 },
           data: {
             label: mAsset ? mAsset.label : `${codeUpper} [待補素材]`,
             assetId: mAsset?.assetId,
@@ -797,6 +856,7 @@ export async function exportIdeaPromptsToCanvas(
               : mAsset?.externalRefs,
           },
         });
+        newAssetCount++;
         existingAssetNodeByCode.set(codeUpper, assetNodeId);
         if (b.renoiseMaterialId) {
           existingAssetNodeByMatId.set(b.renoiseMaterialId, assetNodeId);
@@ -811,6 +871,15 @@ export async function exportIdeaPromptsToCanvas(
         data: { order: b.bindOrder },
       });
     });
+
+    const rowHeight = Math.max(
+      360,
+      camCards.nodes.length * 256 +
+        (camCards.nodes.length > 0 ? 28 : 0) +
+        newAssetCount * 240 +
+        120
+    );
+    nextRowY += rowHeight;
   });
 
   const patched = await store.patchCanvas(
@@ -1188,7 +1257,12 @@ export async function registerIdeaRoutes(
 
       const clips: CanvasSyncClipStatus[] = promptsVer.data.clips.map((clip) => {
         const matchedNodes = canvas.nodes.filter((n) => {
-          if (n.type !== "prompt" && n.type !== "video_gen" && n.type !== "result") {
+          if (
+            n.type !== "prompt" &&
+            n.type !== "camera_motion" &&
+            n.type !== "video_gen" &&
+            n.type !== "result"
+          ) {
             return false;
           }
           const om = n.data.originMeta;
@@ -1197,8 +1271,11 @@ export async function registerIdeaRoutes(
 
         let maxExportedVer = 0;
         let sameSha = false;
-        for (const n of matchedNodes) {
-          if (n.type === "prompt" || n.type === "video_gen" || n.type === "result") {
+        const primaryNodes = matchedNodes.filter(
+          (n) => n.type === "prompt" || n.type === "video_gen"
+        );
+        for (const n of primaryNodes) {
+          if (n.type === "prompt" || n.type === "video_gen") {
             const om = n.data.originMeta;
             if (om && om.promptVersion > maxExportedVer) {
               maxExportedVer = om.promptVersion;
@@ -1209,8 +1286,9 @@ export async function registerIdeaRoutes(
           }
         }
 
+        const hasPrimaryNode = primaryNodes.length > 0;
         const syncState: CanvasSyncClipStatus["syncState"] =
-          matchedNodes.length === 0
+          !hasPrimaryNode
             ? "not_exported"
             : sameSha || maxExportedVer >= promptsVer.version
             ? "up_to_date"

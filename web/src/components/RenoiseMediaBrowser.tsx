@@ -206,6 +206,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
   const [loading, setLoading] = React.useState(false);
   const [errorText, setErrorText] = React.useState<string | null>(null);
   const [importingRef, setImportingRef] = React.useState<string | null>(null);
+  const [failedThumbs, setFailedThumbs] = React.useState<Record<string, boolean>>({});
   const [hasFetched, setHasFetched] = React.useState(false);
 
   const isConnected = Boolean(renoiseStatus?.connected && !renoiseStatus?.expired);
@@ -494,7 +495,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                 className="chamfer-sm flex items-center gap-2.5 border border-stroke bg-panel p-2.5 hover:border-gold-border transition-colors duration-100"
               >
                 {/* 縮圖或類型圖示（嚴禁直接掛載 <video> 防偷吃行動流量） */}
-                {item.thumbUrl ? (
+                {item.thumbUrl && !failedThumbs[item.materialRef] ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -511,6 +512,12 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                       src={item.thumbUrl}
                       alt={item.name}
                       loading="lazy"
+                      onError={() =>
+                        setFailedThumbs((prev) => ({
+                          ...prev,
+                          [item.materialRef]: true,
+                        }))
+                      }
                       className="h-full w-full object-cover"
                     />
                   </button>
@@ -567,7 +574,19 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                   ) : (
                     <Plus className="h-3.5 w-3.5" />
                   )}
-                  <span>{isOnCanvas ? "再掛一卡" : "匯入本集畫布"}</span>
+                  <span>
+                    {isOnCanvas ? (
+                      <>
+                        <span className="sm:hidden">再掛</span>
+                        <span className="hidden sm:inline">再掛一卡</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="sm:hidden">匯入</span>
+                        <span className="hidden sm:inline">匯入本集畫布</span>
+                      </>
+                    )}
+                  </span>
                 </button>
               </div>
             );

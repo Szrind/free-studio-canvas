@@ -98,7 +98,7 @@ class StdioMcpHarness {
     const res = await this.request("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "mcp-contract-test", version: "0.1.5" },
+      clientInfo: { name: "mcp-contract-test", version: "0.1.6" },
     });
     assert.ok(res.result, "stdio MCP initialize 應成功回傳 result");
     this.notify("notifications/initialized");
@@ -164,7 +164,7 @@ async function createHttpMcpClient(baseUrl: string, token: string) {
       params: {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "http-contract-test", version: "0.1.5" },
+        clientInfo: { name: "http-contract-test", version: "0.1.6" },
       },
     }),
   });
@@ -662,7 +662,184 @@ async function main() {
       stdioMcp.callTool("list_episode_assemblies", { projectId: pid }),
     ]);
     assert.deepEqual(stdioAsm.data, httpAsm.data);
-    console.log("[MCP Contract] 3/4 HTTP 與 stdio 輸出契約欄位逐項一致驗證通過");
+
+    // 3b. Verify upsert_nodes camera_motion support + autoAttachCameraCards (default on for multi-shot, false disables)
+    const curCvForCam = await httpMcp.callTool("get_canvas", { projectId: pid });
+    const revCam0 = Number(curCvForCam.data.revision);
+    const autoCamHttp = await httpMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: revCam0,
+      nodes: [
+        {
+          id: "contract_cam_prm_auto",
+          type: "prompt",
+          position: { x: 500, y: 800 },
+          data: {
+            label: "Contract Auto Cam",
+            content: "6秒2镜硬切。\n0-3秒：低角仰拍石階。\n3-6秒：水平慢摇揭示門後。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(autoCamHttp.isError, false);
+    assert.equal(
+      (autoCamHttp.data.attachedCameraNodeIds as string[] | undefined)?.length,
+      2,
+      "HTTP MCP 多鏡 prompt 預設應自動補掛 2 張 camera_motion"
+    );
+
+    const noAutoCamStdio = await stdioMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(autoCamHttp.data.revision),
+      autoAttachCameraCards: false,
+      nodes: [
+        {
+          id: "contract_cam_prm_off",
+          type: "prompt",
+          position: { x: 500, y: 1200 },
+          data: {
+            label: "Contract Auto Cam Off",
+            content: "6秒2镜硬切。\n0-3秒：緩推。\n3-6秒：固定機位。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(noAutoCamStdio.isError, false);
+    assert.equal(
+      noAutoCamStdio.data.attachedCameraNodeIds,
+      undefined,
+      "傳入 autoAttachCameraCards: false 必須停用自動掛載"
+    );
+
+    const manualCamRes = await stdioMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(noAutoCamStdio.data.revision),
+      nodes: [
+        {
+          id: "contract_cam_manual_node",
+          type: "camera_motion",
+          position: { x: 180, y: 1200 },
+          data: {
+            label: "SH01 · 緩推逼近",
+            cameraStyleId: "slow_dolly_in",
+            shotNumber: "SH01",
+            timeRangeLabel: "0-3s",
+            durationSec: 3,
+            cameraMoveSummary: "緩慢前推",
+            autoMatched: false,
+          },
+        },
+      ],
+    });
+    assert.equal(manualCamRes.isError, false, "stdio MCP 應支援直接寫入 camera_motion 節點");
+
+    // 單鏡預設不強掛，但 autoAttachCameraCards: true 連單鏡都掛
+    const singleDefault = await httpMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(manualCamRes.data.revision),
+      nodes: [
+        {
+          id: "contract_cam_single_default",
+          type: "prompt",
+          position: { x: 500, y: 1600 },
+          data: {
+            label: "Single Default",
+            content: "固定機位拍門外雨絲落下。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(singleDefault.isError, false);
+    assert.equal(singleDefault.data.attachedCameraNodeIds, undefined, "單鏡預設不應強掛運鏡卡");
+
+    const singleForce = await httpMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(singleDefault.data.revision),
+      autoAttachCameraCards: true,
+      nodes: [
+        {
+          id: "contract_cam_single_force",
+          type: "prompt",
+          position: { x: 500, y: 1900 },
+          data: {
+            label: "Single Force",
+            content: "低角仰拍青石階。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(singleForce.isError, false);
+    assert.equal(
+      (singleForce.data.attachedCameraNodeIds as string[] | undefined)?.length,
+      1,
+      "autoAttachCameraCards: true 應連單鏡都掛上運鏡卡"
+    );
+
+    // 重複 upsert 同一多鏡 prompt 不重複掛卡
+    const dupAuto = await httpMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(singleForce.data.revision),
+      nodes: [
+        {
+          id: "contract_cam_prm_auto",
+          type: "prompt",
+          position: { x: 500, y: 800 },
+          data: {
+            label: "Contract Auto Cam Updated",
+            content: "6秒2镜硬切。\n0-3秒：低角仰拍石階。\n3-6秒：水平慢摇揭示門後。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(dupAuto.isError, false);
+    assert.equal(dupAuto.data.attachedCameraNodeIds, undefined, "既有連入運鏡卡的 prompt 不應重複補掛");
+
+    // 明確使用 connect_edges 連接 camera_ref 插槽
+    const connCamEdge = await httpMcp.callTool("connect_edges", {
+      projectId: pid,
+      expectedRevision: Number(dupAuto.data.revision),
+      edges: [
+        {
+          id: "edge_contract_cam_ref",
+          source: "contract_cam_manual_node",
+          target: "contract_cam_prm_off",
+          sourceHandle: "out",
+          targetHandle: "camera_ref",
+          data: { order: 1, label: "SH01" },
+        },
+      ],
+    });
+    assert.equal(connCamEdge.isError, false, "connect_edges 必須接受 camera_ref targetHandle");
+
+    // 非法 cameraStyleId 必須遭拒絕
+    const invalidCamStyle = await stdioMcp.callTool("upsert_nodes", {
+      projectId: pid,
+      expectedRevision: Number(connCamEdge.data.revision),
+      nodes: [
+        {
+          id: "contract_cam_bad",
+          type: "camera_motion",
+          position: { x: 100, y: 100 },
+          data: {
+            label: "Bad",
+            cameraStyleId: "not_a_real_motion",
+          },
+        },
+      ],
+    });
+    assert.equal(invalidCamStyle.isError, true, "非法 cameraStyleId 必須遭 Zod 拒絕");
+
+    console.log("[MCP Contract] 3/4 HTTP 與 stdio 輸出契約欄位逐項一致（含 06·CAM 自動／單鏡／去重／連線／防呆）驗證通過");
 
     // 4. Verify offline stdioProxy returns DAEMON_UNREACHABLE & wrong-token stdioProxy passes through 401 UNAUTHORIZED
     const badAuthStdio = new StdioMcpHarness({

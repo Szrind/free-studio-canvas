@@ -1,18 +1,19 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import type {
-  IdeaDocumentMeta,
-  IdeaPlatform,
-  IdeaStage,
-  IdeaStageParams,
-  IdeaVideoEngine,
-  LoadedSkillMeta,
-  Manifest,
-  ResolvedProjectStyleContext,
-  StoryboardClip,
-  StoryboardPayload,
-  StoryboardShot,
+import {
+  formatCompactCameraStyleIndex,
+  type IdeaDocumentMeta,
+  type IdeaPlatform,
+  type IdeaStage,
+  type IdeaStageParams,
+  type IdeaVideoEngine,
+  type LoadedSkillMeta,
+  type Manifest,
+  type ResolvedProjectStyleContext,
+  type StoryboardClip,
+  type StoryboardPayload,
+  type StoryboardShot,
 } from "@studio/shared";
 import type { ProjectStore } from "./store.js";
 import type { IdeaStore } from "./ideaStore.js";
@@ -78,6 +79,7 @@ const BUILTIN_STAGE3_JSON_PROTOCOL = `
       "clipId": "CL01",
       "durationSec": 4,
       "shotSize": "中全景",
+      "cameraStyleId": "low_angle_tilt_up",
       "cameraMoveSummary": "低角緩推停門框",
       "openingFrame": "第0秒首幀構圖與角色站位",
       "mainAction": "純物理白話動作＋肉眼可見微表情（禁小說心理描寫）",
@@ -462,6 +464,14 @@ export class IdeaContextCompiler {
       contextWarnings.push(...qa.warnings);
       if (qa.sectionText) sections.push(qa.sectionText);
       sections.push(BUILTIN_STAGE3_JSON_PROTOCOL);
+      const styleLib = await this.projectStore.loadStyleLibrary().catch(() => null);
+      sections.push(
+        [
+          "### 強制標準運鏡基準卡清單（32 選 1 — 每顆分鏡必填 `cameraStyleId`！）",
+          "為了讓沒有實拍經驗的導演能直接看見每顆分鏡的 60fps 動態運鏡示意圖，**每一顆 `shots[]` 都必須從以下 32 個標準 ID 中擇一填入 `cameraStyleId`**，且 `cameraMoveSummary` 必須忠實對齊該卡的物理運鏡（嚴禁只寫空泛『電影感運鏡』）：",
+          formatCompactCameraStyleIndex(styleLib?.cameraStyles),
+        ].join("\n")
+      );
     }
 
     // 2. 唯讀世界觀活文檔（按參數開關與登場角過濾，硬上限 10,000 字元）
@@ -598,6 +608,7 @@ export class IdeaContextCompiler {
       approvalStatus: s.approvalStatus,
       durationSec: s.durationSec,
       shotSize: s.shotSize,
+      cameraStyleId: s.cameraStyleId,
       cameraMoveSummary: s.cameraMoveSummary,
       openingFrame: s.openingFrame,
       mainAction: s.mainAction,
@@ -630,10 +641,16 @@ export class IdeaContextCompiler {
       projectId,
       "revise_storyboard"
     );
+    const styleLibForRev = await this.projectStore.loadStyleLibrary().catch(() => null);
+    const cameraIndexForRev = [
+      "### 標準運鏡基準卡速查表（修改運鏡時請同步更新 `cameraStyleId`）",
+      formatCompactCameraStyleIndex(styleLibForRev?.cameraStyles),
+    ].join("\n");
 
     const promptText = [
       sections.join("\n\n---\n\n"),
       lockedStyleBlock,
+      cameraIndexForRev,
       `### 專案中性資產代碼表\n${this.buildAssetTableSection(manifest)}`,
       `### 場次視覺聖經與 Clips 摘要\n${JSON.stringify(
         {
@@ -712,6 +729,9 @@ export class IdeaContextCompiler {
 
     const spoilerFreeOpeningHint = `${clip.targetDurationSec}秒${clipShots.length}镜${clip.cutStyle || "硬切"}，${clip.genrePacing || "电影写实，节奏递进"}。`;
 
+    const styleLibForClip = await this.projectStore.loadStyleLibrary().catch(() => null);
+    const camById = new Map((styleLibForClip?.cameraStyles ?? []).map((c) => [c.id, c]));
+
     const clipBrief = {
       ideaTitle: ideaMeta.title,
       clipId: clip.clipId,
@@ -732,24 +752,31 @@ export class IdeaContextCompiler {
         spatialAnchors: storyboard.styleBible.spatialAnchors,
         audioBaseline: storyboard.styleBible.audioBaseline,
       },
-      shots: clipShots.map((s) => ({
-        shotNumber: s.shotNumber,
-        startSec: s.startSec,
-        endSec: s.endSec,
-        durationSec: s.durationSec,
-        shotSize: s.shotSize,
-        cameraMoveSummary: s.cameraMoveSummary,
-        openingFrame: s.openingFrame,
-        mainAction: s.mainAction,
-        endState: s.endState,
-        assetCodes: s.assetCodes,
-        lightingBurstOnlyInThisShot: s.lightingBurst || undefined,
-        dialogue: s.dialogue,
-        silentSpeakers: s.silentSpeakers,
-        soundHint: s.soundHint,
-        controlTags: s.controlTags,
-        transitionNote: s.transitionNote,
-      })),
+      shots: clipShots.map((s) => {
+        const camPreset = s.cameraStyleId ? camById.get(s.cameraStyleId) : undefined;
+        return {
+          shotNumber: s.shotNumber,
+          startSec: s.startSec,
+          endSec: s.endSec,
+          durationSec: s.durationSec,
+          shotSize: s.shotSize,
+          cameraStyleId: s.cameraStyleId,
+          cameraStandardRef: camPreset
+            ? `${camPreset.name}（${camPreset.focalLengthHint}｜物理基準：${camPreset.physicalMovePrompt}）`
+            : undefined,
+          cameraMoveSummary: s.cameraMoveSummary,
+          openingFrame: s.openingFrame,
+          mainAction: s.mainAction,
+          endState: s.endState,
+          assetCodes: s.assetCodes,
+          lightingBurstOnlyInThisShot: s.lightingBurst || undefined,
+          dialogue: s.dialogue,
+          silentSpeakers: s.silentSpeakers,
+          soundHint: s.soundHint,
+          controlTags: s.controlTags,
+          transitionNote: s.transitionNote,
+        };
+      }),
     };
 
     const lockedStyleBlock = await this.buildLockedDirectorStyleBlock(projectId, "prompts");
@@ -757,6 +784,7 @@ export class IdeaContextCompiler {
     const promptText = [
       sections.join("\n\n---\n\n"),
       lockedStyleBlock,
+      "### 【運鏡一致性硬規範】每段時間軸的運鏡描寫必須忠實照該鏡指定的 `cameraStyleId` 與 `cameraStandardRef` 物理基準撰寫，嚴禁擅自換成相反運鏡或空泛『電影感運鏡』，讓畫布上的 60fps 運鏡基準卡與成片完全一致。",
       `### 專案資產代碼表（寫提示詞時一律以 {{ASSET:代碼}} 引用，如 {{ASSET:C01}}）\n${this.buildAssetTableSection(manifest)}`,
       ...(prevClipHandoff
         ? [`### 前一段（唯讀 5 行連續性交接，嚴禁寫入本段開頭造成劇透）\n${prevClipHandoff}`]

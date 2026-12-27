@@ -1,7 +1,9 @@
 import React from "react";
 import {
   IDEA_STAGE_CHAR_LIMITS,
+  inferCameraStyleId,
   type AgentEngineId,
+  type CameraMotionType,
   type CameraStyleCategory,
   type CameraStylePreset,
   type IdeaPlatform,
@@ -38,6 +40,7 @@ import {
 import { api, ApiError } from "../../api";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
+import { CameraMotionPreview } from "../CameraMotionPreview";
 import { AgentDispatchDock } from "./AgentDispatchDock";
 import { RevisionDiffOverlay } from "./RevisionDiffOverlay";
 import { StoryboardKeyframeWall } from "./StoryboardKeyframeWall";
@@ -417,6 +420,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               patch: {
                 durationSec: Number(draftSource.durationSec) || shot.durationSec,
                 shotSize: draftSource.shotSize ?? shot.shotSize,
+                cameraStyleId: draftSource.cameraStyleId ?? shot.cameraStyleId,
                 cameraMoveSummary: draftSource.cameraMoveSummary ?? shot.cameraMoveSummary,
                 openingFrame: draftSource.openingFrame ?? shot.openingFrame,
                 mainAction: draftSource.mainAction ?? shot.mainAction,
@@ -532,15 +536,41 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     setShotComment(ideaId, shotId, joined);
   };
 
+  const resolveShotCameraCard = (
+    shot: Pick<StoryboardShot, "cameraStyleId" | "cameraMoveSummary" | "shotSize" | "controlTags">
+  ): {
+    motionType: CameraMotionType;
+    preset: CameraStylePreset | undefined;
+    isAutoMatched: boolean;
+  } => {
+    const allCams = styleLibrary?.cameraStyles ?? [];
+    if (shot.cameraStyleId) {
+      return {
+        motionType: shot.cameraStyleId,
+        preset: allCams.find((c) => c.id === shot.cameraStyleId),
+        isAutoMatched: false,
+      };
+    }
+    const inferred = inferCameraStyleId(
+      `${shot.cameraMoveSummary || ""} ${shot.shotSize || ""} ${(shot.controlTags || []).join(" ")}`
+    );
+    return {
+      motionType: inferred.cameraStyleId,
+      preset: allCams.find((c) => c.id === inferred.cameraStyleId),
+      isAutoMatched: !inferred.matched,
+    };
+  };
+
   const buildCameraStyleAppliedFields = (
     cam: CameraStylePreset,
     baseControlTags: string[]
-  ): { cameraMoveSummary: string; controlTags: string[] } => {
+  ): { cameraStyleId: CameraMotionType; cameraMoveSummary: string; controlTags: string[] } => {
     const tag = `[運鏡:${cam.name}]`;
     const nextTags = baseControlTags.includes(tag)
       ? baseControlTags
       : [...baseControlTags, tag];
     return {
+      cameraStyleId: cam.motionType,
       cameraMoveSummary: `${cam.name}：${cam.physicalMovePrompt}`,
       controlTags: nextTags,
     };
@@ -562,6 +592,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             {
               shotId: shot.shotId,
               patch: {
+                cameraStyleId: applied.cameraStyleId,
                 cameraMoveSummary: applied.cameraMoveSummary,
                 controlTags: applied.controlTags,
               },
@@ -899,6 +930,44 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           </div>
         </div>
 
+        {/* 內嵌 60fps 運鏡基準卡視覺預覽（零實拍經驗也能一眼看懂本鏡怎麼動） */}
+        {!isEditing && (() => {
+          const camInfo = resolveShotCameraCard(shot);
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-[164px_minmax(0,1fr)] gap-2 rounded-sm border border-gold-border/50 bg-obsidian/75 p-2 items-center">
+              <CameraMotionPreview motionType={camInfo.motionType} active={isExpanded} compact />
+              <div className="min-w-0 space-y-0.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono-tech rounded-sm border border-gold-border bg-gold/10 px-1 py-0.5 text-[9px] font-bold text-gold">
+                    CAM
+                  </span>
+                  <span className="font-bold text-ink truncate">
+                    {camInfo.preset?.name || camInfo.motionType}
+                  </span>
+                  {camInfo.preset?.focalLengthHint && (
+                    <span className="font-mono-tech text-[10px] text-gold-light">
+                      {camInfo.preset.focalLengthHint}
+                    </span>
+                  )}
+                  {camInfo.isAutoMatched && (
+                    <span className="border border-stroke bg-panel px-1 py-0.5 font-mono-tech text-[9px] text-zinc-400">
+                      自動推斷
+                    </span>
+                  )}
+                </div>
+                {camInfo.preset?.feelingEffect && (
+                  <div className="text-[10px] font-semibold text-gold-light truncate">
+                    體感：{camInfo.preset.feelingEffect}
+                  </div>
+                )}
+                <div className="text-[10px] text-zinc-400 line-clamp-1">
+                  {shot.cameraMoveSummary || camInfo.preset?.physicalMovePrompt}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* 收合 3 行精簡預覽（或原地編輯表單） */}
         {isEditing ? (
           <div className="space-y-2 rounded-sm border border-gold-border bg-obsidian p-3">
@@ -946,6 +1015,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   );
                   setShotDraft({
                     ...shotDraft,
+                    cameraStyleId: applied.cameraStyleId,
                     cameraMoveSummary: applied.cameraMoveSummary,
                     controlTags: applied.controlTags,
                   });
@@ -1532,6 +1602,46 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   </label>
                 </div>
 
+                {(() => {
+                  const camInfo = resolveShotCameraCard({
+                    cameraStyleId: splitDraft.cameraStyleId ?? activeSplitShot.cameraStyleId,
+                    cameraMoveSummary:
+                      splitDraft.cameraMoveSummary ?? activeSplitShot.cameraMoveSummary,
+                    shotSize: splitDraft.shotSize ?? activeSplitShot.shotSize,
+                    controlTags: splitDraft.controlTags ?? activeSplitShot.controlTags,
+                  });
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-[200px_minmax(0,1fr)] gap-2.5 rounded-sm border border-gold-border/60 bg-panel/70 p-2.5 items-center">
+                      <CameraMotionPreview motionType={camInfo.motionType} active compact />
+                      <div className="space-y-1 text-[11px] min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono-tech rounded-sm border border-gold-border bg-gold/15 px-1.5 py-0.5 text-[9px] font-bold text-gold">
+                            06·CAM
+                          </span>
+                          <span className="font-bold text-ink">
+                            {camInfo.preset?.name || camInfo.motionType}
+                          </span>
+                          {camInfo.preset?.focalLengthHint && (
+                            <span className="font-mono-tech text-[10px] text-gold-light">
+                              {camInfo.preset.focalLengthHint}
+                            </span>
+                          )}
+                        </div>
+                        {camInfo.preset?.feelingEffect && (
+                          <div className="text-[10px] font-semibold text-gold-light">
+                            體感：{camInfo.preset.feelingEffect}
+                          </div>
+                        )}
+                        {camInfo.preset?.physicalMovePrompt && (
+                          <div className="text-[10px] leading-relaxed text-zinc-300 line-clamp-2">
+                            {camInfo.preset.physicalMovePrompt}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {!isSplitLocked &&
                   renderCameraQuickApplyBar(
                     `split:${activeSplitShot.shotId}`,
@@ -1543,6 +1653,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       );
                       setSplitDraft({
                         ...splitDraft,
+                        cameraStyleId: applied.cameraStyleId,
                         cameraMoveSummary: applied.cameraMoveSummary,
                         controlTags: applied.controlTags,
                       });

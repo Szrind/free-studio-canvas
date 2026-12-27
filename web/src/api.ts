@@ -442,6 +442,29 @@ export const api = {
       }
     ),
 
+  autoAttachCameraCards: (
+    projectId: string,
+    body: {
+      expectedRevision: number;
+      episodeId?: string;
+      promptNodeId: string;
+      replaceExisting?: boolean;
+      updatedBy?: string;
+    }
+  ) =>
+    requestJson<{
+      canvas: CanvasState;
+      revision: number;
+      createdNodeIds: string[];
+      createdEdgeIds: string[];
+      matchedCount: number;
+      segmentCount: number;
+    }>(`/api/projects/${encodeURIComponent(projectId)}/canvas/auto-camera-cards`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updatedBy: "web-ui", ...body }),
+    }),
+
   uploadAsset: (projectId: string, formData: FormData) =>
     requestJson<{ asset: unknown; nodeId?: string; revision: number }>(
       `/api/projects/${encodeURIComponent(projectId)}/assets/upload`,

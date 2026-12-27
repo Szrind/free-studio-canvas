@@ -760,6 +760,11 @@ async function main() {
     )) as {
       meta: { revision: number };
       stages: {
+        storyboard?: {
+          data?: {
+            shots: Array<{ shotNumber: string; cameraStyleId?: string }>;
+          };
+        };
         prompts: {
           version: number;
           data: {
@@ -767,6 +772,7 @@ async function main() {
               clipId: string;
               compiledPrompt: string;
               hardBlockers: unknown[];
+              shotCameraBindings?: Array<{ shotNumber: string; cameraStyleId: string }>;
             }>;
           };
         };
@@ -2839,11 +2845,294 @@ async function main() {
     assert.equal(mcpFoundChain?.continuityContext?.source, "canvas_chain");
 
     console.log(
-      "[E2E] 20/20 前後兩鏡連戲預覽（白名單縮圖／日夜提醒／磁碟零污染／Telegram 鄰鏡與脫敏／storyboard／canvas_chain＋自環防護／MCP state）通過"
+      "[E2E] 20/21 前後兩鏡連戲預覽（白名單縮圖／日夜提醒／磁碟零污染／Telegram 鄰鏡與脫敏／storyboard／canvas_chain＋自環防護／MCP state）通過"
+    );
+
+    // === 21. 全自動分鏡運鏡基準卡（06·CAM）端對端驗證 ===
+    // 21a. Stage 3 分鏡每鏡皆自動帶有合法 cameraStyleId
+    const sbCamCheck = bundle3.stages.storyboard?.data;
+    assert.ok(
+      sbCamCheck?.shots && sbCamCheck.shots.length > 0,
+      "Stage 3 分鏡必須存在且包含鏡次"
+    );
+    for (const s of sbCamCheck.shots) {
+      assert.ok(
+        s.cameraStyleId && s.cameraStyleId.length > 0,
+        `${s.shotNumber} 必須帶有合法 cameraStyleId`
+      );
+    }
+
+    // 21b. 驗證 Stage 4 編譯含 shotCameraBindings，且展開畫布後自動生成 camera_motion + camera_ref 邊
+    const camExportedClip0 = bundle3.stages.prompts.data.clips[0] as {
+      clipId: string;
+      shotCameraBindings?: Array<{ shotNumber: string; cameraStyleId: string }>;
+    };
+    assert.ok(
+      Array.isArray(camExportedClip0.shotCameraBindings) &&
+        camExportedClip0.shotCameraBindings.length > 0,
+      "Stage 4 編譯應保留 shotCameraBindings 供展開運鏡基準卡"
+    );
+    const canvasAfterIdeaExport = (await fetch(
+      `${address}/api/projects/${projectId}/canvas`
+    ).then((r) => r.json())) as {
+      revision: number;
+      nodes: Array<{ id: string; type: string; data: Record<string, unknown> }>;
+      edges: Array<{ id: string; source: string; target: string; targetHandle?: string }>;
+    };
+    const exportedCamNodes = canvasAfterIdeaExport.nodes.filter(
+      (n) => n.type === "camera_motion"
+    );
+    assert.ok(
+      exportedCamNodes.length >= camExportedClip0.shotCameraBindings.length,
+      `展開畫布應自動產生對應分鏡運鏡基準卡，實際 ${exportedCamNodes.length}`
+    );
+    const exportedCamEdges = canvasAfterIdeaExport.edges.filter(
+      (e) => e.targetHandle === "camera_ref"
+    );
+    assert.ok(exportedCamEdges.length >= exportedCamNodes.length, "每張運鏡基準卡應以 camera_ref 連入提示詞卡");
+
+    // 21c. 驗證 jobRunner.quoteNode 完全忽略 camera_motion / camera_ref，絕不重複拼接進提示詞或污染參考圖
+    const camPromptEdge = exportedCamEdges[0];
+    const camTargetPromptId = camPromptEdge.target;
+    const camTargetPromptNode = canvasAfterIdeaExport.nodes.find(
+      (n) => n.id === camTargetPromptId && n.type === "prompt"
+    );
+    const camSourceNode = canvasAfterIdeaExport.nodes.find(
+      (n) => n.id === camPromptEdge.source && n.type === "camera_motion"
+    );
+    const targetVideoEdge = canvasAfterIdeaExport.edges.find(
+      (e) => e.source === camTargetPromptId && e.targetHandle === "prompt"
+    );
+    assert.ok(targetVideoEdge && camTargetPromptNode && camSourceNode, "提示詞卡應連向對應 video_gen 與 camera_motion");
+    const camQuoteRes = (await fetch(
+      `${address}/api/projects/${projectId}/nodes/${targetVideoEdge.target}/quote`,
+      { method: "POST" }
+    ).then((r) => r.json())) as { resolvedPrompt: string; warnings: string[] };
+    assert.equal(
+      camQuoteRes.resolvedPrompt,
+      String(camTargetPromptNode.data.content || ""),
+      "生片提示詞必須 100% 原樣等於 PromptNode，絕不可重複混入運鏡基準卡"
+    );
+    const camFeeling = String(camSourceNode.data.feelingEffect || "").trim();
+    if (camFeeling) {
+      assert.ok(
+        !camQuoteRes.resolvedPrompt.includes(camFeeling),
+        "生片提示詞不可被運鏡卡 feelingEffect 污染"
+      );
+    }
+
+    // 21d. 直接測試 REST auto-camera-cards 對純文字多鏡提示詞的自動拆解、衝突攔截與共用運鏡卡防誤刪
+    const manualMultiPrmId = "node_cam_manual_prm_21";
+    const manualMultiPrm2Id = "node_cam_manual_prm_21b";
+    const manualPatchRes = (await fetch(`${address}/api/projects/${projectId}/canvas`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: canvasAfterIdeaExport.revision,
+        upsertNodes: [
+          {
+            id: manualMultiPrmId,
+            type: "prompt",
+            position: { x: 600, y: 1200 },
+            data: {
+              label: "純文字多鏡測試",
+              content:
+                "10秒3镜硬切，暗夜悬疑。\n0-3秒（中全景）：低机位仰拍湿滑石阶。\n3-6秒（近景）：过肩脏前景对峙压低视线。\n6-10秒（特写）：缓慢前推直逼瞳孔。",
+              sourceTag: "手動微調",
+              history: [],
+            },
+          },
+          {
+            id: manualMultiPrm2Id,
+            type: "prompt",
+            position: { x: 600, y: 1600 },
+            data: {
+              label: "共用運鏡卡防護測試",
+              content: "0-3秒：低角仰拍。",
+              sourceTag: "手動微調",
+              history: [],
+            },
+          },
+        ],
+      }),
+    }).then((r) => r.json())) as { canvas: { revision: number } };
+
+    // 過期 expectedRevision 必須回 409 REVISION_CONFLICT
+    const staleAutoCamRes = await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: Math.max(1, manualPatchRes.canvas.revision - 1),
+          promptNodeId: manualMultiPrmId,
+          replaceExisting: true,
+        }),
+      }
+    );
+    assert.equal(staleAutoCamRes.status, 409, "auto-camera-cards 過期版本必須回 409");
+
+    const autoCamRes = await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: manualPatchRes.canvas.revision,
+          promptNodeId: manualMultiPrmId,
+          replaceExisting: true,
+        }),
+      }
+    );
+    assert.equal(autoCamRes.status, 200, "auto-camera-cards 應成功回傳 200");
+    const autoCamBody = (await autoCamRes.json()) as {
+      revision: number;
+      createdNodeIds: string[];
+      createdEdgeIds: string[];
+      segmentCount: number;
+      matchedCount: number;
+      canvas: { nodes: Array<{ id: string; type: string; data: { cameraStyleId?: string } }> };
+    };
+    assert.equal(autoCamBody.segmentCount, 3, "應精準拆出 3 個分鏡時間段");
+    assert.equal(autoCamBody.createdNodeIds.length, 3, "應建立 3 張 camera_motion 運鏡基準卡");
+    assert.equal(autoCamBody.createdEdgeIds.length, 3, "應建立 3 條 camera_ref 連線");
+    const createdCams = autoCamBody.canvas.nodes.filter((n) =>
+      autoCamBody.createdNodeIds.includes(n.id)
+    );
+    assert.equal(createdCams[0].data.cameraStyleId, "low_angle_tilt_up");
+    assert.equal(createdCams[1].data.cameraStyleId, "dirty_ots_dialogue");
+    assert.equal(createdCams[2].data.cameraStyleId, "slow_dolly_in");
+
+    // 驗證將第 1 張運鏡卡同時連至第二顆 prompt 後，重建第一顆 prompt 不會誤刪共用卡
+    const sharedCamId = autoCamBody.createdNodeIds[0];
+    const shareRes = (await fetch(`${address}/api/projects/${projectId}/canvas`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: autoCamBody.revision,
+        upsertEdges: [
+          {
+            id: "edge_shared_cam_guard_test",
+            source: sharedCamId,
+            target: manualMultiPrm2Id,
+            sourceHandle: "out",
+            targetHandle: "camera_ref",
+            data: { order: 1, label: "SH01" },
+          },
+        ],
+      }),
+    }).then((r) => r.json())) as { canvas: { revision: number } };
+
+    const rebuildRes = (await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: shareRes.canvas.revision,
+          promptNodeId: manualMultiPrmId,
+          replaceExisting: true,
+        }),
+      }
+    ).then((r) => r.json())) as {
+      revision: number;
+      canvas: {
+        nodes: Array<{ id: string }>;
+        edges: Array<{ id: string; source: string; target: string }>;
+      };
+    };
+    assert.ok(
+      rebuildRes.canvas.nodes.some((n) => n.id === sharedCamId),
+      "共用運鏡卡在另一顆 prompt 替換時絕不可被誤刪"
+    );
+    assert.ok(
+      rebuildRes.canvas.edges.some((e) => e.id === "edge_shared_cam_guard_test"),
+      "連往另一顆 prompt 的共用運鏡卡邊必須完好保留"
+    );
+
+    // 21e. 驗證 ReDoS 安全（20,000 字惡意空白行須於 500ms 內完成解析）
+    const evilPromptRes = (await fetch(`${address}/api/projects/${projectId}/canvas`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: rebuildRes.revision,
+        upsertNodes: [
+          {
+            id: "node_redos_guard_prm",
+            type: "prompt",
+            position: { x: 600, y: 2300 },
+            data: {
+              label: "ReDoS Guard Test",
+              content: `0${" ".repeat(19000)}x`,
+              sourceTag: "測試",
+              history: [],
+            },
+          },
+        ],
+      }),
+    }).then((r) => r.json())) as { canvas: { revision: number } };
+    const t0 = Date.now();
+    const redosCheck = await fetch(
+      `${address}/api/projects/${projectId}/canvas/auto-camera-cards`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: evilPromptRes.canvas.revision,
+          promptNodeId: "node_redos_guard_prm",
+        }),
+      }
+    );
+    const elapsedMs = Date.now() - t0;
+    assert.equal(redosCheck.status, 200);
+    assert.ok(elapsedMs < 500, `parsePromptShotSegments 必須抗 ReDoS（實際耗時 ${elapsedMs}ms）`);
+
+    // 21f. 驗證 MCP 推送多鏡提示詞時自動兜底補掛 06·CAM 運鏡卡
+    const revBeforeMcpCam = (
+      (await fetch(`${address}/api/projects/${projectId}/canvas`).then((r) =>
+        r.json()
+      )) as { revision: number }
+    ).revision;
+    const mcpAutoCam = await callMcpTool<{
+      revision: number;
+      attachedCameraNodeIds?: string[];
+    }>("upsert_nodes", {
+      projectId,
+      expectedRevision: revBeforeMcpCam,
+      nodes: [
+        {
+          id: "node_mcp_auto_cam_prm",
+          type: "prompt",
+          position: { x: 600, y: 1900 },
+          data: {
+            label: "MCP 自動運鏡卡測試",
+            content: "8秒2镜硬切。\n0-4秒：180度弧线环绕主角。\n4-8秒：前后景抽焦移向门外。",
+            sourceTag: "AI 代理改寫",
+            history: [],
+          },
+        },
+      ],
+    });
+    assert.equal(mcpAutoCam.isError, false);
+    assert.equal(
+      mcpAutoCam.data.attachedCameraNodeIds?.length,
+      2,
+      "MCP 收到多鏡提示詞應自動兜底掛載 2 張運鏡基準卡"
+    );
+
+    // 21g. 驗證 rejectJob 原子鎖保護（對非 AWAITING_APPROVAL 狀態應回 400）
+    const rejErrRes = await fetch(
+      `${address}/api/projects/${projectId}/jobs/${retryOkBody.job.jobId}/reject`,
+      { method: "POST" }
+    );
+    assert.equal(rejErrRes.status, 400, "已完成的任務呼叫 reject 應回 400");
+
+    console.log(
+      "[E2E] 21/21 全自動分鏡運鏡基準卡（06·CAM 強制綁定／展開／零拼接／auto-camera-cards／MCP 自動兜底）通過"
     );
 
     console.log(
-      "\n✅ 全部 20 項 Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭庫 + Phase 5 進階製片三件套 ＋ 連戲預覽 端對端驗收測試通過！"
+      "\n✅ 全部 21 項 Phase 1 + Phase 4A + Phase 4B + 電影風格與鏡頭庫 + Phase 5 進階製片三件套 ＋ 連戲預覽 ＋ 分鏡運鏡基準卡 端對端驗收測試通過！"
     );
   } finally {
     await app.close();

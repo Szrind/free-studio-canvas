@@ -38,6 +38,9 @@ import {
   Sun,
   Moon,
   Hand,
+  Video,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
@@ -110,6 +113,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const rfStore = useStoreApi();
   const [rfNodes, setRfNodes] = React.useState<Node[]>([]);
   const [handZoomMode, setHandZoomMode] = React.useState(false);
+  const [showCameraCards, setShowCameraCards] = React.useState(true);
   const canvasWrapRef = React.useRef<HTMLDivElement | null>(null);
   const prevInteractiveRef = React.useRef<{
     nodesDraggable: boolean;
@@ -126,6 +130,20 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const toggleHandZoomMode = React.useCallback(() => {
     setHandZoomMode((prev) => !prev);
   }, []);
+
+  const toggleShowCameraCards = React.useCallback(() => {
+    const next = !showCameraCards;
+    setShowCameraCards(next);
+    if (!next) {
+      const curSelectedId = useStudioStore.getState().selectedNodeId;
+      if (curSelectedId) {
+        const curNode = useStudioStore.getState().nodes.find((n) => n.id === curSelectedId);
+        if (curNode?.type === "camera_motion") {
+          setSelectedNodeId(null);
+        }
+      }
+    }
+  }, [showCameraCards, setSelectedNodeId]);
 
   // 進入抓手縮放模式時快照並暫鎖互動旗標、收起右側檢視器；退出時原樣還原（避免 React Flow v12 略過 undefined 導致畫布永久鎖死）
   React.useEffect(() => {
@@ -206,42 +224,67 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     }
   }, [nodes, fitView]);
 
+  const cameraCardCount = React.useMemo(
+    () => nodes.filter((n) => n.type === "camera_motion").length,
+    [nodes]
+  );
+
+  const visibleRfNodes = React.useMemo(
+    () =>
+      showCameraCards
+        ? rfNodes
+        : rfNodes.filter((n) => n.type !== "camera_motion"),
+    [rfNodes, showCameraCards]
+  );
+
   const rfEdges: Edge[] = React.useMemo(() => {
     const isLight = uiTheme === "light";
     const goldPrimary = isLight ? "#8A6B2D" : "#B3924D";
-    const goldMuted = isLight ? "#A58C59" : "#7E693F";
+    const goldMuted = isLight ? "#8A6B2D" : "#7E693F";
     const labelBg = isLight ? "#FAFAFA" : "#121215";
     const labelBorder = isLight ? "#C2A870" : "#5A4926";
+    const nodeTypeMap = new Map(nodes.map((n) => [n.id, n.type]));
 
-    return edges.map((e) => {
-      const isOutput = e.targetHandle === "takes_in";
-      return {
-        id: e.id,
-        type: "step",
-        source: e.source,
-        target: e.target,
-        sourceHandle: e.sourceHandle,
-        targetHandle: e.targetHandle,
-        animated: isOutput,
-        label: e.data?.order ? `#${e.data.order}` : undefined,
-        labelStyle: {
-          fill: goldPrimary,
-          fontFamily: "Space Mono, monospace",
-          fontSize: 10,
-          fontWeight: 700,
-        },
-        labelBgStyle: {
-          fill: labelBg,
-          stroke: labelBorder,
-          strokeWidth: 1,
-        },
-        style: {
-          stroke: isOutput ? goldPrimary : goldMuted,
-          strokeWidth: isOutput ? 2.2 : 1.75,
-        },
-      };
-    });
-  }, [edges, uiTheme]);
+    return edges
+      .filter((e) => {
+        if (showCameraCards) return true;
+        return (
+          e.targetHandle !== "camera_ref" &&
+          nodeTypeMap.get(e.source) !== "camera_motion" &&
+          nodeTypeMap.get(e.target) !== "camera_motion"
+        );
+      })
+      .map((e) => {
+        const isOutput = e.targetHandle === "takes_in";
+        const isCamRef = e.targetHandle === "camera_ref";
+        return {
+          id: e.id,
+          type: "step",
+          source: e.source,
+          target: e.target,
+          sourceHandle: e.sourceHandle,
+          targetHandle: e.targetHandle,
+          animated: isOutput,
+          label: e.data?.label || (e.data?.order ? `#${e.data.order}` : undefined),
+          labelStyle: {
+            fill: goldPrimary,
+            fontFamily: "Space Mono, monospace",
+            fontSize: 10,
+            fontWeight: 700,
+          },
+          labelBgStyle: {
+            fill: labelBg,
+            stroke: labelBorder,
+            strokeWidth: 1,
+          },
+          style: {
+            stroke: isOutput ? goldPrimary : goldMuted,
+            strokeWidth: isOutput ? 2.2 : isCamRef ? 1.5 : 1.75,
+            strokeDasharray: isCamRef ? "4 3" : undefined,
+          },
+        };
+      });
+  }, [edges, nodes, showCameraCards, uiTheme]);
 
   const handleNodesChange = React.useCallback((changes: NodeChange[]) => {
     setRfNodes((nds) => applyNodeChanges(changes, nds));
@@ -266,6 +309,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
       let targetHandle = conn.targetHandle as EdgeTargetHandle | undefined;
       if (!targetHandle && dst) {
         if (dst.type === "result") targetHandle = "takes_in";
+        else if (src?.type === "camera_motion") targetHandle = "camera_ref";
         else if (src?.type === "prompt") targetHandle = "prompt";
         else targetHandle = "ref_images";
       }
@@ -279,7 +323,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         sourceHandle: conn.sourceHandle || undefined,
         targetHandle,
         data:
-          targetHandle === "ref_images"
+          targetHandle === "ref_images" || targetHandle === "camera_ref"
             ? { order: existingSameHandle + 1 }
             : undefined,
       };
@@ -323,6 +367,21 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         type: "prompt",
         position,
         data: { label: "分鏡提示詞", content: "", sourceTag: "手動微調", history: [] },
+      };
+    } else if (type === "camera_motion") {
+      newNode = {
+        id,
+        type: "camera_motion",
+        position,
+        data: {
+          label: "SH01 · 緩推逼近",
+          cameraStyleId: "slow_dolly_in",
+          shotNumber: "SH01",
+          timeRangeLabel: "0-4s",
+          durationSec: 4,
+          cameraMoveSummary: "攝影機沿中軸線勻速極緩慢平穩前推逼近主體",
+          autoMatched: false,
+        },
       };
     } else if (type === "image_gen") {
       newNode = {
@@ -548,6 +607,15 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
               {t("提示詞", "Prompt")}
             </button>
             <button
+              onClick={() => void addQuickNode("camera_motion")}
+              className="inline-flex items-center gap-1 px-2 py-1 text-gold-light hover:bg-panel border-r border-stroke"
+              title={t("新增分鏡運鏡基準卡 (06·CAM)", "Add Camera Motion Reference Card (06·CAM)")}
+            >
+              <span className="font-mono-tech text-[10px] text-gold/80">06</span>
+              <Video className="h-3 w-3 text-gold" />
+              {t("運鏡", "Cam")}
+            </button>
+            <button
               onClick={() => void addQuickNode("image_gen")}
               className="inline-flex items-center gap-1 px-2 py-1 text-zinc-200 hover:bg-panel hover:text-ink border-r border-stroke"
             >
@@ -726,7 +794,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
           className={`absolute inset-0 z-10 ${handZoomMode ? "fsc-hand-zoom-mode" : ""}`}
         >
           <ReactFlow
-            nodes={rfNodes}
+            nodes={visibleRfNodes}
             edges={rfEdges}
             nodeTypes={studioNodeTypes}
             onNodesChange={handleNodesChange}
@@ -782,6 +850,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
                 const isLight = uiTheme === "light";
                 if (n.type === "asset") return isLight ? "#27272D" : "#E4E4E7";
                 if (n.type === "prompt") return isLight ? "#8A6B2D" : "#B3924D";
+                if (n.type === "camera_motion") return isLight ? "#A58C59" : "#D4BA82";
                 if (n.type === "image_gen") return isLight ? "#767680" : "#9696A0";
                 if (n.type === "video_gen") return isLight ? "#644C1D" : "#8A6D32";
                 return isLight ? "#141417" : "#CCB074";
@@ -790,6 +859,31 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             />
           </ReactFlow>
         </div>
+
+        {/* 運鏡基準卡快速顯示／隱藏切換膠囊（畫布存在 06·CAM 時自動出現，純視覺篩選不刪資料） */}
+        {cameraCardCount > 0 && !handZoomMode && (
+          <button
+            type="button"
+            onClick={toggleShowCameraCards}
+            title={
+              showCameraCards
+                ? t("暫時隱藏運鏡基準卡（不刪除節點）", "Hide camera guide cards (non-destructive)")
+                : t("顯示所有分鏡運鏡基準卡", "Show all camera guide cards")
+            }
+            className="pointer-events-auto absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 chamfer-sm border border-gold-border/80 bg-surface/90 px-2.5 py-1.5 text-[11px] font-semibold text-gold-light shadow-lg backdrop-blur hover:bg-gold hover:text-obsidian transition-colors"
+          >
+            {showCameraCards ? (
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>
+              {showCameraCards
+                ? t(`運鏡卡 (${cameraCardCount})`, `Cam Cards (${cameraCardCount})`)
+                : t(`已隱藏運鏡卡 (${cameraCardCount})`, `Cam Hidden (${cameraCardCount})`)}
+            </span>
+          </button>
+        )}
 
         {/* 抓手雙指縮放模式浮動狀態膠囊 */}
         {handZoomMode && (

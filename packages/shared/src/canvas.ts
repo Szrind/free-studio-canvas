@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AssetRoleSchema, ExternalRefsSchema, ProviderIdSchema } from "./project.js";
+import { CameraMotionTypeSchema } from "./style.js";
 
 export const PositionSchema = z.object({
   x: z.number(),
@@ -92,6 +93,20 @@ export const VideoGenNodeDataSchema = z.object({
   originMeta: NodeOriginMetaSchema,
 });
 
+export const CameraMotionNodeDataSchema = z.object({
+  label: z.string().default("運鏡基準卡"),
+  cameraStyleId: CameraMotionTypeSchema.default("static_locked_breathing"),
+  shotNumber: z.string().optional(),
+  timeRangeLabel: z.string().optional(),
+  durationSec: z.number().positive().optional(),
+  shotSize: z.string().optional(),
+  cameraMoveSummary: z.string().default(""),
+  feelingEffect: z.string().optional(),
+  focalLengthHint: z.string().optional(),
+  autoMatched: z.boolean().default(false),
+  originMeta: NodeOriginMetaSchema,
+});
+
 export const ResultNodeDataSchema = z.object({
   label: z.string().default("結果與版本"),
   selectedTakeId: z.string().nullable().default(null),
@@ -111,6 +126,12 @@ export const CanvasNodeSchema = z.discriminatedUnion("type", [
     type: z.literal("prompt"),
     position: PositionSchema,
     data: PromptNodeDataSchema,
+  }),
+  z.object({
+    id: z.string().min(1),
+    type: z.literal("camera_motion"),
+    position: PositionSchema,
+    data: CameraMotionNodeDataSchema,
   }),
   z.object({
     id: z.string().min(1),
@@ -135,6 +156,7 @@ export type CanvasNode = z.infer<typeof CanvasNodeSchema>;
 
 export const EdgeTargetHandleSchema = z.enum([
   "prompt",
+  "camera_ref",
   "first_frame",
   "end_frame",
   "ref_images",

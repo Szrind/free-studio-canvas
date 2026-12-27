@@ -41,6 +41,7 @@ import { useStudioStore } from "../store";
 import { useIdeaStore, type DisplayModePref } from "../ideaStore";
 import { formatFriendlyModelName, resolveFriendlyModelName } from "../utils/modelDisplay";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
+import { ApprovalCameraStrip } from "./ApprovalCameraStrip";
 import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
 import { ActiveJobsStatusBar, JobExecutionFeed } from "./ActiveJobsPanel";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
@@ -553,6 +554,8 @@ export function MobileShell() {
                       {job.quoteSnapshot.resolvedPrompt || t("（無提示詞）", "(No prompt)")}
                     </div>
 
+                    <ApprovalCameraStrip nodeId={job.nodeId} />
+
                     <ApprovalContinuityStrip
                       continuity={job.continuityContext}
                       fallbackPrompt={job.quoteSnapshot.resolvedPrompt}
@@ -816,7 +819,7 @@ export function MobileShell() {
                       onClick={() => setAssetSubView("local")}
                       className={`chamfer-sm py-2 text-xs font-semibold transition-colors border ${
                         assetSubView === "local"
-                          ? "border-white/40 bg-panel-high text-ink"
+                          ? "border-stroke bg-panel-high text-ink"
                           : "border-transparent text-zinc-400"
                       }`}
                     >

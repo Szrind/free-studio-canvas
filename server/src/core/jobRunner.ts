@@ -155,6 +155,11 @@ export class JobRunner {
       const src = nodeMap.get(edge.source);
       if (!src) continue;
 
+      if (src.type === "camera_motion" || edge.targetHandle === "camera_ref") {
+        // 06·CAM 運鏡基準卡僅供導演視覺參考，絕不重複拼接進生片提示詞或素材輸入
+        continue;
+      }
+
       if (src.type === "prompt" || edge.targetHandle === "prompt") {
         if (src.type === "prompt" && src.data.content) {
           promptParts.push(src.data.content);
@@ -473,21 +478,21 @@ export class JobRunner {
   }
 
   async rejectJob(projectId: string, jobId: string, reason?: string): Promise<JobRecord> {
-    const job = await this.store.getJob(projectId, jobId);
-    if (job.status !== "AWAITING_APPROVAL") {
-      throw new StudioError(
-        "VALIDATION_ERROR",
-        `任務 ${jobId} 狀態為 ${job.status}，只能駁回待審核任務。`,
-        400
-      );
-    }
-    const updated: JobRecord = {
-      ...job,
-      status: "REJECTED",
-      error: reason || "使用者於瀏覽器駁回扣費請求",
-      updatedAt: new Date().toISOString(),
-    };
-    await this.store.saveJob(updated);
+    const updated = await this.store.updateJobAtomic(projectId, jobId, (current) => {
+      if (current.status !== "AWAITING_APPROVAL") {
+        throw new StudioError(
+          "VALIDATION_ERROR",
+          `任務 ${jobId} 狀態為 ${current.status}，只能駁回待審核任務。`,
+          400
+        );
+      }
+      return {
+        ...current,
+        status: "REJECTED",
+        error: reason || "使用者於瀏覽器駁回扣費請求",
+        updatedAt: new Date().toISOString(),
+      };
+    });
     this.eventBus.publish(projectId, "job.updated", { job: updated });
     return updated;
   }

@@ -12,6 +12,7 @@ import {
   Loader2,
   Tag,
   DollarSign,
+  Video,
 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { useStudioStore } from "../../store";
@@ -20,6 +21,7 @@ import {
   buildRenoiseMaterialThumbUrl,
   sanitizeSafeMediaUrl,
 } from "../../utils/safeMediaUrl";
+import { CameraMotionPreview } from "../CameraMotionPreview";
 
 function estimateCardCost(
   preset: Preset | undefined,
@@ -193,7 +195,7 @@ export function PromptNode({ data, selected }: NodeProps) {
           </span>
         </div>
 
-        <div className="p-2.5">
+        <div className="p-2.5 pl-6">
           <div className="max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded-sm bg-obsidian p-2 text-[11px] leading-relaxed text-zinc-200 border border-stroke">
             {d.content || t("點擊右側檢視器輸入原樣提示詞（系統絕不自動篡改）", "Click to edit verbatim prompt in Inspector (never auto-rewritten)")}
           </div>
@@ -205,10 +207,116 @@ export function PromptNode({ data, selected }: NodeProps) {
       </div>
 
       <Handle
+        type="target"
+        position={Position.Left}
+        id="camera_ref"
+        style={{ top: "50%" }}
+        title={t("運鏡基準卡參考（僅供視覺預覽對照，不重複拼接進生片詞）", "Camera reference cards (visual guide only, never duplicated into prompt)")}
+        className="!bg-gold"
+      />
+      <span
+        title={t("運鏡基準卡插槽", "Camera reference slot")}
+        className="pointer-events-none absolute left-2.5 top-[45%] font-mono-tech text-[9px] text-gold-light"
+      >
+        {t("鏡", "C")}
+      </span>
+
+      <Handle
         type="source"
         position={Position.Right}
         id="out"
         title={t("提示詞輸出：連線至生圖／生片節點「詞」插槽", "Prompt output: connect to Prompt input")}
+        className="!bg-gold"
+      />
+    </div>
+  );
+}
+
+/**
+ * 06·CAM 分鏡運鏡基準卡節點（純視覺參考，內嵌 60fps 動態示意圖，絕不重複拼接進生片提示詞）
+ */
+export function CameraMotionNode({ data, selected }: NodeProps) {
+  const { t, lang } = useI18n();
+  const d = data as unknown as Extract<CanvasNode, { type: "camera_motion" }>["data"];
+  const preset = useStudioStore((s) =>
+    s.styleLibrary?.cameraStyles.find((c) => c.id === d.cameraStyleId)
+  );
+  const displayName =
+    lang === "en" && preset?.enName
+      ? preset.enName
+      : preset?.name || d.label || d.cameraStyleId;
+  const feeling = d.feelingEffect || preset?.feelingEffect;
+  const focal = d.focalLengthHint || preset?.focalLengthHint;
+
+  return (
+    <div className="relative w-64">
+      <div
+        className={`chamfer-card border bg-panel shadow-2xl transition-all duration-100 ${
+          selected ? "border-gold gold-border-glow" : "border-gold-border/80"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1.5 border-b border-gold-border/60 bg-gold/10 px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink truncate">
+            <span className="font-mono-tech rounded-sm bg-obsidian border border-gold-border px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-gold shrink-0">
+              06·CAM
+            </span>
+            <Video className="h-3 w-3 shrink-0 text-gold" />
+            <span className="truncate font-mono-tech text-gold-light">
+              {d.shotNumber || t("分鏡", "SHOT")}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {d.timeRangeLabel && (
+              <span className="font-mono-tech rounded-sm border border-stroke bg-obsidian px-1.5 py-0.5 text-[9px] text-zinc-200">
+                {d.timeRangeLabel}
+              </span>
+            )}
+            {d.autoMatched && (
+              <span
+                title={t("由關鍵字自動對應（點開可手動調整）", "Auto-inferred from text (click to adjust)")}
+                className="font-mono-tech rounded-sm border border-gold-border/50 bg-obsidian px-1 py-0.5 text-[8px] text-zinc-400"
+              >
+                {t("自動", "AUTO")}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="p-2 space-y-1.5">
+          <CameraMotionPreview motionType={d.cameraStyleId} active={selected} compact />
+
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-bold text-ink truncate" title={displayName}>
+              {displayName}
+            </span>
+            {focal && (
+              <span className="shrink-0 font-mono-tech text-[9px] text-gold">
+                {focal}
+              </span>
+            )}
+          </div>
+
+          {feeling && (
+            <div className="text-[10px] font-semibold text-gold-light truncate">
+              {t("體感：", "Feel: ")}
+              {feeling}
+            </div>
+          )}
+
+          {(d.shotSize || d.cameraMoveSummary) && (
+            <div className="line-clamp-2 text-[10px] leading-snug text-zinc-400">
+              {d.shotSize ? `[${d.shotSize}] ` : ""}
+              {d.cameraMoveSummary}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="out"
+        title={t("運鏡參考輸出：連至 02·PRM 提示詞卡的「鏡」插槽", "Camera guide output: connect to 02·PRM Cam slot")}
         className="!bg-gold"
       />
     </div>
@@ -610,6 +718,7 @@ export function ResultNode({ data, selected }: NodeProps) {
 export const studioNodeTypes = {
   asset: AssetNode,
   prompt: PromptNode,
+  camera_motion: CameraMotionNode,
   image_gen: ImageGenNode,
   video_gen: VideoGenNode,
   result: ResultNode,

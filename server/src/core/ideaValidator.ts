@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   AgentEngineId,
   AssetRecord,
+  CameraMotionTypeSchema,
   CompiledClipPrompt,
   CompiledClipPromptSchema,
   ContinuityConflictAlert,
@@ -19,6 +20,7 @@ import {
   RevisionPatchOpSchema,
   RevisionProposal,
   RevisionProposalSchema,
+  ShotCameraBinding,
   ShotDialogueLine,
   ShotMatchedAsset,
   ShotRiskFlag,
@@ -29,6 +31,7 @@ import {
   StoryboardShot,
   StoryboardShotSchema,
   StudioError,
+  inferCameraStyleId,
 } from "@studio/shared";
 
 /**
@@ -372,8 +375,16 @@ export function rehydrateStoryboard(
 
     clip.shotIds.push(shot.shotId);
 
+    const parsedCam = CameraMotionTypeSchema.safeParse(shot.cameraStyleId);
+    const resolvedCamId = parsedCam.success
+      ? parsedCam.data
+      : inferCameraStyleId(
+          `${shot.cameraMoveSummary || ""} ${shot.shotSize || ""} ${(shot.controlTags || []).join(" ")}`
+        ).cameraStyleId;
+
     const normalizedShot: StoryboardShot = StoryboardShotSchema.parse({
       ...shot,
+      cameraStyleId: resolvedCamId,
       shotNumber: `SH${String(globalIdx + 1).padStart(2, "0")}`,
       clipId: validClipId,
       aspectRatio: aspect,
@@ -513,6 +524,13 @@ export function hydrateStoryboardFromLlmRaw(
     const rawClipId = sanitizeString(s.clipId);
     const mappedClipId = clipIdAlias.get(rawClipId) || clips[0]?.clipId || "CL01";
     const shotId = `sh_${randomUUID().slice(0, 6)}`;
+    const cameraMoveSummary = sanitizeString(s.cameraMoveSummary || s.cameraMove, "固定微推");
+    const shotSize = sanitizeString(s.shotSize, "中景");
+    const controlTags = sanitizeStringArray(s.controlTags);
+    const rawCam = CameraMotionTypeSchema.safeParse(s.cameraStyleId);
+    const cameraStyleId = rawCam.success
+      ? rawCam.data
+      : inferCameraStyleId(`${cameraMoveSummary} ${shotSize} ${controlTags.join(" ")}`).cameraStyleId;
 
     return StoryboardShotSchema.parse({
       shotId,
@@ -520,8 +538,9 @@ export function hydrateStoryboardFromLlmRaw(
       clipId: mappedClipId,
       approvalStatus: "draft",
       durationSec: Math.max(0.5, Number(s.durationSec) || 3),
-      shotSize: sanitizeString(s.shotSize, "中景"),
-      cameraMoveSummary: sanitizeString(s.cameraMoveSummary || s.cameraMove, "固定微推"),
+      shotSize,
+      cameraStyleId,
+      cameraMoveSummary,
       openingFrame: sanitizeString(s.openingFrame),
       mainAction: sanitizeString(s.mainAction),
       endState: sanitizeString(s.endState),
@@ -532,7 +551,7 @@ export function hydrateStoryboardFromLlmRaw(
       dialogue: normalizeDialogue(s.dialogue),
       silentSpeakers: sanitizeStringArray(s.silentSpeakers).map((x) => x.toUpperCase()),
       soundHint: sanitizeString(s.soundHint),
-      controlTags: sanitizeStringArray(s.controlTags),
+      controlTags,
       transitionNote: sanitizeString(s.transitionNote, "硬切"),
       continuityNote: sanitizeString(s.continuityNote) || undefined,
       manualEdited: false,
@@ -799,6 +818,19 @@ export function applyRevisionProposalToStoryboard(
     if (idx < 0) continue;
     const cur = nextShots[idx];
     const p = op.patch;
+    const nextMove =
+      typeof p.cameraMoveSummary === "string"
+        ? p.cameraMoveSummary.trim()
+        : typeof p.cameraMove === "string"
+        ? p.cameraMove.trim()
+        : cur.cameraMoveSummary;
+    const explicitCam = CameraMotionTypeSchema.safeParse(p.cameraStyleId);
+    const nextCamId = explicitCam.success
+      ? explicitCam.data
+      : nextMove !== cur.cameraMoveSummary
+      ? inferCameraStyleId(nextMove, cur.cameraStyleId).cameraStyleId
+      : cur.cameraStyleId;
+
     nextShots[idx] = StoryboardShotSchema.parse({
       ...cur,
       durationSec:
@@ -806,12 +838,8 @@ export function applyRevisionProposalToStoryboard(
           ? p.durationSec
           : cur.durationSec,
       shotSize: typeof p.shotSize === "string" ? p.shotSize.trim() : cur.shotSize,
-      cameraMoveSummary:
-        typeof p.cameraMoveSummary === "string"
-          ? p.cameraMoveSummary.trim()
-          : typeof p.cameraMove === "string"
-          ? p.cameraMove.trim()
-          : cur.cameraMoveSummary,
+      cameraStyleId: nextCamId,
+      cameraMoveSummary: nextMove,
       openingFrame:
         typeof p.openingFrame === "string" ? p.openingFrame.trim() : cur.openingFrame,
       mainAction:
@@ -842,14 +870,20 @@ export function applyRevisionProposalToStoryboard(
   for (const op of selectedOps) {
     if (op.op !== "insert_after") continue;
     const ns = op.newShot;
+    const nsMove = sanitizeString(ns.cameraMoveSummary || ns.cameraMove, "緩推");
+    const nsSize = sanitizeString(ns.shotSize, "中景");
+    const nsCam = CameraMotionTypeSchema.safeParse(ns.cameraStyleId);
     const inserted = StoryboardShotSchema.parse({
       shotId: `sh_${randomUUID().slice(0, 6)}`,
       shotNumber: "SH99",
       clipId: op.clipId,
       approvalStatus: "draft",
       durationSec: Math.max(0.5, Number(ns.durationSec) || 3),
-      shotSize: sanitizeString(ns.shotSize, "中景"),
-      cameraMoveSummary: sanitizeString(ns.cameraMoveSummary || ns.cameraMove, "緩推"),
+      shotSize: nsSize,
+      cameraStyleId: nsCam.success
+        ? nsCam.data
+        : inferCameraStyleId(`${nsMove} ${nsSize}`).cameraStyleId,
+      cameraMoveSummary: nsMove,
       openingFrame: sanitizeString(ns.openingFrame),
       mainAction: sanitizeString(ns.mainAction),
       endState: sanitizeString(ns.endState),
@@ -1150,6 +1184,7 @@ export function buildCompiledClipPrompt(input: {
   aspectRatio: ImageAspectRatio;
   burstAccents?: Array<{ shotId: string; colorDesc: string }>;
   manifest: Manifest;
+  shotCameraBindings?: ShotCameraBinding[];
 }): CompiledClipPrompt {
   const expanded = expandTemplatePromptForPlatform(
     input.templatePrompt,
@@ -1193,6 +1228,7 @@ export function buildCompiledClipPrompt(input: {
     contentSha256: sha,
     charCount: lint.charCount,
     canvasBindings: expanded.canvasBindings,
+    shotCameraBindings: input.shotCameraBindings ?? [],
     missingAssetCodes: expanded.missingAssetCodes,
     hardBlockers: lint.hardBlockers,
     softWarnings: lint.softWarnings,
@@ -1260,6 +1296,7 @@ export function rebindCompiledClipSameEngine(
     contentSha256: sha,
     charCount: lint.charCount,
     canvasBindings: expanded.canvasBindings,
+    shotCameraBindings: clip.shotCameraBindings ?? [],
     missingAssetCodes: expanded.missingAssetCodes,
     hardBlockers: lint.hardBlockers,
     softWarnings: lint.softWarnings,

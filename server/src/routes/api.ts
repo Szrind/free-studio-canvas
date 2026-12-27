@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -14,6 +15,10 @@ import {
   StudioError,
 } from "@studio/shared";
 import { REPO_ROOT } from "../config.js";
+import {
+  buildCameraNodesForPrompt,
+  findLinkedCameraCardsForPrompt,
+} from "../core/cameraCardsHelper.js";
 import {
   enrichJobsWithContinuity,
   resolveJobContinuityContext,
@@ -581,6 +586,80 @@ export async function registerApiRoutes(
         patch,
         req.query.episodeId ?? patch.episodeId
       );
+    }
+  );
+
+  // 零扣費：依提示詞時間段自動拆解／重建 06·CAM 運鏡基準卡並連入指定 PromptNode
+  app.post<{ Params: { id: string } }>(
+    "/api/projects/:id/canvas/auto-camera-cards",
+    async (req) => {
+      const BodySchema = z.object({
+        expectedRevision: z.number().int().min(1),
+        episodeId: z.string().max(128).optional(),
+        promptNodeId: z.string().min(1).max(256),
+        replaceExisting: z.boolean().default(true),
+        updatedBy: z.string().max(128).optional(),
+      });
+      const body = BodySchema.parse(req.body ?? {});
+      const episodeId = store.normalizeEpisodeId(body.episodeId);
+      const [canvas, styleLib] = await Promise.all([
+        store.getCanvas(req.params.id, episodeId),
+        store.loadStyleLibrary().catch(() => null),
+      ]);
+      if (canvas.revision !== body.expectedRevision) {
+        throw new StudioError(
+          "REVISION_CONFLICT",
+          `畫布版本已變更（目前為 #${canvas.revision}，請求為 #${body.expectedRevision}），請先重新整理後再拆解運鏡卡。`,
+          409,
+          { currentRevision: canvas.revision, expectedRevision: body.expectedRevision }
+        );
+      }
+      const targetPrompt = canvas.nodes.find(
+        (n): n is Extract<(typeof canvas.nodes)[number], { type: "prompt" }> =>
+          n.id === body.promptNodeId && n.type === "prompt"
+      );
+      if (!targetPrompt) {
+        throw new StudioError(
+          "NOT_FOUND",
+          `找不到提示詞節點：${body.promptNodeId}`,
+          404
+        );
+      }
+
+      const linked = findLinkedCameraCardsForPrompt(canvas, targetPrompt.id);
+      const generated = buildCameraNodesForPrompt(targetPrompt, styleLib, {
+        idSuffix: randomUUID().slice(0, 8),
+      });
+      if (generated.nodes.length === 0) {
+        throw new StudioError(
+          "VALIDATION_ERROR",
+          "此提示詞節點尚無內容，無法拆解運鏡基準卡。",
+          400
+        );
+      }
+
+      const patched = await store.patchCanvas(
+        req.params.id,
+        {
+          expectedRevision: body.expectedRevision,
+          episodeId,
+          updatedBy: body.updatedBy || "auto-camera-cards",
+          deleteNodeIds: body.replaceExisting ? linked.cameraNodeIds : undefined,
+          deleteEdgeIds: body.replaceExisting ? linked.cameraEdgeIds : undefined,
+          upsertNodes: generated.nodes,
+          upsertEdges: generated.edges,
+        },
+        episodeId
+      );
+
+      return {
+        canvas: patched.canvas,
+        revision: patched.canvas.revision,
+        createdNodeIds: generated.nodes.map((n) => n.id),
+        createdEdgeIds: generated.edges.map((e) => e.id),
+        matchedCount: generated.matchedCount,
+        segmentCount: generated.segmentCount,
+      };
     }
   );
 

@@ -25,6 +25,7 @@ import type { StudioEventBus } from "./eventBus.js";
 import type { ProjectStore } from "./store.js";
 import type { IdeaStore } from "./ideaStore.js";
 import type { IdeaContextCompiler } from "./ideaContextCompiler.js";
+import { buildShotCameraBindingsFromShots } from "./cameraCardsHelper.js";
 import {
   buildCompiledClipPrompt,
   buildSafeRevisionProposal,
@@ -682,6 +683,7 @@ export class AgentRunManager {
             clipId: "CL01",
             durationSec: 5,
             shotSize: "中全景",
+            cameraStyleId: "low_angle_tilt_up",
             cameraMoveSummary: "低角緩推向門階",
             openingFrame: "左側暖黃油燈光灑落青石階，C01 持 P01 立於門前三步",
             mainAction: "C01 指節輕扣燈柄，右腳試探踏上半級石階隨即停住",
@@ -697,6 +699,7 @@ export class AgentRunManager {
             clipId: "CL01",
             durationSec: 5,
             shotSize: "中近景",
+            cameraStyleId: "reveal_pan_horizontal",
             cameraMoveSummary: "固定微搖跟門縫",
             openingFrame: "老舊木門微開半寸，摺疊牛皮紙條自門縫滑落",
             mainAction: "C01 低眼看著紙條，下頷微收，壓低聲音開口",
@@ -720,6 +723,7 @@ export class AgentRunManager {
             clipId: "CL02",
             durationSec: 6,
             shotSize: "60度側臉近景",
+            cameraStyleId: "slow_dolly_in",
             cameraMoveSummary: "極慢推近側臉",
             openingFrame: "門後陰影內僅露 C02 半邊側臉與緊扣門框的手指",
             mainAction: "C02 喉結輕滾、眼尾微顫卻強壓呼吸，開口警告",
@@ -1134,6 +1138,7 @@ export class AgentRunManager {
         );
         if (!sbVer) throw new Error("找不到現行分鏡版本");
         const manifest = await this.projectStore.getManifest(run.projectId);
+        const styleLib = await this.projectStore.loadStyleLibrary().catch(() => null);
         const prevPromptsVer = await this.ideaStore.getStageVersion<PromptPackPayload>(
           run.projectId,
           run.ideaId,
@@ -1275,6 +1280,7 @@ export class AgentRunManager {
               aspectRatio: sbVer.data.styleBible.aspectRatio,
               burstAccents: sbVer.data.styleBible.colorPalette.burstAccents,
               manifest,
+              shotCameraBindings: buildShotCameraBindingsFromShots(clipShots, styleLib),
             });
             allCompiledByClipId.set(clip.clipId, compiledClip);
             successCount++;
@@ -1294,6 +1300,7 @@ export class AgentRunManager {
               compiledByModel: run.modelUsed || "",
               aspectRatio: sbVer.data.styleBible.aspectRatio,
               manifest,
+              shotCameraBindings: buildShotCameraBindingsFromShots(clipShots, styleLib),
             });
             fallbackClip.compileError = errMsg;
             fallbackClip.hardBlockers.unshift({

@@ -5,4 +5,5 @@ export * from "./analysis.js";
 export * from "./job.js";
 export * from "./idea.js";
 export * from "./style.js";
+export * from "./cameraMatcher.js";
 export * from "./production.js";

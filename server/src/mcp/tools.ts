@@ -23,6 +23,10 @@ import {
   StudioError,
 } from "@studio/shared";
 import {
+  buildCameraNodesForPrompt,
+  findLinkedCameraCardsForPrompt,
+} from "../core/cameraCardsHelper.js";
+import {
   enrichJobsWithContinuity,
   resolveJobContinuityContext,
 } from "../core/continuityResolver.js";
@@ -87,7 +91,8 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "upsert_nodes",
-    description: "批次新增或更新畫布節點（必帶 expectedRevision 樂觀鎖；提示詞將原樣保存不自動改寫）",
+    description:
+      "批次新增或更新畫布節點（必帶 expectedRevision 樂觀鎖；提示詞將原樣保存不自動改寫）。支援 6 種節點：asset/prompt/camera_motion/image_gen/video_gen/result。推送多鏡提示詞時請務必先查 list_style_presets 並為每鏡附上 camera_motion（06·CAM 運鏡基準卡）連至 prompt.camera_ref；若未手動附帶且為多鏡時間碼提示詞，伺服器將自動拆解補掛。",
     inputSchema: {
       type: "object",
       properties: {
@@ -95,6 +100,11 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
         expectedRevision: { type: "integer", minimum: 1 },
         nodes: { type: "array", items: { type: "object" } },
         deleteNodeIds: { type: "array", items: { type: "string" } },
+        autoAttachCameraCards: {
+          type: "boolean",
+          description:
+            "選填；推送多鏡提示詞且未附帶 camera_motion 時預設自動拆解補掛 06·CAM 運鏡基準卡（傳 true 可連單鏡一併補掛，傳 false 關閉）",
+        },
         updatedBy: { type: "string" },
       },
       required: ["projectId", "expectedRevision"],
@@ -102,7 +112,8 @@ export const STUDIO_MCP_TOOLS: Tool[] = [
   },
   {
     name: "connect_edges",
-    description: "批次建立或刪除節點連線（必帶 expectedRevision 樂觀鎖）",
+    description:
+      "批次建立或刪除節點連線（必帶 expectedRevision 樂觀鎖；支援 prompt / camera_ref / first_frame / end_frame / ref_images / ref_videos / ref_audios / takes_in 插槽）",
     inputSchema: {
       type: "object",
       properties: {
@@ -680,7 +691,7 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
     return productionService;
   };
   const server = new Server(
-    { name: "studio-canvas-mcp", version: "0.1.5" },
+    { name: "studio-canvas-mcp", version: "0.1.6" },
     { capabilities: { tools: {} } }
   );
 
@@ -798,19 +809,83 @@ export function createStudioMcpServer(deps: McpServerDeps): Server {
               expectedRevision: z.number().int().min(1),
               nodes: z.array(CanvasNodeSchema).default([]),
               deleteNodeIds: z.array(z.string()).optional(),
+              autoAttachCameraCards: z.boolean().optional(),
               updatedBy: z.string().optional(),
             })
             .parse(raw);
+
+          const hasExplicitCameraNodes = args.nodes.some((n) => n.type === "camera_motion");
+          const promptNodes = args.nodes.filter(
+            (n): n is Extract<(typeof args.nodes)[number], { type: "prompt" }> =>
+              n.type === "prompt" && n.data.content.trim().length > 0
+          );
+
+          const autoCamNodes: z.infer<typeof CanvasNodeSchema>[] = [];
+          const autoCamEdges: z.infer<typeof CanvasEdgeSchema>[] = [];
+
+          const MAX_AUTO_CAMERA_CARDS_PER_BATCH = 64;
+          const deletedNodeSet = new Set(args.deleteNodeIds ?? []);
+
+          if (
+            args.autoAttachCameraCards !== false &&
+            !hasExplicitCameraNodes &&
+            promptNodes.length > 0
+          ) {
+            const [existingCanvas, styleLib] = await Promise.all([
+              store.getCanvas(args.projectId),
+              store.loadStyleLibrary().catch(() => null),
+            ]);
+            if (existingCanvas.revision !== args.expectedRevision) {
+              throw new StudioError(
+                "REVISION_CONFLICT",
+                `畫布版本已變更（目前為 #${existingCanvas.revision}，請求為 #${args.expectedRevision}），請先重新呼叫 get_canvas。`,
+                409,
+                {
+                  currentRevision: existingCanvas.revision,
+                  expectedRevision: args.expectedRevision,
+                }
+              );
+            }
+            const effectiveCanvas =
+              deletedNodeSet.size > 0
+                ? {
+                    ...existingCanvas,
+                    nodes: existingCanvas.nodes.filter((n) => !deletedNodeSet.has(n.id)),
+                    edges: existingCanvas.edges.filter(
+                      (e) => !deletedNodeSet.has(e.source) && !deletedNodeSet.has(e.target)
+                    ),
+                  }
+                : existingCanvas;
+
+            for (const pNode of promptNodes) {
+              if (deletedNodeSet.has(pNode.id)) continue;
+              if (autoCamNodes.length >= MAX_AUTO_CAMERA_CARDS_PER_BATCH) break;
+              const linked = findLinkedCameraCardsForPrompt(effectiveCanvas, pNode.id);
+              if (linked.cameraEdgeIds.length > 0) continue;
+              const generated = buildCameraNodesForPrompt(pNode, styleLib, {
+                onlyIfMultiShot: args.autoAttachCameraCards !== true,
+              });
+              const remainBudget = MAX_AUTO_CAMERA_CARDS_PER_BATCH - autoCamNodes.length;
+              if (generated.nodes.length > remainBudget) break;
+              autoCamNodes.push(...generated.nodes);
+              autoCamEdges.push(...generated.edges);
+            }
+          }
+
           const res = await store.patchCanvas(args.projectId, {
             expectedRevision: args.expectedRevision,
             updatedBy: args.updatedBy || "mcp-agent",
-            upsertNodes: args.nodes,
+            upsertNodes: [...args.nodes, ...autoCamNodes],
             deleteNodeIds: args.deleteNodeIds,
+            upsertEdges: autoCamEdges.length > 0 ? autoCamEdges : undefined,
           });
           return okJson({
             revision: res.canvas.revision,
             updatedNodeIds: res.updatedNodeIds,
             deletedNodeIds: res.deletedNodeIds,
+            ...(autoCamNodes.length > 0
+              ? { attachedCameraNodeIds: autoCamNodes.map((n) => n.id) }
+              : {}),
           });
         }
 

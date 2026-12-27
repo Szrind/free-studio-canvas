@@ -4,6 +4,7 @@ import type { CameraMotionType } from "@studio/shared";
 interface CameraMotionPreviewProps {
   motionType: CameraMotionType;
   active?: boolean;
+  compact?: boolean;
 }
 
 const MOTION_HUD_LABELS: Record<CameraMotionType, { code: string; view: string }> = {
@@ -291,7 +292,12 @@ function CameraGlyph({ x = 0, y = 0 }: { x?: number; y?: number }) {
 export function CameraMotionPreview({
   motionType,
   active = false,
+  compact = false,
 }: CameraMotionPreviewProps) {
+  const reactUid = React.useId();
+  const safeUid = reactUid.replace(/[^a-zA-Z0-9_-]/g, "");
+  const gradId = `cmp-cone-${motionType}-${safeUid}`;
+
   React.useEffect(() => {
     ensureMotionKeyframesInjected();
   }, []);
@@ -311,7 +317,7 @@ export function CameraMotionPreview({
         aria-label={`${hud.code} 運鏡軌跡動態預覽`}
       >
         <defs>
-          <linearGradient id={`cmp-cone-${motionType}`} x1="0%" y1="50%" x2="100%" y2="50%">
+          <linearGradient id={gradId} x1="0%" y1="50%" x2="100%" y2="50%">
             <stop offset="0%" stopColor="#B3924D" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#B3924D" stopOpacity="0.03" />
           </linearGradient>
@@ -344,7 +350,7 @@ export function CameraMotionPreview({
             <line x1="34" y1="54" x2="176" y2="54" stroke="#5A4926" strokeWidth="1.4" strokeDasharray="4 4" />
             <polygon points="154,49 162,54 154,59" fill="#B3924D" opacity="0.7" />
             <g style={{ animation: "cmp-dolly-move 3.4s ease-in-out infinite" }}>
-              <polygon points="48,54 128,24 128,84" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="48,54 128,24 128,84" fill={`url(#${gradId})`} />
               <CameraGlyph x={40} y={54} />
             </g>
             <g
@@ -372,7 +378,7 @@ export function CameraMotionPreview({
               <rect x="164" y="16" width="64" height="76" fill="none" stroke="#5A4926" strokeWidth="1" strokeDasharray="3 3" />
             </g>
             <g style={{ animation: "cmp-dolly-out-move 3.6s ease-in-out infinite" }}>
-              <polygon points="48,54 152,16 152,92" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="48,54 152,16 152,92" fill={`url(#${gradId})`} />
               <CameraGlyph x={40} y={54} />
             </g>
             <circle cx="196" cy="54" r="5.5" fill="#FAFAFA" />
@@ -383,7 +389,7 @@ export function CameraMotionPreview({
         {motionType === "crash_zoom_in" && (
           <g>
             <CameraGlyph x={36} y={54} />
-            <polygon points="46,54 202,22 202,86" fill={`url(#cmp-cone-${motionType})`} opacity="0.5" />
+            <polygon points="46,54 202,22 202,86" fill={`url(#${gradId})`} opacity="0.5" />
             <g style={{ animation: "cmp-crash-lines 2.6s linear infinite" }}>
               <line x1="78" y1="24" x2="148" y2="44" stroke="#B3924D" strokeWidth="1.5" />
               <line x1="78" y1="84" x2="148" y2="64" stroke="#B3924D" strokeWidth="1.5" />
@@ -419,7 +425,7 @@ export function CameraMotionPreview({
                 animation: "cmp-whip-pan 2.6s cubic-bezier(0.2, 0.9, 0.2, 1) infinite",
               }}
             >
-              <polygon points="126,82 102,20 150,20" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,82 102,20 150,20" fill={`url(#${gradId})`} />
               <g transform="translate(126, 84) rotate(-90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -463,7 +469,7 @@ export function CameraMotionPreview({
             <rect x="156" y="46" width="8" height="20" fill="#17171B" stroke="#71717A" strokeWidth="1.1" />
             {/* 同步橫移人物與相機 */}
             <g style={{ animation: "cmp-truck-slide 3.6s ease-in-out infinite" }}>
-              <polygon points="62,76 42,26 82,26" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="62,76 42,26 82,26" fill={`url(#${gradId})`} />
               <g transform="translate(62, 82) rotate(-90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -489,7 +495,7 @@ export function CameraMotionPreview({
                 animation: "cmp-reveal-pan 3.8s ease-in-out infinite",
               }}
             >
-              <polygon points="126,82 104,22 148,22" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,82 104,22 148,22" fill={`url(#${gradId})`} />
               <g transform="translate(126, 86) rotate(-90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -507,7 +513,7 @@ export function CameraMotionPreview({
             <circle cx="182" cy="40" r="12" fill="none" stroke="#9E474B" strokeWidth="1.3" />
             <line x1="48" y1="86" x2="152" y2="86" stroke="#5A4926" strokeWidth="1.2" strokeDasharray="4 3" />
             <g style={{ animation: "cmp-wipe-slide 3.6s ease-in-out infinite" }}>
-              <polygon points="56,78 138,20 170,62" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="56,78 138,20 170,62" fill={`url(#${gradId})`} />
               <g transform="translate(54, 84) rotate(-32)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -530,7 +536,7 @@ export function CameraMotionPreview({
                 animation: "cmp-crane-rise 3.8s ease-in-out infinite",
               }}
             >
-              <polygon points="62,78 176,58 176,96" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="62,78 176,58 176,96" fill={`url(#${gradId})`} />
               <CameraGlyph x={54} y={78} />
             </g>
           </g>
@@ -548,7 +554,7 @@ export function CameraMotionPreview({
             <circle cx="190" cy="68" r="5.5" fill="#FAFAFA" />
             <rect x="185" y="74" width="10" height="16" fill="#17171B" stroke="#FAFAFA" strokeWidth="1.1" />
             <g style={{ animation: "cmp-pedestal-drop 3.6s ease-in-out infinite" }}>
-              <polygon points="66,24 196,10 196,42" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="66,24 196,10 196,42" fill={`url(#${gradId})`} />
               <CameraGlyph x={56} y={24} />
             </g>
           </g>
@@ -567,7 +573,7 @@ export function CameraMotionPreview({
                 animation: "cmp-tilt-up 3.4s ease-in-out infinite",
               }}
             >
-              <polygon points="62,80 190,46 190,102" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="62,80 190,46 190,102" fill={`url(#${gradId})`} />
               <CameraGlyph x={54} y={80} />
             </g>
             <g style={{ animation: "cmp-tilt-dot 3.4s ease-in-out infinite" }}>
@@ -587,7 +593,7 @@ export function CameraMotionPreview({
             <circle cx="182" cy="80" r="14" fill="none" stroke="#9E474B" strokeWidth="1.2" strokeDasharray="3 2" />
             <line x1="66" y1="26" x2="174" y2="76" stroke="#5A4926" strokeWidth="1.1" strokeDasharray="4 3" />
             <g style={{ animation: "cmp-high-press 3.4s ease-in-out infinite" }}>
-              <polygon points="62,28 184,56 158,92" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="62,28 184,56 158,92" fill={`url(#${gradId})`} />
               <g transform="translate(56, 24) rotate(28)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -655,7 +661,7 @@ export function CameraMotionPreview({
             <rect x="206" y="56" width="10" height="34" fill="#17171B" stroke="#FAFAFA" strokeWidth="1.2" />
             <circle cx="211" cy="82" r="10" fill="none" stroke="#9E474B" strokeWidth="1.3" />
             <g style={{ animation: "cmp-ground-skim 2.4s cubic-bezier(0.3, 0.8, 0.2, 1) infinite" }}>
-              <polygon points="44,82 114,58 114,90" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="44,82 114,58 114,90" fill={`url(#${gradId})`} />
               <CameraGlyph x={34} y={82} />
             </g>
           </g>
@@ -667,7 +673,7 @@ export function CameraMotionPreview({
             {/* 腳架固定鎖定圖示 */}
             <line x1="42" y1="62" x2="32" y2="88" stroke="#B3924D" strokeWidth="1.3" />
             <line x1="42" y1="62" x2="52" y2="88" stroke="#B3924D" strokeWidth="1.3" />
-            <polygon points="52,54 206,22 206,86" fill={`url(#cmp-cone-${motionType})`} opacity="0.55" />
+            <polygon points="52,54 206,22 206,86" fill={`url(#${gradId})`} opacity="0.55" />
             <CameraGlyph x={42} y={54} />
             {/* 靜止畫框內流動的雨絲／風與微呼吸主體 */}
             <g style={{ animation: "cmp-rain-fall 1.8s linear infinite" }}>
@@ -695,7 +701,7 @@ export function CameraMotionPreview({
               60°
             </text>
             <g style={{ animation: "cmp-profile-peek 3.2s ease-in-out infinite" }}>
-              <polygon points="52,58 182,36 182,68" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="52,58 182,36 182,68" fill={`url(#${gradId})`} />
               <line x1="56" y1="56" x2="182" y2="52" stroke="#9E474B" strokeWidth="1" strokeDasharray="3 3" />
               <CameraGlyph x={44} y={58} />
             </g>
@@ -718,7 +724,7 @@ export function CameraMotionPreview({
               <circle cx="184" cy="38" r="13" fill="none" stroke="#B3924D" strokeWidth="1.4" />
               <circle cx="184" cy="38" r="6.5" fill="#FAFAFA" />
             </g>
-            <polygon points="54,78 192,20 202,64" fill={`url(#cmp-cone-${motionType})`} />
+            <polygon points="54,78 192,20 202,64" fill={`url(#${gradId})`} />
             <g transform="translate(46, 80) rotate(-18)">
               <CameraGlyph x={0} y={0} />
             </g>
@@ -766,7 +772,7 @@ export function CameraMotionPreview({
             <line x1="18" y1="84" x2="234" y2="84" stroke="#FAFAFA" strokeWidth="1.2" opacity="0.55" />
             <path d="M36,54 Q66,46 96,56 T156,52 T212,56" fill="none" stroke="#5A4926" strokeWidth="1.3" strokeDasharray="4 3" />
             <g style={{ animation: "cmp-handheld-cam 3.6s ease-in-out infinite" }}>
-              <polygon points="46,54 114,32 114,76" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="46,54 114,32 114,76" fill={`url(#${gradId})`} />
               <CameraGlyph x={38} y={54} />
             </g>
             <g style={{ animation: "cmp-handheld-sub 3.6s ease-in-out infinite" }}>
@@ -785,7 +791,7 @@ export function CameraMotionPreview({
             <circle cx="216" cy="54" r="10" fill="none" stroke="#9E474B" strokeWidth="1.2" strokeDasharray="3 2" />
             <line x1="36" y1="54" x2="206" y2="54" stroke="#5A4926" strokeWidth="1.2" strokeDasharray="4 4" />
             <g style={{ animation: "cmp-follow-advance 3.6s ease-in-out infinite" }}>
-              <polygon points="46,54 140,26 140,82" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="46,54 140,26 140,82" fill={`url(#${gradId})`} />
               <CameraGlyph x={38} y={54} />
               {/* 前方主角背影雙肩 */}
               <ellipse cx="98" cy="54" rx="5" ry="12" fill="#17171B" stroke="#FAFAFA" strokeWidth="1.4" />
@@ -805,7 +811,7 @@ export function CameraMotionPreview({
                 animation: "cmp-orbit-180 3.8s ease-in-out infinite",
               }}
             >
-              <polygon points="126,18 104,56 148,56" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,18 104,56 148,56" fill={`url(#${gradId})`} />
               <g transform="translate(126, 16) rotate(90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -830,7 +836,7 @@ export function CameraMotionPreview({
                 animation: "cmp-orbit-360 4s linear infinite",
               }}
             >
-              <polygon points="126,19 106,56 146,56" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,19 106,56 146,56" fill={`url(#${gradId})`} />
               <g transform="translate(126, 18) rotate(90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -856,7 +862,7 @@ export function CameraMotionPreview({
               <line x1="16" y1="54" x2="236" y2="54" stroke="#2E2E34" strokeWidth="1.2" strokeDasharray="5 5" />
             </g>
             <line x1="88" y1="54" x2="148" y2="54" stroke="#B3924D" strokeWidth="2.4" />
-            <polygon points="88,54 148,34 148,74" fill={`url(#cmp-cone-${motionType})`} />
+            <polygon points="88,54 148,34 148,74" fill={`url(#${gradId})`} />
             <CameraGlyph x={78} y={54} />
             <rect x="140" y="42" width="24" height="24" fill="none" stroke="#9E474B" strokeWidth="1.5" />
             <circle cx="152" cy="54" r="6.5" fill="#FAFAFA" />
@@ -875,7 +881,7 @@ export function CameraMotionPreview({
                 animation: "cmp-fpv-scan 3.4s ease-in-out infinite",
               }}
             >
-              <polygon points="126,96 76,18 176,18" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,96 76,18 176,18" fill={`url(#${gradId})`} />
               {/* 人眼準星 */}
               <circle cx="126" cy="44" r="8" fill="none" stroke="#B3924D" strokeWidth="1.2" />
               <circle cx="126" cy="44" r="2" fill="#9E474B" />
@@ -890,7 +896,7 @@ export function CameraMotionPreview({
         {/* === 27. 前後景抽焦移焦 rack_focus === */}
         {motionType === "rack_focus" && (
           <g>
-            <polygon points="46,54 222,20 222,88" fill={`url(#cmp-cone-${motionType})`} />
+            <polygon points="46,54 222,20 222,88" fill={`url(#${gradId})`} />
             <CameraGlyph x={36} y={54} />
             <g
               style={{
@@ -977,7 +983,7 @@ export function CameraMotionPreview({
                 animation: "cmp-bullet-arc 4.2s ease-in-out infinite",
               }}
             >
-              <polygon points="126,84 110,46 142,46" fill={`url(#cmp-cone-${motionType})`} />
+              <polygon points="126,84 110,46 142,46" fill={`url(#${gradId})`} />
               <g transform="translate(126, 86) rotate(-90)">
                 <CameraGlyph x={0} y={0} />
               </g>
@@ -1035,14 +1041,20 @@ export function CameraMotionPreview({
         )}
       </svg>
 
-      {/* HUD 微型標牌（內縮避開四角戰術折角線，避免文字與角標重疊） */}
-      <div className="pointer-events-none absolute top-2.5 left-3.5 flex items-center gap-1.5 font-mono-tech text-[9px] leading-none">
-        <span className="h-1.5 w-1.5 rounded-full bg-signal animate-pulse" />
-        <span className="text-gold font-bold tracking-wider">{hud.code}</span>
+      {/* HUD 微型標牌（固定暗底 #0D0D10，採用固定高對比亮色確保淺色模式仍符合 WCAG AA） */}
+      <div
+        className={`pointer-events-none absolute flex items-center gap-1 font-mono-tech leading-none ${
+          compact ? "top-2 left-2.5 text-[7.5px]" : "top-2.5 left-3.5 text-[9px] gap-1.5"
+        }`}
+      >
+        <span className={`${compact ? "h-1 w-1" : "h-1.5 w-1.5"} rounded-full bg-signal animate-pulse`} />
+        <span className="text-[#D4BA82] font-bold tracking-wider">{hud.code}</span>
       </div>
-      <div className="pointer-events-none absolute bottom-2.5 right-3.5 font-mono-tech text-[9px] leading-none text-zinc-400">
-        {hud.view} · 21:9
-      </div>
+      {!compact && (
+        <div className="pointer-events-none absolute bottom-2.5 right-3.5 font-mono-tech text-[9px] leading-none text-[#A1A1AA]">
+          {hud.view} · 21:9
+        </div>
+      )}
     </div>
   );
 }
