@@ -39,14 +39,13 @@ import {
   Moon,
   Hand,
   Video,
-  Eye,
-  EyeOff,
 } from "lucide-react";
 import { api } from "../api";
 import { formatDefaultEpisodeName, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
 import { studioNodeTypes } from "./nodes/StudioNodes";
+import { CameraCardsDeckPanel } from "./CameraCardsDeckPanel";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
 import { ParallaxTiltCard } from "./ParallaxTiltCard";
@@ -84,6 +83,8 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     lastSyncNotice,
     sidebarOpen,
     drawerOpen,
+    showCameraCardsOnCanvas,
+    openCameraDeck,
     bootstrap,
     refreshProject,
     patchCanvasSafe,
@@ -113,7 +114,6 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const rfStore = useStoreApi();
   const [rfNodes, setRfNodes] = React.useState<Node[]>([]);
   const [handZoomMode, setHandZoomMode] = React.useState(false);
-  const [showCameraCards, setShowCameraCards] = React.useState(true);
   const canvasWrapRef = React.useRef<HTMLDivElement | null>(null);
   const prevInteractiveRef = React.useRef<{
     nodesDraggable: boolean;
@@ -130,20 +130,6 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const toggleHandZoomMode = React.useCallback(() => {
     setHandZoomMode((prev) => !prev);
   }, []);
-
-  const toggleShowCameraCards = React.useCallback(() => {
-    const next = !showCameraCards;
-    setShowCameraCards(next);
-    if (!next) {
-      const curSelectedId = useStudioStore.getState().selectedNodeId;
-      if (curSelectedId) {
-        const curNode = useStudioStore.getState().nodes.find((n) => n.id === curSelectedId);
-        if (curNode?.type === "camera_motion") {
-          setSelectedNodeId(null);
-        }
-      }
-    }
-  }, [showCameraCards, setSelectedNodeId]);
 
   // 進入抓手縮放模式時快照並暫鎖互動旗標、收起右側檢視器；退出時原樣還原（避免 React Flow v12 略過 undefined 導致畫布永久鎖死）
   React.useEffect(() => {
@@ -214,62 +200,25 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
       });
     });
 
-    if (nodes.length > 0 && nodes.length !== prevNodeCountRef.current) {
-      prevNodeCountRef.current = nodes.length;
+    const visibleCount = showCameraCardsOnCanvas
+      ? nodes.length
+      : nodes.filter((n) => n.type !== "camera_motion").length;
+    if (visibleCount > 0 && visibleCount !== prevNodeCountRef.current) {
+      prevNodeCountRef.current = visibleCount;
       setTimeout(() => {
         void fitView({ padding: 0.2, duration: 350 });
       }, 120);
     } else {
-      prevNodeCountRef.current = nodes.length;
+      prevNodeCountRef.current = visibleCount;
     }
-  }, [nodes, fitView]);
-
-  const cameraCardCount = React.useMemo(
-    () => nodes.filter((n) => n.type === "camera_motion").length,
-    [nodes]
-  );
-
-  const pendingCameraNodes = React.useMemo(
-    () =>
-      nodes.filter(
-        (n): n is Extract<CanvasNode, { type: "camera_motion" }> =>
-          n.type === "camera_motion" && Boolean(n.data.pendingPromptSync)
-      ),
-    [nodes]
-  );
-  const pendingCamFocusIdxRef = React.useRef(0);
-  const pendingCamFocusTimerRef = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      if (pendingCamFocusTimerRef.current !== null) {
-        window.clearTimeout(pendingCamFocusTimerRef.current);
-      }
-    };
-  }, []);
-
-  const focusNextPendingCameraCard = React.useCallback(() => {
-    if (pendingCameraNodes.length === 0) return;
-    if (!showCameraCards) setShowCameraCards(true);
-    const idx = pendingCamFocusIdxRef.current % pendingCameraNodes.length;
-    pendingCamFocusIdxRef.current = (idx + 1) % pendingCameraNodes.length;
-    const target = pendingCameraNodes[idx];
-    setSelectedNodeId(target.id);
-    if (pendingCamFocusTimerRef.current !== null) {
-      window.clearTimeout(pendingCamFocusTimerRef.current);
-    }
-    pendingCamFocusTimerRef.current = window.setTimeout(() => {
-      pendingCamFocusTimerRef.current = null;
-      void fitView({ nodes: [{ id: target.id }], padding: 0.9, duration: 280 });
-    }, 60);
-  }, [pendingCameraNodes, showCameraCards, setSelectedNodeId, fitView]);
+  }, [nodes, showCameraCardsOnCanvas, fitView]);
 
   const visibleRfNodes = React.useMemo(
     () =>
-      showCameraCards
+      showCameraCardsOnCanvas
         ? rfNodes
         : rfNodes.filter((n) => n.type !== "camera_motion"),
-    [rfNodes, showCameraCards]
+    [rfNodes, showCameraCardsOnCanvas]
   );
 
   const rfEdges: Edge[] = React.useMemo(() => {
@@ -282,7 +231,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
 
     return edges
       .filter((e) => {
-        if (showCameraCards) return true;
+        if (showCameraCardsOnCanvas) return true;
         return (
           e.targetHandle !== "camera_ref" &&
           nodeTypeMap.get(e.source) !== "camera_motion" &&
@@ -319,7 +268,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
           },
         };
       });
-  }, [edges, nodes, showCameraCards, uiTheme]);
+  }, [edges, nodes, showCameraCardsOnCanvas, uiTheme]);
 
   const handleNodesChange = React.useCallback((changes: NodeChange[]) => {
     setRfNodes((nds) => applyNodeChanges(changes, nds));
@@ -473,7 +422,12 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     }
 
     const ok = await patchCanvasSafe({ upsertNodes: [newNode] });
-    if (ok) setSelectedNodeId(id);
+    if (ok) {
+      setSelectedNodeId(id);
+      if (type === "camera_motion") {
+        openCameraDeck({ promptId: null, pendingOnly: false });
+      }
+    }
   };
 
   const toggleApprovalGuard = async () => {
@@ -938,52 +892,8 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
           </ReactFlow>
         </div>
 
-        {/* 運鏡基準卡快速顯示／隱藏切換膠囊（畫布存在 06·CAM 時自動出現，純視覺篩選不刪資料） */}
-        {(cameraCardCount > 0 || pendingCameraNodes.length > 0) && !handZoomMode && (
-          <div className="pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
-            {cameraCardCount > 0 && (
-              <button
-                type="button"
-                onClick={toggleShowCameraCards}
-                title={
-                  showCameraCards
-                    ? t("暫時隱藏運鏡基準卡（不刪除節點）", "Hide camera guide cards (non-destructive)")
-                    : t("顯示所有分鏡運鏡基準卡", "Show all camera guide cards")
-                }
-                className="inline-flex items-center gap-1.5 chamfer-sm border border-gold-border/80 bg-surface/90 px-2.5 py-1.5 text-[11px] font-semibold text-gold-light shadow-lg backdrop-blur hover:bg-gold hover:text-obsidian transition-colors"
-              >
-                {showCameraCards ? (
-                  <Eye className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span>
-                  {showCameraCards
-                    ? t(`運鏡卡 (${cameraCardCount})`, `Cam Cards (${cameraCardCount})`)
-                    : t(`已隱藏運鏡卡 (${cameraCardCount})`, `Cam Hidden (${cameraCardCount})`)}
-                </span>
-              </button>
-            )}
-            {pendingCameraNodes.length > 0 && (
-              <button
-                type="button"
-                onClick={focusNextPendingCameraCard}
-                title={t(
-                  "點擊依序定位已標注「待改提示詞」的運鏡卡",
-                  "Cycle through camera cards flagged for prompt sync"
-                )}
-                className="inline-flex items-center gap-1 chamfer-sm border border-amber-400/80 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-400 hover:text-obsidian transition-colors"
-              >
-                <span>
-                  {t(
-                    `待修運鏡 (${pendingCameraNodes.length})`,
-                    `Pending Cam (${pendingCameraNodes.length})`
-                  )}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
+        {/* 運鏡折疊卡表（預設折疊於畫布左上角，不讓大量 06·CAM 卡片佔滿畫布；點開可查看／預覽／編輯／切換上畫布） */}
+        {!handZoomMode && <CameraCardsDeckPanel />}
 
         {/* 抓手雙指縮放模式浮動狀態膠囊 */}
         {handZoomMode && (

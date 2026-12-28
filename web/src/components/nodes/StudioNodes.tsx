@@ -180,9 +180,29 @@ export function AssetNode({ data, selected }: NodeProps) {
 /**
  * 02·PRM 提示詞節點（香檳金裝甲切角卡）
  */
-export function PromptNode({ data, selected }: NodeProps) {
+export function PromptNode({ id, data, selected }: NodeProps) {
   const { t, isEn } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "prompt" }>["data"];
+  const nodes = useStudioStore((s) => s.nodes);
+  const edges = useStudioStore((s) => s.edges);
+  const openCameraDeck = useStudioStore((s) => s.openCameraDeck);
+
+  const linkedCamStats = React.useMemo(() => {
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const seen = new Set<string>();
+    let total = 0;
+    let pending = 0;
+    for (const e of edges) {
+      if (e.target !== id) continue;
+      const src = nodeMap.get(e.source);
+      if (src?.type !== "camera_motion" || seen.has(src.id)) continue;
+      seen.add(src.id);
+      total++;
+      if (src.data.pendingPromptSync) pending++;
+    }
+    return { total, pending };
+  }, [nodes, edges, id]);
+
   return (
     <div className="relative w-72">
       <div
@@ -211,6 +231,43 @@ export function PromptNode({ data, selected }: NodeProps) {
             <span>{d.content.length} {t("字", "chars")}</span>
             <span>{t("歷史版次：", "Rev: ")}{d.history?.length ?? 0}</span>
           </div>
+
+          {linkedCamStats.total > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openCameraDeck({ promptId: id, pendingOnly: false });
+              }}
+              title={t(
+                "打開此提示詞的運鏡折疊卡表查看或修改運鏡",
+                "Open collapsible Camera Card Table for this prompt"
+              )}
+              className={`mt-2 flex w-full items-center justify-between gap-1.5 chamfer-sm border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                linkedCamStats.pending > 0
+                  ? "border-amber-400/80 bg-amber-500/15 text-amber-200 hover:bg-amber-400 hover:text-obsidian"
+                  : "border-gold-border/70 bg-obsidian text-gold-light hover:bg-gold hover:text-obsidian"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 truncate">
+                <Video className="h-3 w-3 shrink-0" />
+                <span>
+                  {t(
+                    `運鏡卡表（${linkedCamStats.total} 鏡）`,
+                    `Cam Table (${linkedCamStats.total})`
+                  )}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 shrink-0 font-mono-tech text-[9.5px]">
+                {linkedCamStats.pending > 0 && (
+                  <span className="rounded-sm bg-amber-400/20 px-1 py-0.5 text-amber-200">
+                    {t(`待修 ${linkedCamStats.pending}`, `Pending ${linkedCamStats.pending}`)}
+                  </span>
+                )}
+                <span>▸</span>
+              </span>
+            </button>
+          )}
         </div>
       </div>
 

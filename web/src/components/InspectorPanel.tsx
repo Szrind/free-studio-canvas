@@ -21,6 +21,10 @@ import {
   Maximize2,
   Video,
   Search,
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  Table2,
 } from "lucide-react";
 import { api } from "../api";
 import { formatFocalLengthHint, formatSourceTagLabel, pickUiText, useI18n } from "../i18n";
@@ -102,6 +106,7 @@ export function InspectorPanel() {
     selectedNodeId,
     setSelectedNodeId,
     setPlatformsModalOpen,
+    openCameraDeck,
     nodes,
     edges,
     presets,
@@ -121,6 +126,7 @@ export function InspectorPanel() {
   const [busy, setBusy] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [camAutoBusy, setCamAutoBusy] = React.useState(false);
+  const [promptCamTableOpen, setPromptCamTableOpen] = React.useState(false);
   const [camFilterCat, setCamFilterCat] = React.useState<"all" | CameraStyleCategory>("all");
   const [camSearchQuery, setCamSearchQuery] = React.useState("");
   const [camChangeNote, setCamChangeNote] = React.useState("");
@@ -155,6 +161,7 @@ export function InspectorPanel() {
       setQuote(null);
       setAssetThumbFailed(false);
       setPromptModalOpen(false);
+      setPromptCamTableOpen(false);
       setDiffVersion(null);
       setCustomShotTag("");
       if (node?.type !== "camera_motion") {
@@ -296,11 +303,12 @@ export function InspectorPanel() {
         replaceExisting: true,
       });
       await refreshProject(currentProjectId, true);
+      setPromptCamTableOpen(true);
       pushToast(
         "success",
         t(
-          `已自動掛載 ${res.createdNodeIds.length} 張分鏡運鏡基準卡（零扣費、生片不重複塞詞）`,
-          `Attached ${res.createdNodeIds.length} camera guide cards ($0, visual reference only)`
+          `已拆解 ${res.createdNodeIds.length} 鏡運鏡並收入「運鏡折疊卡表」（不佔畫布，點開即可查看或修改）`,
+          `Parsed ${res.createdNodeIds.length} shots into the collapsible Camera Card Table — click to inspect or edit`
         )
       );
     } catch (err) {
@@ -801,6 +809,145 @@ export function InspectorPanel() {
               />
             </div>
 
+            {/* 本段提示詞的折疊運鏡卡表（預設折疊，點擊即展開查看或切換修改運鏡） */}
+            {(() => {
+              const linkedEdges = edges
+                .filter(
+                  (e) =>
+                    e.target === draft.id &&
+                    (e.targetHandle === "camera_ref" ||
+                      nodes.some(
+                        (n) => n.id === e.source && n.type === "camera_motion"
+                      ))
+                )
+                .sort((a, b) => (a.data?.order ?? 999) - (b.data?.order ?? 999));
+              const linkedCams = linkedEdges
+                .map((e) =>
+                  nodes.find(
+                    (n): n is Extract<CanvasNode, { type: "camera_motion" }> =>
+                      n.id === e.source && n.type === "camera_motion"
+                  )
+                )
+                .filter(
+                  (n): n is Extract<CanvasNode, { type: "camera_motion" }> =>
+                    Boolean(n)
+                );
+              if (linkedCams.length === 0) return null;
+              const pendingCnt = linkedCams.filter((c) =>
+                Boolean(c.data.pendingPromptSync)
+              ).length;
+              const allCams = styleLibrary?.cameraStyles ?? [];
+              return (
+                <div className="chamfer-sm border border-gold-border/60 bg-panel overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 bg-obsidian/60">
+                    <button
+                      type="button"
+                      onClick={() => setPromptCamTableOpen((v) => !v)}
+                      className="flex flex-1 min-w-0 items-center gap-1.5 text-left"
+                    >
+                      <Video className="h-3.5 w-3.5 shrink-0 text-gold" />
+                      <span className="truncate text-[11px] font-bold text-gold-light">
+                        {t(
+                          `已折疊運鏡卡表（${linkedCams.length} 鏡）`,
+                          `Camera Card Table (${linkedCams.length})`
+                        )}
+                      </span>
+                      {pendingCnt > 0 && (
+                        <span className="font-mono-tech rounded-sm border border-amber-400/70 bg-amber-500/20 px-1 py-0.5 text-[9px] font-bold text-amber-200 shrink-0">
+                          {t(`待修 ${pendingCnt}`, `${pendingCnt} pending`)}
+                        </span>
+                      )}
+                      {promptCamTableOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0 text-zinc-400 ml-auto" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400 ml-auto" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCameraDeck({
+                          promptId: draft.id,
+                          pendingOnly: false,
+                        })
+                      }
+                      title={t(
+                        "在畫布左上角展開完整運鏡卡表（含 60fps 動態預覽）",
+                        "Open full Camera Card Table with 60fps previews"
+                      )}
+                      className="chamfer-sm inline-flex items-center gap-1 border border-gold-border/70 bg-obsidian px-2 py-0.5 text-[10px] font-semibold text-gold-light hover:bg-gold hover:text-obsidian transition-colors shrink-0"
+                    >
+                      <Table2 className="h-3 w-3" />
+                      {t("開卡表", "Deck")}
+                    </button>
+                  </div>
+                  {promptCamTableOpen && (
+                    <div className="divide-y divide-stroke/70 border-t border-stroke/80 max-h-60 overflow-y-auto">
+                      {linkedCams.map((cam, idx) => {
+                        const preset = allCams.find(
+                          (c) => c.id === cam.data.cameraStyleId
+                        );
+                        const styleName = pickUiText(
+                          isEn,
+                          preset?.name || cam.data.cameraStyleId,
+                          preset?.enName
+                        );
+                        const isPending = Boolean(cam.data.pendingPromptSync);
+                        const shotTag =
+                          cam.data.shotNumber ||
+                          cam.data.usedByShots?.[0] ||
+                          `#${idx + 1}`;
+                        const moveSummary = isEn
+                          ? preset?.enMovePrompt ||
+                            preset?.summaryEn ||
+                            cam.data.cameraMoveSummary
+                          : cam.data.cameraMoveSummary || preset?.physicalMovePrompt;
+                        return (
+                          <button
+                            key={cam.id}
+                            type="button"
+                            onClick={() => setSelectedNodeId(cam.id)}
+                            className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-gold/10 ${
+                              isPending ? "bg-amber-500/5" : ""
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono-tech rounded-sm border border-gold-border/50 bg-obsidian px-1 py-0.5 text-[9px] font-bold text-gold-light">
+                                  {shotTag}
+                                </span>
+                                {cam.data.timeRangeLabel && (
+                                  <span className="font-mono-tech text-[9px] text-zinc-400">
+                                    {cam.data.timeRangeLabel}
+                                  </span>
+                                )}
+                                <span className="truncate text-[11px] font-semibold text-ink">
+                                  {styleName}
+                                </span>
+                                {isPending && (
+                                  <span className="font-mono-tech rounded-sm bg-amber-400/20 px-1 py-0.5 text-[9px] font-bold text-amber-200">
+                                    {t("待修", "PEND")}
+                                  </span>
+                                )}
+                              </div>
+                              {moveSummary && (
+                                <div className="mt-0.5 truncate text-[10px] text-zinc-400">
+                                  {moveSummary}
+                                </div>
+                              )}
+                            </div>
+                            <span className="shrink-0 font-mono-tech text-[10px] font-semibold text-gold">
+                              {t("修改 →", "Edit →")}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {draft.data.history && draft.data.history.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold text-zinc-400">
@@ -941,8 +1088,58 @@ export function InspectorPanel() {
             { id: "tracking", label: t("跟拍環繞", "Track/Orbit") },
             { id: "optical", label: t("光學特寫", "Optical") },
           ];
+          const parentEdge = edges.find(
+            (e) =>
+              e.source === draft.id &&
+              (e.targetHandle === "camera_ref" ||
+                nodes.some((n) => n.id === e.target && n.type === "prompt"))
+          );
+          const parentPrompt = parentEdge
+            ? nodes.find(
+                (n): n is Extract<CanvasNode, { type: "prompt" }> =>
+                  n.id === parentEdge.target && n.type === "prompt"
+              )
+            : undefined;
           return (
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 chamfer-sm border border-gold-border/50 bg-obsidian/70 px-2.5 py-1.5">
+                {parentPrompt ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNodeId(parentPrompt.id)}
+                    className="inline-flex min-w-0 items-center gap-1 text-[11px] font-semibold text-gold-light hover:text-gold transition-colors truncate"
+                    title={t(
+                      `返回所屬提示詞：${parentPrompt.data.label}`,
+                      `Back to prompt: ${parentPrompt.data.label}`
+                    )}
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {t(
+                        `返回提示詞：${parentPrompt.data.label}`,
+                        `Back to Prompt: ${parentPrompt.data.label}`
+                      )}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-zinc-400 truncate">
+                    {t("獨立運鏡基準卡", "Standalone Camera Card")}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCameraDeck({
+                      promptId: parentPrompt?.id ?? null,
+                      pendingOnly: false,
+                    })
+                  }
+                  className="chamfer-sm inline-flex items-center gap-1 border border-gold-border/70 bg-panel px-2 py-0.5 text-[10px] font-semibold text-gold-light hover:bg-gold hover:text-obsidian transition-colors shrink-0"
+                >
+                  <Table2 className="h-3 w-3" />
+                  {t("運鏡折疊卡表", "Card Table")}
+                </button>
+              </div>
               <CameraMotionPreview motionType={draft.data.cameraStyleId} active />
 
               {/* === 運鏡改版標注（通知 Agent 修改提示詞） === */}

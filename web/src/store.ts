@@ -113,6 +113,10 @@ interface StudioStore {
   productionModalTab: "composite" | "assembly";
   platformsModalOpen: boolean;
   platformsModalTab: "venice" | "renoise";
+  showCameraCardsOnCanvas: boolean;
+  cameraDeckOpen: boolean;
+  cameraDeckPromptId: string | null;
+  cameraDeckPendingOnly: boolean;
   loading: boolean;
   toasts: ToastMessage[];
   uiTheme: UiThemeMode;
@@ -133,6 +137,11 @@ interface StudioStore {
   setProductionModalOpen: (open: boolean, tab?: "composite" | "assembly") => void;
   setPlatformsModalOpen: (open: boolean, tab?: "venice" | "renoise") => void;
   setPlatformsModalTab: (tab: "venice" | "renoise") => void;
+  setShowCameraCardsOnCanvas: (show: boolean) => void;
+  toggleShowCameraCardsOnCanvas: () => void;
+  openCameraDeck: (options?: { promptId?: string | null; pendingOnly?: boolean }) => void;
+  closeCameraDeck: () => void;
+  setCameraDeckFilter: (options: { promptId?: string | null; pendingOnly?: boolean }) => void;
   setSseConnected: (connected: boolean) => void;
 
   bootstrap: () => Promise<void>;
@@ -196,6 +205,10 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   productionModalTab: "composite",
   platformsModalOpen: false,
   platformsModalTab: "venice",
+  showCameraCardsOnCanvas: false,
+  cameraDeckOpen: false,
+  cameraDeckPromptId: null,
+  cameraDeckPendingOnly: false,
   loading: false,
   toasts: [],
   uiTheme: (() => {
@@ -260,6 +273,41 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       platformsModalTab: tab ?? s.platformsModalTab,
     })),
   setPlatformsModalTab: (tab) => set({ platformsModalTab: tab }),
+  setShowCameraCardsOnCanvas: (show) =>
+    set((s) => {
+      let nextSelected = s.selectedNodeId;
+      if (!show && !s.cameraDeckOpen && s.selectedNodeId) {
+        const cur = s.nodes.find((n) => n.id === s.selectedNodeId);
+        if (cur?.type === "camera_motion") {
+          nextSelected = null;
+        }
+      }
+      return { showCameraCardsOnCanvas: show, selectedNodeId: nextSelected };
+    }),
+  toggleShowCameraCardsOnCanvas: () => {
+    const next = !get().showCameraCardsOnCanvas;
+    get().setShowCameraCardsOnCanvas(next);
+  },
+  openCameraDeck: (options) =>
+    set((s) => ({
+      cameraDeckOpen: true,
+      cameraDeckPromptId:
+        options && "promptId" in options ? options.promptId ?? null : s.cameraDeckPromptId,
+      cameraDeckPendingOnly:
+        options && "pendingOnly" in options
+          ? Boolean(options.pendingOnly)
+          : s.cameraDeckPendingOnly,
+    })),
+  closeCameraDeck: () => set({ cameraDeckOpen: false }),
+  setCameraDeckFilter: (options) =>
+    set((s) => ({
+      cameraDeckPromptId:
+        "promptId" in options ? options.promptId ?? null : s.cameraDeckPromptId,
+      cameraDeckPendingOnly:
+        "pendingOnly" in options
+          ? Boolean(options.pendingOnly)
+          : s.cameraDeckPendingOnly,
+    })),
   setSseConnected: (connected) => set({ sseConnected: connected }),
 
   updateLocalNodes: (nodes) => set({ nodes }),
@@ -388,6 +436,9 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       currentProjectId: projectId,
       currentEpisodeId: nextEp,
       selectedNodeId: null,
+      cameraDeckOpen: false,
+      cameraDeckPromptId: null,
+      cameraDeckPendingOnly: false,
     });
     await get().refreshProject(projectId, false, nextEp);
     syncUrlProjectEpisode(projectId, get().currentEpisodeId);
@@ -397,7 +448,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     const projectId = get().currentProjectId;
     if (!projectId) return;
     const ep = episodeId || DEFAULT_EPISODE_ID;
-    set({ currentEpisodeId: ep, selectedNodeId: null });
+    set({
+      currentEpisodeId: ep,
+      selectedNodeId: null,
+      cameraDeckOpen: false,
+      cameraDeckPromptId: null,
+      cameraDeckPendingOnly: false,
+    });
     await get().refreshProject(projectId, false, ep);
     syncUrlProjectEpisode(projectId, ep);
   },
