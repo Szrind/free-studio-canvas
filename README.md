@@ -37,6 +37,12 @@
 
 ### 20% Desktop Director Workbench
 
+<p align="center">
+  <img src="./docs/screenshots/desktop-camera-deck-en.jpg" alt="Free Studio Canvas v0.1.8 — Collapsible Camera Card Table & Full English UI" width="100%" />
+  <br />
+  <sub><em>New in v0.1.8 — Full English UI coverage &amp; <strong>Collapsible Camera Card Table (<code>06·CAM</code>)</strong>: auto-parsed multi-shot camera guides stay neatly folded off-canvas by default, expanding on demand with inline 60fps viewfinders and one-click Inspector editing.</em></sub>
+</p>
+
 | 34 Film & Anime Visual Looks (21:9 Stills) | 32 Animated Cinema Camera Viewfinders |
 | :---: | :---: |
 | <img src="./docs/screenshots/desktop-film-looks.jpg" alt="Desktop 34 Film and Anime Visual Style Library" /> | <img src="./docs/screenshots/desktop-camera-motions.jpg" alt="Desktop 32 Camera Motions Viewfinder Library" /> |
@@ -56,11 +62,11 @@ Most AI node tools (like ComfyUI) assume you sit at a desktop GPU all day. Cloud
 | Capability | What You Get Out of the Box |
 | --- | --- |
 | **80% Mobile-First PWA** | Dedicated 4-tab mobile shell (`Ideas` / `Approve` / `Breakdown` / `Review`), fold-friendly zero-state-loss layout, Android Share Target, and zero-LLM deep-link mobile push via Telegram Bot API or Webhook (Discord / ntfy / Bark). |
-| **20% Desktop Infinite Canvas** | React Flow v12 orthogonal stepped-polyline node graph (`06·CAM` → `02·PRM` / `01·AST` → `03·IMG` → `04·VID` → `05·RES`), **automatic per-shot 60fps animated Camera Guide cards (`06·CAM`)** for every multi-shot clip & MCP prompt (visual reference only, never duplicated into rendered prompts, toggleable hide/show, 1-click re-parse), free cached previews for Renoise `@material` reference cards, full-viewport expandable prompt editor (`Ctrl+S` / `Esc`), mobile-friendly **Hand Pinch-to-Zoom** canvas control, 8 one-click filmmaking templates, real-time SSE sync, and optimistic locking (`409 REVISION_CONFLICT`). |
+| **20% Desktop Infinite Canvas** | React Flow v12 orthogonal stepped-polyline node graph (`06·CAM` → `02·PRM` / `01·AST` → `03·IMG` → `04·VID` → `05·RES`), **Collapsible Camera Card Table (`06·CAM`)** that folds auto-parsed per-shot 60fps camera guides neatly off-canvas by default (grouped by prompt, inline 60fps viewfinder preview, one-click Inspector edit, optional `On Canvas` / `Fold Canvas` toggle, visual reference only and never duplicated into rendered prompts), free cached previews for Renoise `@material` reference cards, full-viewport expandable prompt editor (`Ctrl+S` / `Esc`), mobile-friendly **Hand Pinch-to-Zoom** canvas control, 8 one-click filmmaking templates, real-time SSE sync, and optimistic locking (`409 REVISION_CONFLICT`). |
 | **26 MCP Tools + Human Cost Gate** | Let your AI Agent write storyboards, lay out nodes (with **mandatory auto-attached `06·CAM` camera reference cards**), and estimate quotes overnight — **paid image/video runs automatically pause in your mobile `Approve` queue (`AWAITING_APPROVAL`)** with a **zero-cost Camera Guide strip** (tap any shot pill to watch its 60fps motion diagram) and a **Prev / Current / Next Continuity Strip** (static thumbnails + day/night lighting shift cues, plus adjacent-shot summaries in Telegram/Webhook alerts). Once approved, a **persistent live generation status bar** tracks stage, progress %, elapsed time, and recent results (with 1-tap Review & cost-guarded Retry) across every tab. |
 | **4-Stage Idea Evolution** | Turn a raw idea draft through 4 structured stages (**Prose → Script → Storyboard → Compiled Prompts**) powered by **any OpenAI-Compatible LLM API** (OpenAI, OpenRouter, Gemini, DeepSeek, Venice, or local Ollama) with locked-shot protection and 3-way diff merge. |
 | **Cinema Visual Library & Production Suite** | **34 film & anime looks × 32 live 60fps animated camera-motion diagrams**, 8-aspect-ratio Storyboard Keyframe Wall, dual-library Character + Prop Compositor, and **zero-cost local CPU FFmpeg Episode Assembler** (hard cut / fade-to-black / crossfade MP4 export). |
-| **Monochrome & Brushed Antique Gold UI** | Dual-mode **Dark Gold ↔ Light Alabaster Gold** & **Bilingual `EN / 繁體中文`** auto-detect + one-click switcher, multi-layer GPU depth parallax (`0.14x` → `0.34x` → `0.72x` → `1.0x`), zero database, zero native Node addons, **~60 MB RAM**. |
+| **Monochrome & Brushed Antique Gold UI** | Dual-mode **Dark Gold ↔ Light Alabaster Gold** & **100% Bilingual `EN / 繁體中文`** coverage across every view, modal, style preset, template, and toast with auto-detect + one-click switcher, multi-layer GPU depth parallax (`0.14x` → `0.34x` → `0.72x` → `1.0x`), zero database, zero native Node addons, **~60 MB RAM**. |
 
 ---
 
