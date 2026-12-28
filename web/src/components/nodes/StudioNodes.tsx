@@ -14,18 +14,26 @@ import {
   DollarSign,
   Video,
 } from "lucide-react";
-import { useI18n } from "../../i18n";
+import { formatFocalLengthHint, formatSourceTagLabel, pickUiText, useI18n } from "../../i18n";
 import { useStudioStore } from "../../store";
-import { formatFriendlyModelName } from "../../utils/modelDisplay";
+import {
+  formatFriendlyModelName,
+  getPresetDisplayName,
+} from "../../utils/modelDisplay";
 import {
   buildRenoiseMaterialThumbUrl,
   sanitizeSafeMediaUrl,
 } from "../../utils/safeMediaUrl";
 import { CameraMotionPreview } from "../CameraMotionPreview";
 
+function displaySourceTag(tag: string | undefined, isEn: boolean): string {
+  return formatSourceTagLabel(tag || "手動微調", isEn);
+}
+
 function estimateCardCost(
   preset: Preset | undefined,
-  params: Record<string, unknown> | undefined
+  params: Record<string, unknown> | undefined,
+  isEn = false
 ): string | null {
   const pricing = preset?.pricing;
   if (!pricing) return null;
@@ -33,10 +41,10 @@ function estimateCardCost(
     return `~$${pricing.estimatedUsd.toFixed(2)}`;
   }
   if (pricing.unit === "credits_per_image" && typeof pricing.estimatedUsd === "number") {
-    return `~${Math.round(pricing.estimatedUsd)}積分`;
+    return `~${Math.round(pricing.estimatedUsd)}${isEn ? " pts" : "積分"}`;
   }
   if (pricing.unit === "credits" && typeof pricing.estimatedUsd === "number") {
-    return `~${Math.round(pricing.estimatedUsd)}積分`;
+    return `~${Math.round(pricing.estimatedUsd)}${isEn ? " pts" : "積分"}`;
   }
   if (pricing.unit === "per_second" && pricing.usdPerSecByResolution) {
     const res = String(params?.resolution || "480p");
@@ -53,7 +61,7 @@ function estimateCardCost(
     const durMatch = String(params?.duration || "10s").match(/(\d+(?:\.\d+)?)/);
     const secs = durMatch ? Number.parseFloat(durMatch[1]) : 10;
     if (typeof rate === "number") {
-      return `~${Math.round(rate * secs)}積分`;
+      return `~${Math.round(rate * secs)}${isEn ? " pts" : "積分"}`;
     }
   }
   return null;
@@ -173,7 +181,7 @@ export function AssetNode({ data, selected }: NodeProps) {
  * 02·PRM 提示詞節點（香檳金裝甲切角卡）
  */
 export function PromptNode({ data, selected }: NodeProps) {
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "prompt" }>["data"];
   return (
     <div className="relative w-72">
@@ -188,10 +196,10 @@ export function PromptNode({ data, selected }: NodeProps) {
               02·PRM
             </span>
             <FileText className="h-3.5 w-3.5 shrink-0 text-gold" />
-            <span className="truncate text-ink">{d.label || "提示詞"}</span>
+            <span className="truncate text-ink">{d.label || t("提示詞", "Prompt")}</span>
           </div>
           <span className="chamfer-sm border border-gold-border bg-obsidian px-1.5 py-0.5 text-[10px] text-gold-light shrink-0">
-            {d.sourceTag || "手動微調"}
+            {displaySourceTag(d.sourceTag, isEn)}
           </span>
         </div>
 
@@ -236,19 +244,37 @@ export function PromptNode({ data, selected }: NodeProps) {
  * 06·CAM 分鏡運鏡基準卡節點（純視覺參考，內嵌 60fps 動態示意圖，絕不重複拼接進生片提示詞）
  */
 export function CameraMotionNode({ id, data, selected }: NodeProps) {
-  const { t, lang } = useI18n();
+  const { t, isEn } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "camera_motion" }>["data"];
   const styleLibrary = useStudioStore((s) => s.styleLibrary);
   const nodes = useStudioStore((s) => s.nodes);
   const edges = useStudioStore((s) => s.edges);
 
   const preset = styleLibrary?.cameraStyles.find((c) => c.id === d.cameraStyleId);
-  const displayName =
-    lang === "en" && preset?.enName
-      ? preset.enName
-      : preset?.name || d.label || d.cameraStyleId;
-  const feeling = d.feelingEffect || preset?.feelingEffect;
-  const focal = d.focalLengthHint || preset?.focalLengthHint;
+  const displayName = pickUiText(
+    isEn,
+    preset?.name || d.label || d.cameraStyleId,
+    preset?.enName
+  );
+  const feeling = isEn
+    ? d.feelingEffect && d.feelingEffect !== preset?.feelingEffect
+      ? d.feelingEffect
+      : preset?.feelingEffectEn || d.feelingEffect || preset?.feelingEffect
+    : d.feelingEffect || preset?.feelingEffect;
+  const moveSummary = isEn
+    ? d.cameraMoveSummary && d.cameraMoveSummary !== preset?.physicalMovePrompt
+      ? d.cameraMoveSummary
+      : preset?.enMovePrompt || d.cameraMoveSummary || preset?.physicalMovePrompt
+    : d.cameraMoveSummary || preset?.physicalMovePrompt;
+  const shotSizeText = isEn
+    ? d.shotSize && d.shotSize !== preset?.shotSizeHint
+      ? d.shotSize
+      : preset?.shotSizeHintEn || d.shotSize
+    : d.shotSize;
+  const focal = formatFocalLengthHint(
+    d.focalLengthHint || preset?.focalLengthHint,
+    isEn
+  );
 
   // 檢查所有連入的提示詞節點下是否有多張分鏡卡使用同一款運鏡
   const hasSameStylePeer = React.useMemo(() => {
@@ -283,8 +309,7 @@ export function CameraMotionNode({ id, data, selected }: NodeProps) {
     : undefined;
   const fromName =
     fromId && fromId !== d.cameraStyleId
-      ? (lang === "en" && fromPreset?.enName ? fromPreset.enName : fromPreset?.name) ||
-        fromId
+      ? pickUiText(isEn, fromPreset?.name || fromId, fromPreset?.enName)
       : undefined;
 
   return (
@@ -401,10 +426,10 @@ export function CameraMotionNode({ id, data, selected }: NodeProps) {
             </div>
           )}
 
-          {(d.shotSize || d.cameraMoveSummary) && (
+          {(shotSizeText || moveSummary) && (
             <div className="line-clamp-2 text-[10px] leading-snug text-zinc-400">
-              {d.shotSize ? `[${d.shotSize}] ` : ""}
-              {d.cameraMoveSummary}
+              {shotSizeText ? `[${shotSizeText}] ` : ""}
+              {moveSummary}
             </div>
           )}
         </div>
@@ -425,10 +450,10 @@ export function CameraMotionNode({ id, data, selected }: NodeProps) {
  * 03·IMG 生圖節點（銀白／石墨裝甲切角卡）
  */
 export function ImageGenNode({ id, data, selected }: NodeProps) {
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "image_gen" }>["data"];
   const preset = useStudioStore((s) => s.presets.find((p) => p.id === d.presetId));
-  const estCost = estimateCardCost(preset, d.params);
+  const estCost = estimateCardCost(preset, d.params, isEn);
   const activeJob = useStudioStore((s) =>
     s.activeJobs.find((j) => j.nodeId === id)
   );
@@ -449,7 +474,7 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
               03·IMG
             </span>
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-zinc-200" />
-            <span className="truncate">{d.label || "生圖節點"}</span>
+            <span className="truncate">{d.label || t("生圖節點", "Image Gen Node")}</span>
           </div>
           {estCost ? (
             <span className="font-mono-tech inline-flex items-center rounded-sm border border-gold-border bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-gold shrink-0">
@@ -473,9 +498,9 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
           <div className="flex items-center justify-between gap-1">
             <div
               className="text-[11px] font-medium text-zinc-200 truncate"
-              title={`${preset?.displayName || d.presetId} (${preset?.modelId || d.presetId})`}
+              title={`${getPresetDisplayName(preset, isEn) || d.presetId} (${preset?.modelId || d.presetId})`}
             >
-              {formatFriendlyModelName(preset, d.presetId)}
+              {formatFriendlyModelName(preset, d.presetId, isEn)}
             </div>
             <span
               className={`font-mono-tech rounded-sm px-1.5 py-0.5 text-[9px] uppercase shrink-0 border ${
@@ -516,13 +541,19 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
 
           {pendingJob && (
             <div className="rounded-sm border border-gold-border bg-gold/15 px-2 py-1 text-[10px] text-ink">
-              待核准扣費（
+              {t("待核准扣費（", "Awaiting Approval (")}
               <span className="font-mono-tech text-gold">
                 {typeof pendingJob.estimatedCredits === "number"
-                  ? `預估 ${pendingJob.estimatedCredits} 積分`
-                  : `預估 $${pendingJob.estimatedUsd.toFixed(3)}`}
+                  ? t(
+                      `預估 ${pendingJob.estimatedCredits} 積分`,
+                      `Est. ${pendingJob.estimatedCredits} pts`
+                    )
+                  : t(
+                      `預估 $${pendingJob.estimatedUsd.toFixed(3)}`,
+                      `Est. $${pendingJob.estimatedUsd.toFixed(3)}`
+                    )}
               </span>
-              ）
+              {t("）", ")")}
             </div>
           )}
         </div>
@@ -574,10 +605,10 @@ export function ImageGenNode({ id, data, selected }: NodeProps) {
  * 04·VID 影片生成節點（香檳金主力強調裝甲切角卡）
  */
 export function VideoGenNode({ id, data, selected }: NodeProps) {
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const d = data as unknown as Extract<CanvasNode, { type: "video_gen" }>["data"];
   const preset = useStudioStore((s) => s.presets.find((p) => p.id === d.presetId));
-  const estCost = estimateCardCost(preset, d.params);
+  const estCost = estimateCardCost(preset, d.params, isEn);
   const activeJob = useStudioStore((s) =>
     s.activeJobs.find((j) => j.nodeId === id)
   );
@@ -607,7 +638,7 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
               04·VID
             </span>
             <Film className="h-3.5 w-3.5 shrink-0 text-gold" />
-            <span className="truncate">{d.label || "影片生成"}</span>
+            <span className="truncate">{d.label || t("影片生成", "Video Gen")}</span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {estCost && (
@@ -625,9 +656,9 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
           <div className="flex items-center justify-between gap-1">
             <div
               className="text-[11px] font-medium text-zinc-200 truncate"
-              title={`${preset?.displayName || d.presetId} (${preset?.modelId || d.presetId})`}
+              title={`${getPresetDisplayName(preset, isEn) || d.presetId} (${preset?.modelId || d.presetId})`}
             >
-              {formatFriendlyModelName(preset, d.presetId)}
+              {formatFriendlyModelName(preset, d.presetId, isEn)}
             </div>
             <span
               className={`font-mono-tech rounded-sm px-1.5 py-0.5 text-[9px] uppercase shrink-0 border ${
@@ -671,13 +702,19 @@ export function VideoGenNode({ id, data, selected }: NodeProps) {
 
           {pendingJob && (
             <div className="rounded-sm border border-gold-border bg-gold/15 px-2 py-1 text-[10px] text-ink">
-              待核准扣費（
+              {t("待核准扣費（", "Awaiting Approval (")}
               <span className="font-mono-tech text-gold">
                 {typeof pendingJob.estimatedCredits === "number"
-                  ? `預估 ${pendingJob.estimatedCredits} 積分`
-                  : `預估 $${pendingJob.estimatedUsd.toFixed(3)}`}
+                  ? t(
+                      `預估 ${pendingJob.estimatedCredits} 積分`,
+                      `Est. ${pendingJob.estimatedCredits} pts`
+                    )
+                  : t(
+                      `預估 $${pendingJob.estimatedUsd.toFixed(3)}`,
+                      `Est. $${pendingJob.estimatedUsd.toFixed(3)}`
+                    )}
               </span>
-              ）
+              {t("）", ")")}
             </div>
           )}
         </div>
@@ -739,7 +776,7 @@ export function ResultNode({ data, selected }: NodeProps) {
               05·RES
             </span>
             <Layers className="h-3.5 w-3.5 shrink-0 text-gold" />
-            <span className="truncate">{d.label || "結果與版本"}</span>
+            <span className="truncate">{d.label || t("結果與版本", "Result & Takes")}</span>
           </div>
           <span className="font-mono-tech rounded-sm border border-gold-border bg-obsidian px-1.5 py-0.5 text-[10px] font-bold text-gold shrink-0">
             {d.takes.length} takes

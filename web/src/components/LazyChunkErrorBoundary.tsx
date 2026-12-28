@@ -1,6 +1,7 @@
 import React from "react";
 import { RefreshCw, AlertTriangle } from "lucide-react";
 import { useIdeaStore } from "../ideaStore";
+import { trDom } from "../utils/uiLang";
 
 interface State {
   hasError: boolean;
@@ -16,7 +17,9 @@ export class LazyChunkErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
-      message: error?.message || "載入畫布模組時發生錯誤",
+      message:
+        error?.message ||
+        trDom("載入畫布模組時發生錯誤", "Failed to load canvas module"),
     };
   }
 
@@ -33,7 +36,10 @@ export class LazyChunkErrorBoundary extends React.Component<
             <AlertTriangle className="h-6 w-6" />
           </div>
           <div className="text-sm font-bold text-ink">
-            偵測到後端已部署更新版本（已為您安全保留草稿）
+            {trDom(
+              "偵測到後端已部署更新版本（已為您安全保留草稿）",
+              "A newer Studio build is deployed (your drafts are safely saved)"
+            )}
           </div>
           <div className="max-w-sm font-mono-tech text-xs text-zinc-400 break-words">
             {this.state.message}
@@ -44,7 +50,7 @@ export class LazyChunkErrorBoundary extends React.Component<
             className="chamfer-sm inline-flex items-center gap-1.5 bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-gold-light transition-colors"
           >
             <RefreshCw className="h-4 w-4" />
-            立即重新載入最新版
+            {trDom("立即重新載入最新版", "Reload Latest Version")}
           </button>
         </div>
       </div>

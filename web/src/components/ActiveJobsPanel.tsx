@@ -131,6 +131,7 @@ function useFriendlyJobHelpers() {
     setSelectedNodeId,
   } = useStudioStore();
   const openReviewRoom = useIdeaStore((s) => s.openReviewRoom);
+  const { isEn } = useI18n();
 
   const resolveClipLabel = React.useCallback(
     (job: JobRecord) => {
@@ -142,8 +143,8 @@ function useFriendlyJobHelpers() {
 
   const resolveModelLabel = React.useCallback(
     (job: JobRecord) =>
-      resolveFriendlyModelName(presets, job.modelId, job.presetId),
-    [presets]
+      resolveFriendlyModelName(presets, job.modelId, job.presetId, isEn),
+    [presets, isEn]
   );
 
   const openSucceededJob = React.useCallback(

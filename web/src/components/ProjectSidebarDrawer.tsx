@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import { useI18n } from "../i18n";
+import { formatDefaultEpisodeName, pickUiText, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 
 /**
@@ -189,7 +189,7 @@ export function ProjectSidebarDrawer() {
                   autoFocus
                   value={newProjName}
                   onChange={(e) => setNewProjName(e.target.value)}
-                  placeholder="新專案名稱（例如：新暗黑短劇）"
+                  placeholder={t("新專案名稱（例如：新暗黑短劇）", "New project name (e.g. Dark Short Film)")}
                   className="w-full border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                 />
                 <div className="flex justify-end gap-1.5">
@@ -198,14 +198,14 @@ export function ProjectSidebarDrawer() {
                     onClick={() => setNewProjOpen(false)}
                     className="chamfer-sm border border-stroke px-2.5 py-1 text-zinc-400 hover:text-zinc-200"
                   >
-                    取消
+                    {t("取消", "Cancel")}
                   </button>
                   <button
                     type="submit"
                     disabled={busy || !newProjName.trim()}
                     className="chamfer-sm bg-gold px-3 py-1 font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
                   >
-                    建立專案
+                    {t("建立專案", "Create Project")}
                   </button>
                 </div>
               </form>
@@ -244,11 +244,11 @@ export function ProjectSidebarDrawer() {
                             isActiveProj ? "text-ink" : "text-zinc-300"
                           }`}
                         >
-                          {proj.name}
+                          {formatDefaultEpisodeName(proj.name, isEn)}
                         </span>
                       </div>
                       <span className="shrink-0 border border-stroke bg-obsidian px-2 py-0.5 font-mono-tech text-[10px] text-zinc-400">
-                        {proj.episodeCount ?? 1} 集
+                        {proj.episodeCount ?? 1} {t("集", (proj.episodeCount ?? 1) === 1 ? "ep" : "eps")}
                       </span>
                     </button>
 
@@ -258,7 +258,7 @@ export function ProjectSidebarDrawer() {
                         <div className="flex items-center justify-between px-1">
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-gold">
                             <Film className="h-3 w-3" />
-                            集數／獨立子畫布 ({episodes.length})
+                            {t("集數／獨立子畫布", "Episodes / Canvases")} ({episodes.length})
                           </span>
                           <button
                             type="button"
@@ -266,7 +266,7 @@ export function ProjectSidebarDrawer() {
                             className="chamfer-sm inline-flex items-center gap-1 border border-gold-border/80 bg-gold/15 px-2 py-0.5 text-[10px] font-semibold text-gold hover:bg-gold/25"
                           >
                             <Plus className="h-3 w-3" />
-                            新增集數
+                            {t("新增集數", "New Ep")}
                           </button>
                         </div>
 
@@ -279,7 +279,7 @@ export function ProjectSidebarDrawer() {
                               autoFocus
                               value={newEpName}
                               onChange={(e) => setNewEpName(e.target.value)}
-                              placeholder="輸入集數名稱（例：EP01 雨夜老巷）"
+                              placeholder={t("輸入集數名稱（例：EP01 雨夜老巷）", "Episode name (e.g. EP01 Rainy Alley)")}
                               className="w-full border border-stroke bg-panel px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                             />
                             <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
@@ -289,7 +289,10 @@ export function ProjectSidebarDrawer() {
                                 onChange={(e) => setCopyAssets(e.target.checked)}
                                 className="accent-gold"
                               />
-                              順便把 {assetCount} 筆專案資產卡鋪到新畫布
+                              {t(
+                                `順便把 ${assetCount} 筆專案資產卡鋪到新畫布`,
+                                `Place ${assetCount} project asset cards on this canvas`
+                              )}
                             </label>
                             <div className="flex justify-end gap-1.5">
                               <button
@@ -297,14 +300,14 @@ export function ProjectSidebarDrawer() {
                                 onClick={() => setNewEpOpen(false)}
                                 className="px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-200"
                               >
-                                取消
+                                {t("取消", "Cancel")}
                               </button>
                               <button
                                 type="submit"
                                 disabled={busy || !newEpName.trim()}
                                 className="chamfer-sm bg-gold px-2.5 py-1 text-[11px] font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
                               >
-                                建立子集
+                                {t("建立子集", "Create Episode")}
                               </button>
                             </div>
                           </form>
@@ -316,6 +319,7 @@ export function ProjectSidebarDrawer() {
                             const isDefault = ep.episodeId === DEFAULT_EPISODE_ID;
                             const isRenaming = renamingEpId === ep.episodeId;
                             const isDeleting = confirmDeleteEpId === ep.episodeId;
+                            const epName = formatDefaultEpisodeName(ep.name, isEn);
 
                             return (
                               <div
@@ -356,7 +360,7 @@ export function ProjectSidebarDrawer() {
                                 ) : isDeleting ? (
                                   <div className="flex items-center justify-between gap-2 text-[11px] text-signal-bright">
                                     <span className="truncate font-semibold">
-                                      刪除「{ep.name}」畫布？
+                                      {t(`刪除「${epName}」畫布？`, `Delete "${epName}" canvas?`)}
                                     </span>
                                     <div className="flex gap-1 shrink-0">
                                       <button
@@ -364,14 +368,14 @@ export function ProjectSidebarDrawer() {
                                         onClick={() => setConfirmDeleteEpId(null)}
                                         className="chamfer-sm border border-stroke px-2 py-0.5 text-zinc-300"
                                       >
-                                        否
+                                        {t("否", "No")}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => void handleConfirmDelete(ep.episodeId)}
                                         className="chamfer-sm bg-signal px-2 py-0.5 font-bold text-white"
                                       >
-                                        刪除
+                                        {t("刪除", "Delete")}
                                       </button>
                                     </div>
                                   </div>
@@ -390,16 +394,16 @@ export function ProjectSidebarDrawer() {
                                           isEpActive ? "bg-gold" : "bg-zinc-600"
                                         }`}
                                       />
-                                      <span className="truncate font-medium">{ep.name}</span>
+                                      <span className="truncate font-medium">{epName}</span>
                                     </button>
 
                                     <div className="flex items-center gap-1 shrink-0">
                                       <span className="font-mono-tech text-[10px] text-zinc-400">
-                                        {ep.nodeCount ?? 0}節點
+                                        {ep.nodeCount ?? 0} {t("節點", (ep.nodeCount ?? 0) === 1 ? "node" : "nodes")}
                                       </span>
                                       <button
                                         type="button"
-                                        title="重新命名此集數"
+                                        title={t("重新命名此集數", "Rename episode")}
                                         onClick={() => {
                                           setRenamingEpId(ep.episodeId);
                                           setRenameText(ep.name);
@@ -412,7 +416,7 @@ export function ProjectSidebarDrawer() {
                                       {!isDefault && (
                                         <button
                                           type="button"
-                                          title="刪除此子集畫布"
+                                          title={t("刪除此子集畫布", "Delete episode canvas")}
                                           onClick={() => {
                                             setConfirmDeleteEpId(ep.episodeId);
                                             setRenamingEpId(null);
@@ -455,7 +459,7 @@ export function ProjectSidebarDrawer() {
                   <span>{t("導演風格與鏡頭基準", "Director Style & Cameras")}</span>
                 </div>
                 <div className="truncate text-[11px] text-ink">
-                  {(isEn ? activeStyle?.activeFilmLook?.enName : activeStyle?.activeFilmLook?.name) ||
+                  {pickUiText(isEn, activeStyle?.activeFilmLook?.name, activeStyle?.activeFilmLook?.enName) ||
                     t("尚未鎖定影調（34 套實拍/動漫 × 32 種運鏡）", "34 Film/Anime Looks × 32 Live Motions")}
                 </div>
               </div>
@@ -565,11 +569,18 @@ export function ProjectSidebarDrawer() {
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 font-semibold text-ink">
               <Layers className="h-3.5 w-3.5 text-gold" />
-              本專案跨集共用 {assetCount} 筆資產
+              {t(`本專案跨集共用 ${assetCount} 筆資產`, `${assetCount} Shared Project Assets`)}
             </div>
             <p className="leading-relaxed">
-              同一專案內不同集數（子集）各自擁有獨立畫布，但共用同一套角色／場景／音色{" "}
-              <code className="font-mono-tech text-gold">@material</code> 資產庫，免重複上傳。
+              {t(
+                "同一專案內不同集數（子集）各自擁有獨立畫布，但共用同一套角色／場景／音色 ",
+                "Episodes in the same project each have their own canvas while sharing one "
+              )}
+              <code className="font-mono-tech text-gold">@material</code>
+              {t(
+                " 資產庫，免重複上傳。",
+                " library for characters, scenes, props, and voices."
+              )}
             </p>
           </div>
         </div>

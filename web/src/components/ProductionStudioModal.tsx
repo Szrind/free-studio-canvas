@@ -35,7 +35,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { api, type PipelineTakeItem } from "../api";
-import { useI18n } from "../i18n";
+import { formatDefaultEpisodeName, useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
 
@@ -50,30 +50,51 @@ const ASPECT_RATIOS: ImageAspectRatio[] = [
   "1:1",
 ];
 
-const COMPOSITE_TEMPLATES: Array<{ label: string; prompt: string }> = [
+const COMPOSITE_TEMPLATES: Array<{
+  id: string;
+  labelZh: string;
+  labelEn: string;
+  promptZh: string;
+  promptEn: string;
+}> = [
   {
-    label: "角色持握招牌道具定妝",
-    prompt:
+    id: "char_prop",
+    labelZh: "角色持握招牌道具定妝",
+    labelEn: "Character Holding Hero Prop",
+    promptZh:
       "將角色全身與指定招牌道具自然合圖為同一張高清定妝參考圖，角色神情沉靜堅定、自然手持道具且手指結構完整清晰，服飾材質與光影方向完全統一，背景簡潔低干擾，保留真實皮膚與布料細節，零文字水印。",
+    promptEn:
+      "Composite the full-body character naturally holding the signature hero prop in one crisp reference portrait. Calm determined expression, anatomically clean hands and grip, unified fabric texture and lighting direction, minimal clean background, realistic skin and cloth detail, no text or watermarks.",
   },
   {
-    label: "多視角換裝合圖",
-    prompt:
+    id: "outfit_swap",
+    labelZh: "多視角換裝合圖",
+    labelEn: "Multi-Angle Outfit Swap",
+    promptZh:
       "嚴格鎖定主角色臉部五官、髮型與體態，完整換上目標參考服裝並保持自然垂墜褶皺與寫實布料質感，呈現電影級三點自然光定妝半身／全身圖，零文字水印。",
+    promptEn:
+      "Strictly lock the main character's face, hairstyle, and build while dressing them in the target reference outfit with natural draping folds and realistic fabric weave. Cinematic three-point soft natural lighting, half-to-full-body lookbook shot, no text or watermarks.",
   },
   {
-    label: "純素白底道具鎖定",
-    prompt:
+    id: "prop_white",
+    labelZh: "純素白底道具鎖定",
+    labelEn: "Clean Studio Prop Sheet",
+    promptZh:
       "將目標關鍵道具與細節配件整理為單一純素淺灰／白底工業級三視定型資產圖，金屬磨損、木紋與刻痕清晰銳利，無多餘雜物陰影，零文字水印。",
+    promptEn:
+      "Present the target hero prop and its detail accessories as a clean industrial reference asset sheet on a neutral light-gray/white backdrop. Crisp metal wear, wood grain, and engravings, minimal soft shadow, no clutter, no text or watermarks.",
   },
 ];
 
-const SLOT_ROLE_LABELS: Record<CompositeSourceSlot["slotRole"], string> = {
-  character: "主角色",
-  costume: "服裝",
-  prop: "招牌道具",
-  scene: "場景",
+const SLOT_ROLE_LABELS: Record<CompositeSourceSlot["slotRole"], { zh: string; en: string }> = {
+  character: { zh: "主角色", en: "Character" },
+  costume: { zh: "服裝", en: "Costume" },
+  prop: { zh: "招牌道具", en: "Hero Prop" },
+  scene: { zh: "場景", en: "Scene" },
 };
+
+const DEFAULT_OUTPUT_NAME_ZH = "角色持道具定妝";
+const DEFAULT_OUTPUT_NAME_EN = "Character_Prop_Composite";
 
 interface TimelineClipItem {
   uid: string;
@@ -112,6 +133,7 @@ export function ProductionStudioModal() {
     pushToast,
   } = useStudioStore();
   const { openLightbox, openReviewRoom } = useIdeaStore();
+  const { t, isEn } = useI18n();
 
   // === Tab 1: 雙庫合圖減負狀態 ===
   const [libSource, setLibSource] = React.useState<"character" | "product" | "vps">("character");
@@ -125,8 +147,12 @@ export function ProductionStudioModal() {
   const [compAspectRatio, setCompAspectRatio] = React.useState<ImageAspectRatio>("3:4");
   const [compProvider, setCompProvider] = React.useState<"renoise" | "venice">("renoise");
   const [compResolution, setCompResolution] = React.useState<"1k" | "2k">("1k");
-  const [compPrompt, setCompPrompt] = React.useState(COMPOSITE_TEMPLATES[0].prompt);
-  const [outputName, setOutputName] = React.useState("角色持道具定妝");
+  const [compPrompt, setCompPrompt] = React.useState(
+    isEn ? COMPOSITE_TEMPLATES[0].promptEn : COMPOSITE_TEMPLATES[0].promptZh
+  );
+  const [outputName, setOutputName] = React.useState(
+    isEn ? DEFAULT_OUTPUT_NAME_EN : DEFAULT_OUTPUT_NAME_ZH
+  );
   const [saveAssetRole, setSaveAssetRole] = React.useState<"character" | "prop" | "scene">(
     "character"
   );
@@ -164,20 +190,45 @@ export function ProductionStudioModal() {
   const [playingAssemblyId, setPlayingAssemblyId] = React.useState<string | null>(null);
   const [confirmDeleteAssemblyId, setConfirmDeleteAssemblyId] = React.useState<string | null>(null);
   const [deletingAssemblyId, setDeletingAssemblyId] = React.useState<string | null>(null);
-  const { t } = useI18n();
 
+  const rawEpisodeName = episodes.find((e) => e.episodeId === currentEpisodeId)?.name;
   const activeEpisodeName = React.useMemo(
-    () => episodes.find((e) => e.episodeId === currentEpisodeId)?.name || "主畫布",
-    [episodes, currentEpisodeId]
+    () => formatDefaultEpisodeName(rawEpisodeName, isEn),
+    [rawEpisodeName, isEn]
   );
+
+  // 切換介面語言時，若使用者尚未自訂範本詞與預設名稱則自動同步語系
+  React.useEffect(() => {
+    for (const tpl of COMPOSITE_TEMPLATES) {
+      if (isEn && compPrompt === tpl.promptZh) {
+        setCompPrompt(tpl.promptEn);
+        break;
+      }
+      if (!isEn && compPrompt === tpl.promptEn) {
+        setCompPrompt(tpl.promptZh);
+        break;
+      }
+    }
+    if (isEn && outputName === DEFAULT_OUTPUT_NAME_ZH) {
+      setOutputName(DEFAULT_OUTPUT_NAME_EN);
+    } else if (!isEn && outputName === DEFAULT_OUTPUT_NAME_EN) {
+      setOutputName(DEFAULT_OUTPUT_NAME_ZH);
+    }
+  }, [isEn, compPrompt, outputName]);
 
   // 開啟視窗時初始化預設標題與載入資料
   React.useEffect(() => {
     if (!productionModalOpen || !currentProjectId) return;
+    const zhDefault = `${formatDefaultEpisodeName(rawEpisodeName, false)}_完整成片`;
+    const enDefault = `${formatDefaultEpisodeName(rawEpisodeName, true)}_Full_Episode`;
     if (!assemblyTitle.trim()) {
-      setAssemblyTitle(`${activeEpisodeName}_完整成片`);
+      setAssemblyTitle(isEn ? enDefault : zhDefault);
+    } else if (isEn && assemblyTitle === zhDefault) {
+      setAssemblyTitle(enDefault);
+    } else if (!isEn && assemblyTitle === enDefault) {
+      setAssemblyTitle(zhDefault);
     }
-  }, [productionModalOpen, currentProjectId, activeEpisodeName, assemblyTitle]);
+  }, [productionModalOpen, currentProjectId, rawEpisodeName, isEn, assemblyTitle]);
 
   React.useEffect(() => {
     if (!productionModalOpen) return;
@@ -229,7 +280,7 @@ export function ProductionStudioModal() {
     try {
       const scope = takesScope === "all" ? "all" : currentEpisodeId;
       const res = await api.listProjectTakes(currentProjectId, scope);
-      setVideoTakes(res.takes.filter((t) => t.take.mediaType === "video"));
+      setVideoTakes(res.takes.filter((item) => item.take.mediaType === "video"));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
       setVideoTakes([]);
@@ -304,7 +355,13 @@ export function ProductionStudioModal() {
 
   const addSlot = (slot: CompositeSourceSlot) => {
     if (slots.length >= 4) {
-      pushToast("warn", "合圖最多支援 4 個素材槽位，請先移除其中一槽");
+      pushToast(
+        "warn",
+        t(
+          "合圖最多支援 4 個素材槽位，請先移除其中一槽",
+          "Maximum 4 composite slots — remove one before adding another"
+        )
+      );
       return;
     }
     setSlots((prev) => [...prev, slot]);
@@ -340,11 +397,23 @@ export function ProductionStudioModal() {
 
   const handleQuoteComposite = async () => {
     if (slots.length === 0) {
-      pushToast("warn", "請先從左側雙庫加入 1–4 張角色或道具素材");
+      pushToast(
+        "warn",
+        t(
+          "請先從左側雙庫加入 1–4 張角色或道具素材",
+          "Add 1–4 character or prop assets from the left first"
+        )
+      );
       return;
     }
     if (!compPrompt.trim()) {
-      pushToast("warn", "請填寫或點選合圖指令提示詞");
+      pushToast(
+        "warn",
+        t(
+          "請填寫或點選合圖指令提示詞",
+          "Enter or select a composite prompt first"
+        )
+      );
       return;
     }
     setQuotingComp(true);
@@ -367,7 +436,13 @@ export function ProductionStudioModal() {
   const handleRunComposite = async () => {
     if (!compQuote || runningComp) return;
     if (renoiseSubjectAction === "append_photos" && !renoiseSubjectRef.trim()) {
-      pushToast("warn", "追加附圖至既有 Renoise 項目時，請選擇目標項目 ref");
+      pushToast(
+        "warn",
+        t(
+          "追加附圖至既有 Renoise 項目時，請選擇目標項目 ref",
+          "Select a target Renoise subject ref when appending photos"
+        )
+      );
       return;
     }
     setRunningComp(true);
@@ -378,7 +453,7 @@ export function ProductionStudioModal() {
         provider: compProvider,
         resolution: compResolution,
         prompt: compPrompt.trim(),
-        outputName: outputName.trim() || "合圖角色定妝",
+        outputName: outputName.trim() || t("合圖角色定妝", "Composite_Look"),
         saveAssetRole,
         addToCanvas,
         episodeId: currentEpisodeId,
@@ -411,7 +486,10 @@ export function ProductionStudioModal() {
 
   const appendTakeToTimeline = (item: PipelineTakeItem) => {
     if (timelineClips.length >= 40) {
-      pushToast("warn", "單次串片上限為 40 段影片");
+      pushToast(
+        "warn",
+        t("單次串片上限為 40 段影片", "Maximum 40 clips per episode assembly")
+      );
       return;
     }
     setTimelineClips((prev) => [
@@ -446,7 +524,9 @@ export function ProductionStudioModal() {
     setAssembling(true);
     try {
       const created = await api.assembleEpisodeVideo(currentProjectId, {
-        title: assemblyTitle.trim() || `${activeEpisodeName}_完整成片`,
+        title:
+          assemblyTitle.trim() ||
+          t(`${activeEpisodeName}_完整成片`, `${activeEpisodeName}_Full_Episode`),
         episodeId: currentEpisodeId,
         clips: timelineClips.map((c) => ({
           nodeId: c.nodeId,
@@ -469,7 +549,7 @@ export function ProductionStudioModal() {
           )}s）已儲存至 04_成品母帶/assemblies/`,
           `Episode MP4 exported: "${created.title}" (${created.clipCount} clips · ${created.totalDurationSec.toFixed(
             1
-          )}s) saved to 04_成品母帶/assemblies/`
+          )}s) saved to ${created.filePath}`
         )
       );
     } catch (err) {
@@ -486,7 +566,10 @@ export function ProductionStudioModal() {
       setAssemblies(res.assemblies);
       setConfirmDeleteAssemblyId(null);
       if (playingAssemblyId === assemblyId) setPlayingAssemblyId(null);
-      pushToast("info", "已刪除該匯出成片紀錄");
+      pushToast(
+        "info",
+        t("已刪除該匯出成片紀錄", "Deleted exported episode record")
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -528,7 +611,8 @@ export function ProductionStudioModal() {
           <button
             type="button"
             onClick={() => setProductionModalOpen(false)}
-            title="關閉製片工坊 (Esc)"
+            title={t("關閉製片工坊 (Esc)", "Close Production Studio (Esc)")}
+            aria-label={t("關閉製片工坊", "Close Production Studio")}
             className="chamfer-sm border border-stroke bg-panel p-2 text-zinc-400 hover:border-gold-border hover:text-gold transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
@@ -582,7 +666,7 @@ export function ProductionStudioModal() {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    Renoise 角色
+                    {t("Renoise 角色", "Renoise Cast")}
                   </button>
                   <button
                     type="button"
@@ -593,7 +677,7 @@ export function ProductionStudioModal() {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    Renoise 產品
+                    {t("Renoise 產品", "Renoise Props")}
                   </button>
                   <button
                     type="button"
@@ -618,7 +702,7 @@ export function ProductionStudioModal() {
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && libSource !== "vps") void loadSubjects();
                       }}
-                      placeholder="搜尋角色／道具／本機圖..."
+                      placeholder={t("搜尋角色／道具／本機圖...", "Search cast, props, local images...")}
                       className="w-full border border-stroke bg-obsidian pl-8 pr-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                     />
                   </div>
@@ -628,7 +712,7 @@ export function ProductionStudioModal() {
                       disabled={loadingSubjects}
                       onClick={() => void loadSubjects()}
                       className="chamfer-sm border border-stroke bg-obsidian p-2 text-zinc-300 hover:border-gold-border hover:text-gold"
-                      title="重新查詢 Renoise 雲端庫"
+                      title={t("重新查詢 Renoise 雲端庫", "Refresh Renoise cloud library")}
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${loadingSubjects ? "animate-spin" : ""}`}
@@ -641,7 +725,7 @@ export function ProductionStudioModal() {
                     ) : (
                       <Upload className="h-3.5 w-3.5" />
                     )}
-                    上傳本機圖
+                    {t("上傳本機圖", "Upload Local")}
                     <input
                       type="file"
                       accept="image/*"
@@ -658,14 +742,19 @@ export function ProductionStudioModal() {
                     loadingSubjects ? (
                       <div className="flex items-center justify-center gap-2 py-12 text-zinc-400">
                         <Loader2 className="h-4 w-4 animate-spin text-gold" />
-                        正在載入 Renoise {libSource === "character" ? "角色" : "產品"}庫...
+                        {libSource === "character"
+                          ? t("正在載入 Renoise 角色庫...", "Loading Renoise characters...")
+                          : t("正在載入 Renoise 產品庫...", "Loading Renoise products...")}
                       </div>
                     ) : renoiseSubjects.length === 0 ? (
                       <div className="border border-dashed border-stroke bg-obsidian/60 p-6 text-center space-y-2.5">
                         <div className="text-zinc-300 font-semibold">
                           {renoiseStatus?.connected
-                            ? "查無符合的 Renoise 項目"
-                            : "尚未連結 Renoise 帳號（或目前為離線狀態）"}
+                            ? t("查無符合的 Renoise 項目", "No matching Renoise items found")
+                            : t(
+                                "尚未連結 Renoise 帳號（或目前為離線狀態）",
+                                "Renoise account not connected (or offline)"
+                              )}
                         </div>
                         {!renoiseStatus?.connected && (
                           <button
@@ -677,7 +766,7 @@ export function ProductionStudioModal() {
                             className="chamfer-sm inline-flex items-center gap-1 bg-gold px-3 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light"
                           >
                             <Link2 className="h-3.5 w-3.5" />
-                            前往連結 Renoise 帳號
+                            {t("前往連結 Renoise 帳號", "Connect Renoise Account")}
                           </button>
                         )}
                       </div>
@@ -725,7 +814,7 @@ export function ProductionStudioModal() {
                                   </div>
                                 )}
                                 <span className="absolute bottom-1 right-1 rounded-sm bg-black/80 px-1.5 py-0.5 font-mono-tech text-[9px] text-[#D4BA82] border border-[#B3924D]/60">
-                                  + 加入槽位
+                                  {t("+ 加入槽位", "+ Add Slot")}
                                 </span>
                               </div>
                               <div className="p-2 space-y-0.5">
@@ -733,7 +822,8 @@ export function ProductionStudioModal() {
                                   {item.name}
                                 </div>
                                 <div className="truncate font-mono-tech text-[9px] text-zinc-400">
-                                  {item.ref} · {item.photos.length} 圖
+                                  {item.ref} · {item.photos.length}{" "}
+                                  {t("圖", item.photos.length === 1 ? "img" : "imgs")}
                                 </div>
                               </div>
                             </button>
@@ -743,7 +833,10 @@ export function ProductionStudioModal() {
                     )
                   ) : vpsImageAssets.length === 0 ? (
                     <div className="border border-dashed border-stroke bg-obsidian/60 p-6 text-center text-zinc-500">
-                      本專案尚無本機圖片資產，可點擊上方「上傳本機圖」立即加入。
+                      {t(
+                        "本專案尚無本機圖片資產，可點擊上方「上傳本機圖」立即加入。",
+                        'No local image assets yet. Click "Upload Local" above to add one.'
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
@@ -783,7 +876,7 @@ export function ProductionStudioModal() {
                                 </div>
                               )}
                               <span className="absolute bottom-1 right-1 rounded-sm bg-black/80 px-1.5 py-0.5 font-mono-tech text-[9px] text-[#D4BA82] border border-[#B3924D]/60">
-                                + 加入槽位
+                                {t("+ 加入槽位", "+ Add Slot")}
                               </span>
                             </div>
                             <div className="p-2 space-y-0.5">
@@ -807,7 +900,7 @@ export function ProductionStudioModal() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-gold">
-                        合圖素材槽位 ({slots.length} / 4)
+                        {t("合圖素材槽位", "Composite Input Slots")} ({slots.length} / 4)
                       </span>
                       {slots.length > 0 && (
                         <button
@@ -818,7 +911,7 @@ export function ProductionStudioModal() {
                           }}
                           className="text-[11px] text-zinc-400 hover:text-signal-bright"
                         >
-                          清空槽位
+                          {t("清空槽位", "Clear Slots")}
                         </button>
                       )}
                     </div>
@@ -863,11 +956,11 @@ export function ProductionStudioModal() {
                                 >
                                   {(
                                     Object.entries(SLOT_ROLE_LABELS) as Array<
-                                      [CompositeSourceSlot["slotRole"], string]
+                                      [CompositeSourceSlot["slotRole"], { zh: string; en: string }]
                                     >
                                   ).map(([k, v]) => (
                                     <option key={k} value={k}>
-                                      {v}
+                                      {t(v.zh, v.en)}
                                     </option>
                                   ))}
                                 </select>
@@ -896,7 +989,7 @@ export function ProductionStudioModal() {
                   <div className="space-y-2 border-t border-stroke pt-3">
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="text-[11px] font-semibold text-zinc-300 mr-1">
-                        輸出比例：
+                        {t("輸出比例：", "Aspect Ratio: ")}
                       </span>
                       {ASPECT_RATIOS.map((r) => (
                         <button
@@ -974,18 +1067,20 @@ export function ProductionStudioModal() {
                   {/* 一鍵範本詞 ＋ 可編輯合圖提示詞 */}
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-semibold text-zinc-300">一鍵範本詞：</span>
+                      <span className="text-[11px] font-semibold text-zinc-300">
+                        {t("一鍵範本詞：", "Quick Templates: ")}
+                      </span>
                       {COMPOSITE_TEMPLATES.map((tpl) => (
                         <button
-                          key={tpl.label}
+                          key={tpl.id}
                           type="button"
                           onClick={() => {
-                            setCompPrompt(tpl.prompt);
+                            setCompPrompt(t(tpl.promptZh, tpl.promptEn));
                             setCompQuote(null);
                           }}
                           className="chamfer-sm border border-gold-border/70 bg-obsidian px-2 py-1 text-[10px] font-medium text-gold hover:bg-gold hover:text-obsidian transition-colors"
                         >
-                          {tpl.label}
+                          {t(tpl.labelZh, tpl.labelEn)}
                         </button>
                       ))}
                     </div>
@@ -996,7 +1091,10 @@ export function ProductionStudioModal() {
                         setCompPrompt(e.target.value);
                         setCompQuote(null);
                       }}
-                      placeholder="描述角色姿勢、道具握法、服飾細節與統一打光方向..."
+                      placeholder={t(
+                        "描述角色姿勢、道具握法、服飾細節與統一打光方向...",
+                        "Describe pose, prop grip, wardrobe details, and unified lighting direction..."
+                      )}
                       className="w-full border border-stroke bg-obsidian p-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                     />
                   </div>
@@ -1004,11 +1102,16 @@ export function ProductionStudioModal() {
                   {/* 輸出名稱、資產分類與雙向入庫設定 */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-stroke pt-3">
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">輸出資產名稱</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("輸出資產名稱", "Output Asset Name")}
+                      </span>
                       <input
                         value={outputName}
                         onChange={(e) => setOutputName(e.target.value)}
-                        placeholder="例：C01_主角_持燈籠定妝"
+                        placeholder={t(
+                          "例：C01_主角_持燈籠定妝",
+                          "e.g. C01_Hero_Holding_Lantern"
+                        )}
                         className="w-full border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                       />
                     </label>
@@ -1023,9 +1126,9 @@ export function ProductionStudioModal() {
                         }
                         className="w-full border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                       >
-                        <option value="character">角色 (character)</option>
-                        <option value="prop">道具 (prop)</option>
-                        <option value="scene">場景 (scene)</option>
+                        <option value="character">{t("角色 (character)", "Character")}</option>
+                        <option value="prop">{t("道具 (prop)", "Prop")}</option>
+                        <option value="scene">{t("場景 (scene)", "Scene")}</option>
                       </select>
                     </label>
                   </div>
@@ -1039,7 +1142,10 @@ export function ProductionStudioModal() {
                           onChange={(e) => setAddToCanvas(e.target.checked)}
                           className="accent-gold"
                         />
-                        同時將合圖資產鋪上本集畫布（零額外扣費）
+                        {t(
+                          "同時將合圖資產鋪上本集畫布（零額外扣費）",
+                          "Also place composite on this episode canvas ($0 extra)"
+                        )}
                       </label>
                       <span className="font-mono-tech text-[10px] text-zinc-400">
                         {t("預設永久存入本機專案資產庫", "Saved permanently in local project library")}
@@ -1074,7 +1180,9 @@ export function ProductionStudioModal() {
 
                       {renoiseSubjectAction === "create" && (
                         <label className="space-y-1">
-                          <span className="text-[10px] text-zinc-300">新建分類</span>
+                          <span className="text-[10px] text-zinc-300">
+                            {t("新建分類", "New Subject Type")}
+                          </span>
                           <select
                             value={renoiseSubjectKind}
                             onChange={(e) =>
@@ -1082,20 +1190,25 @@ export function ProductionStudioModal() {
                             }
                             className="w-full border border-stroke bg-panel px-2 py-1.5 text-base sm:text-xs text-ink"
                           >
-                            <option value="character">角色 (character)</option>
-                            <option value="product">產品／道具 (product)</option>
+                            <option value="character">{t("角色 (character)", "Character")}</option>
+                            <option value="product">{t("產品／道具 (product)", "Product / Prop")}</option>
                           </select>
                         </label>
                       )}
 
                       {renoiseSubjectAction === "append_photos" && (
                         <label className="space-y-1">
-                          <span className="text-[10px] text-zinc-300">目標項目 Ref</span>
+                          <span className="text-[10px] text-zinc-300">
+                            {t("目標項目 Ref", "Target Subject Ref")}
+                          </span>
                           <input
                             value={renoiseSubjectRef}
                             onChange={(e) => setRenoiseSubjectRef(e.target.value)}
                             list="renoise-subjects-ref-list"
-                            placeholder="輸入或點選 @character:..."
+                            placeholder={t(
+                              "輸入或點選 @character:...",
+                              "Enter or pick @character:..."
+                            )}
                             className="w-full border border-stroke bg-panel px-2 py-1.5 font-mono-tech text-base sm:text-xs text-ink"
                           />
                           <datalist id="renoise-subjects-ref-list">
@@ -1113,7 +1226,10 @@ export function ProductionStudioModal() {
                       <input
                         value={renoiseSubjectDesc}
                         onChange={(e) => setRenoiseSubjectDesc(e.target.value)}
-                        placeholder="選填：寫入 Renoise 角色／產品的簡短外觀說明..."
+                        placeholder={t(
+                          "選填：寫入 Renoise 角色／產品的簡短外觀說明...",
+                          "Optional: short appearance description saved to Renoise..."
+                        )}
                         className="w-full border border-stroke bg-panel px-2.5 py-1.5 text-base sm:text-xs text-ink"
                       />
                     )}
@@ -1125,7 +1241,10 @@ export function ProductionStudioModal() {
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="font-bold text-gold">
-                            合圖免費試算完成（{compQuote.slotCount} 槽 → {compQuote.aspectRatio}）
+                            {t(
+                              `合圖免費試算完成（${compQuote.slotCount} 槽 → ${compQuote.aspectRatio}）`,
+                              `Quote Ready (${compQuote.slotCount} slots → ${compQuote.aspectRatio})`
+                            )}
                           </div>
                           <div className="font-mono-tech text-[10px] text-zinc-400">
                             {compQuote.provider.toUpperCase()} · {compQuote.modelId} ·{" "}
@@ -1134,10 +1253,13 @@ export function ProductionStudioModal() {
                         </div>
                         <div className="font-mono-tech text-base font-bold text-gold">
                           {typeof compQuote.estimatedCredits === "number"
-                            ? `${compQuote.estimatedCredits} 積分`
+                            ? t(
+                                `${compQuote.estimatedCredits} 積分`,
+                                `${compQuote.estimatedCredits} credits`
+                              )
                             : typeof compQuote.estimatedUsd === "number"
                             ? `$${compQuote.estimatedUsd.toFixed(4)} USD`
-                            : "就緒"}
+                            : t("就緒", "Ready")}
                         </div>
                       </div>
                       {compQuote.warnings.length > 0 && (
@@ -1156,7 +1278,7 @@ export function ProductionStudioModal() {
                           onClick={() => setCompQuote(null)}
                           className="chamfer-sm border border-stroke px-3 py-2 text-zinc-300"
                         >
-                          重新調整
+                          {t("重新調整", "Adjust")}
                         </button>
                         <button
                           type="button"
@@ -1169,7 +1291,9 @@ export function ProductionStudioModal() {
                           ) : (
                             <Check className="h-4 w-4" />
                           )}
-                          {runningComp ? "正在合成並入庫..." : "確認合成並入庫"}
+                          {runningComp
+                            ? t("正在合成並入庫...", "Compositing & saving...")
+                            : t("確認合成並入庫", "Confirm & Generate")}
                         </button>
                       </div>
                     </div>
@@ -1185,7 +1309,7 @@ export function ProductionStudioModal() {
                       ) : (
                         <Calculator className="h-4 w-4" />
                       )}
-                      免費試算合圖報價
+                      {t("免費試算合圖報價", "Get Free Composite Quote ($0)")}
                     </button>
                   )}
                 </div>
@@ -1194,7 +1318,7 @@ export function ProductionStudioModal() {
                 <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-ink">
-                      歷史合圖成果 ({composites.length})
+                      {t("歷史合圖成果", "Composite History")} ({composites.length})
                     </span>
                     <button
                       type="button"
@@ -1202,7 +1326,7 @@ export function ProductionStudioModal() {
                       onClick={() => void loadComposites()}
                       className="text-[11px] text-zinc-400 hover:text-gold"
                     >
-                      刷新
+                      {t("刷新", "Refresh")}
                     </button>
                   </div>
                   {composites.length === 0 ? (
@@ -1277,7 +1401,7 @@ export function ProductionStudioModal() {
                           : "text-zinc-400 hover:text-ink"
                       }`}
                     >
-                      本集影片
+                      {t("本集影片", "This Episode")}
                     </button>
                     <button
                       type="button"
@@ -1288,7 +1412,7 @@ export function ProductionStudioModal() {
                           : "text-zinc-400 hover:text-ink"
                       }`}
                     >
-                      全部集數
+                      {t("全部集數", "All Episodes")}
                     </button>
                   </div>
                   <button
@@ -1296,7 +1420,7 @@ export function ProductionStudioModal() {
                     disabled={loadingTakes}
                     onClick={() => void loadVideoTakes()}
                     className="chamfer-sm border border-stroke bg-obsidian p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold"
-                    title="刷新影片 Takes"
+                    title={t("刷新影片 Takes", "Refresh video takes")}
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${loadingTakes ? "animate-spin" : ""}`} />
                   </button>
@@ -1306,13 +1430,16 @@ export function ProductionStudioModal() {
                   {loadingTakes ? (
                     <div className="flex items-center justify-center gap-2 py-12 text-zinc-400">
                       <Loader2 className="h-4 w-4 animate-spin text-gold" />
-                      正在讀取專案影片 Takes...
+                      {t("正在讀取專案影片 Takes...", "Loading project video takes...")}
                     </div>
                   ) : videoTakes.length === 0 ? (
                     <div className="border border-dashed border-stroke bg-obsidian/60 p-6 text-center text-zinc-500">
                       {takesScope === "episode"
-                        ? "本集尚無可用影片 Take，可切換「全部集數」或先於畫布生成影片。"
-                        : "本專案尚無可用影片 Take。"}
+                        ? t(
+                            "本集尚無可用影片 Take，可切換「全部集數」或先於畫布生成影片。",
+                            'No video takes in this episode yet. Switch to "All Episodes" or generate a clip on canvas.'
+                          )
+                        : t("本專案尚無可用影片 Take。", "No video takes in this project yet.")}
                     </div>
                   ) : (
                     videoTakes.map((item) => (
@@ -1340,14 +1467,14 @@ export function ProductionStudioModal() {
                           <div className="truncate font-bold text-ink">{item.nodeLabel}</div>
                           <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] text-zinc-400">
                             <span className="text-gold">{item.take.takeId}</span>
-                            <span>{item.episodeName}</span>
+                            <span>{formatDefaultEpisodeName(item.episodeName, isEn)}</span>
                             {typeof item.take.durationSec === "number" && (
                               <span>{item.take.durationSec}s</span>
                             )}
                           </div>
                         </div>
                         <span className="chamfer-sm shrink-0 border border-gold-border bg-gold/15 px-2 py-1 text-[10px] font-bold text-gold group-hover:bg-gold group-hover:text-obsidian">
-                          + 加入
+                          {t("+ 加入", "+ Add")}
                         </span>
                       </button>
                     ))
@@ -1360,8 +1487,11 @@ export function ProductionStudioModal() {
                 <div className="chamfer-card border border-gold-border/70 bg-panel p-4 space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-bold text-gold">
-                      串片時間軸序列（{timelineClips.length} 段 · 預計{" "}
-                      <span className="font-mono-tech">{totalTimelineSec.toFixed(1)}s</span>）
+                      {t("串片時間軸序列（", "Assembly Timeline (")}
+                      {timelineClips.length}{" "}
+                      {t("段 · 預計 ", timelineClips.length === 1 ? "clip · ~" : "clips · ~")}
+                      <span className="font-mono-tech">{totalTimelineSec.toFixed(1)}s</span>
+                      {t("）", ")")}
                     </div>
                     {timelineClips.length > 0 && (
                       <button
@@ -1369,7 +1499,7 @@ export function ProductionStudioModal() {
                         onClick={() => setTimelineClips([])}
                         className="text-[11px] text-zinc-400 hover:text-signal-bright"
                       >
-                        清空序列
+                        {t("清空序列", "Clear Timeline")}
                       </button>
                     )}
                   </div>
@@ -1397,7 +1527,8 @@ export function ProductionStudioModal() {
                                 {clip.label}
                               </div>
                               <div className="font-mono-tech text-[10px] text-zinc-400">
-                                {clip.episodeName} · {clip.durationSec.toFixed(1)}s
+                                {formatDefaultEpisodeName(clip.episodeName, isEn)} ·{" "}
+                                {clip.durationSec.toFixed(1)}s
                               </div>
                             </div>
                           </div>
@@ -1407,7 +1538,7 @@ export function ProductionStudioModal() {
                               type="button"
                               disabled={idx === 0}
                               onClick={() => moveTimelineClip(idx, -1)}
-                              title="上移"
+                              title={t("上移", "Move up")}
                               className="border border-stroke bg-panel p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-30"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
@@ -1416,7 +1547,7 @@ export function ProductionStudioModal() {
                               type="button"
                               disabled={idx === timelineClips.length - 1}
                               onClick={() => moveTimelineClip(idx, 1)}
-                              title="下移"
+                              title={t("下移", "Move down")}
                               className="border border-stroke bg-panel p-1.5 text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-30"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
@@ -1426,7 +1557,7 @@ export function ProductionStudioModal() {
                               onClick={() =>
                                 setTimelineClips((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              title="移除"
+                              title={t("移除", "Remove")}
                               className="border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-signal hover:text-signal-bright"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1440,30 +1571,43 @@ export function ProductionStudioModal() {
                   {/* 輸出參數設定 */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-stroke pt-3">
                     <label className="space-y-1 sm:col-span-2">
-                      <span className="text-[11px] text-zinc-300">成片檔案標題</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("成片檔案標題", "Output File Title")}
+                      </span>
                       <input
                         value={assemblyTitle}
                         onChange={(e) => setAssemblyTitle(e.target.value)}
-                        placeholder="例：DemoFilm_EP01_完整成片"
+                        placeholder={t(
+                          "例：DemoFilm_EP01_完整成片",
+                          "e.g. DemoFilm_EP01_Full_Episode"
+                        )}
                         className="w-full border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                       />
                     </label>
 
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">切鏡轉場模式</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("切鏡轉場模式", "Transition Mode")}
+                      </span>
                       <select
                         value={transition}
                         onChange={(e) => setTransition(e.target.value as AssemblyTransition)}
                         className="w-full border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink"
                       >
-                        <option value="hard_cut">硬切（Hard Cut）</option>
-                        <option value="fade_black">黑場淡入淡出（Fade Black）</option>
-                        <option value="crossfade">平滑疊化（Crossfade）</option>
+                        <option value="hard_cut">{t("硬切（Hard Cut）", "Hard Cut")}</option>
+                        <option value="fade_black">
+                          {t("黑場淡入淡出（Fade Black）", "Fade Through Black")}
+                        </option>
+                        <option value="crossfade">
+                          {t("平滑疊化（Crossfade）", "Crossfade")}
+                        </option>
                       </select>
                     </label>
 
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">轉場秒數（0.1–1.5s）</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("轉場秒數（0.1–1.5s）", "Transition Duration (0.1–1.5s)")}
+                      </span>
                       <input
                         type="number"
                         min={0.1}
@@ -1477,7 +1621,9 @@ export function ProductionStudioModal() {
                     </label>
 
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">目標畫幅</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("目標畫幅", "Target Aspect Ratio")}
+                      </span>
                       <select
                         value={targetAspectRatio}
                         onChange={(e) =>
@@ -1487,15 +1633,19 @@ export function ProductionStudioModal() {
                         }
                         className="w-full border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink"
                       >
-                        <option value="match_first">跟隨首段畫幅</option>
-                        <option value="21:9">21:9 電影寬銀幕</option>
-                        <option value="16:9">16:9 標準橫式</option>
-                        <option value="9:16">9:16 直式短劇</option>
+                        <option value="match_first">
+                          {t("跟隨首段畫幅", "Match First Clip")}
+                        </option>
+                        <option value="21:9">{t("21:9 電影寬銀幕", "21:9 Cinema Scope")}</option>
+                        <option value="16:9">{t("16:9 標準橫式", "16:9 Widescreen")}</option>
+                        <option value="9:16">{t("9:16 直式短劇", "9:16 Vertical")}</option>
                       </select>
                     </label>
 
                     <label className="space-y-1">
-                      <span className="text-[11px] text-zinc-300">輸出解析度</span>
+                      <span className="text-[11px] text-zinc-300">
+                        {t("輸出解析度", "Output Resolution")}
+                      </span>
                       <select
                         value={targetResolution}
                         onChange={(e) =>
@@ -1503,9 +1653,11 @@ export function ProductionStudioModal() {
                         }
                         className="w-full border border-stroke bg-obsidian px-2.5 py-2 text-base sm:text-xs text-ink"
                       >
-                        <option value="match_first">跟隨首段解析度</option>
-                        <option value="1080p">1080p 正式母帶</option>
-                        <option value="720p">720p 快速成片</option>
+                        <option value="match_first">
+                          {t("跟隨首段解析度", "Match First Clip")}
+                        </option>
+                        <option value="1080p">{t("1080p 正式母帶", "1080p Master")}</option>
+                        <option value="720p">{t("720p 快速成片", "720p Fast Export")}</option>
                       </select>
                     </label>
                   </div>
@@ -1534,7 +1686,7 @@ export function ProductionStudioModal() {
                 <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-ink">
-                      已匯出完整單集 MP4 ({assemblies.length})
+                      {t("已匯出完整單集 MP4", "Exported Episode MP4s")} ({assemblies.length})
                     </span>
                     <button
                       type="button"
@@ -1542,13 +1694,16 @@ export function ProductionStudioModal() {
                       onClick={() => void loadAssemblies()}
                       className="text-[11px] text-zinc-400 hover:text-gold"
                     >
-                      刷新
+                      {t("刷新", "Refresh")}
                     </button>
                   </div>
 
                   {assemblies.length === 0 ? (
                     <div className="py-5 text-center text-[11px] text-zinc-500">
-                      尚無匯出成片，加入多段影片後點擊上方按鈕即可免費串成單一 MP4。
+                      {t(
+                        "尚無匯出成片，加入多段影片後點擊上方按鈕即可免費串成單一 MP4。",
+                        "No exported episodes yet. Add clips above and click export to assemble a single MP4 free."
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -1564,7 +1719,8 @@ export function ProductionStudioModal() {
                               <div className="min-w-0 space-y-0.5">
                                 <div className="font-bold text-ink truncate">{asm.title}</div>
                                 <div className="font-mono-tech text-[10px] text-zinc-400">
-                                  {asm.clipCount} 段 · {asm.totalDurationSec.toFixed(1)}s ·{" "}
+                                  {asm.clipCount} {t("段", asm.clipCount === 1 ? "clip" : "clips")} ·{" "}
+                                  {asm.totalDurationSec.toFixed(1)}s ·{" "}
                                   {formatFileSize(asm.sizeBytes)}
                                   {asm.width && asm.height ? ` · ${asm.width}×${asm.height}` : ""} ·{" "}
                                   {asm.transition}
@@ -1580,7 +1736,9 @@ export function ProductionStudioModal() {
                                   className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors"
                                 >
                                   <Play className="h-3 w-3" />
-                                  {isPlayingInline ? "收合播放" : "即時播放"}
+                                  {isPlayingInline
+                                    ? t("收合播放", "Hide Player")
+                                    : t("即時播放", "Play")}
                                 </button>
 
                                 <button
@@ -1591,7 +1749,10 @@ export function ProductionStudioModal() {
                                       episodeId: asm.episodeId,
                                       episodeName: activeEpisodeName,
                                       nodeId: asm.assemblyId,
-                                      nodeLabel: `單集串片 · ${asm.title}`,
+                                      nodeLabel: t(
+                                        `單集串片 · ${asm.title}`,
+                                        `Episode Assembly · ${asm.title}`
+                                      ),
                                       take: {
                                         takeId: asm.assemblyId,
                                         jobId: asm.assemblyId,
@@ -1612,7 +1773,7 @@ export function ProductionStudioModal() {
                                   className="chamfer-sm inline-flex items-center gap-1 border border-gold-border bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold-light hover:bg-gold hover:text-obsidian transition-colors"
                                 >
                                   <Clapperboard className="h-3 w-3" />
-                                  審片室
+                                  {t("審片室", "Review Room")}
                                 </button>
 
                                 <a
@@ -1621,7 +1782,7 @@ export function ProductionStudioModal() {
                                   className="chamfer-sm inline-flex items-center gap-1 border border-stroke bg-panel px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-gold-border hover:text-gold"
                                 >
                                   <Download className="h-3 w-3" />
-                                  下載 MP4
+                                  {t("下載 MP4", "Download MP4")}
                                 </a>
 
                                 {isConfirmDel ? (
@@ -1631,7 +1792,7 @@ export function ProductionStudioModal() {
                                       onClick={() => setConfirmDeleteAssemblyId(null)}
                                       className="border border-stroke px-2 py-1 text-[10px] text-zinc-300"
                                     >
-                                      取消
+                                      {t("取消", "Cancel")}
                                     </button>
                                     <button
                                       type="button"
@@ -1639,14 +1800,14 @@ export function ProductionStudioModal() {
                                       onClick={() => void handleDeleteAssembly(asm.assemblyId)}
                                       className="bg-signal px-2 py-1 text-[10px] font-bold text-white"
                                     >
-                                      確定刪除
+                                      {t("確定刪除", "Delete")}
                                     </button>
                                   </div>
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteAssemblyId(asm.assemblyId)}
-                                    title="刪除成片"
+                                    title={t("刪除成片", "Delete export")}
                                     className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-signal hover:text-signal-bright"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />

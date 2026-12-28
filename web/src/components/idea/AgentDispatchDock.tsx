@@ -135,7 +135,13 @@ export function AgentDispatchDock({
     if (!activeRun) return;
     try {
       await api.cancelIdeaRun(projectId, ideaId, activeRun.runId);
-      pushToast("info", "已發送終止指令，正在清理進程組...");
+      pushToast(
+        "info",
+        t(
+          "已發送終止指令，正在清理進程組...",
+          "Cancellation sent; cleaning up process group..."
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -149,7 +155,13 @@ export function AgentDispatchDock({
       });
       trackRun(res.run);
       setSelectedEngine(fallback);
-      pushToast("info", `已改派 ${fallback.toUpperCase()} 重新執行！`);
+      pushToast(
+        "info",
+        t(
+          `已改派 ${fallback.toUpperCase()} 重新執行！`,
+          `Re-dispatched to ${fallback.toUpperCase()}!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -184,10 +196,18 @@ export function AgentDispatchDock({
             <span className="truncate">
               {hasLockedStyle
                 ? `${t("AI 編導自動參照：", "Active Style: ")}${
-                    lockedLook ? (isEn ? lockedLook.enName : lockedLook.name) : t("自訂影調", "Custom")
-                  }${lockedCamCount > 0 ? ` ＋ ${lockedCamCount} ${t("種運鏡", "cameras")}` : ""}${
-                    hasDirectorNote ? t(" ＋ 導演備註", " + Note") : ""
-                  }`
+                    lockedLook
+                      ? isEn && lockedLook.enName
+                        ? lockedLook.enName
+                        : lockedLook.name
+                      : t("自訂影調", "Custom")
+                  }${
+                    lockedCamCount > 0
+                      ? isEn
+                        ? ` + ${lockedCamCount} cam${lockedCamCount > 1 ? "s" : ""}`
+                        : ` ＋ ${lockedCamCount} 種運鏡`
+                      : ""
+                  }${hasDirectorNote ? t(" ＋ 導演備註", " + Note") : ""}`
                 : t(
                     "尚未鎖定電影／鏡頭風格（點此選定，AI 編導將自動參照）",
                     "No visual style locked (click to select from 34 looks × 32 cameras)"
@@ -225,14 +245,14 @@ export function AgentDispatchDock({
                 onClick={() => setStreamOpen((v) => !v)}
                 className="chamfer-sm border border-gold-border bg-obsidian px-2 py-0.5 text-[10px] text-gold hover:bg-panel-high"
               >
-                即時輸出 {streamOpen ? "▴" : "▾"}
+                {t("即時輸出", "Live Output")} {streamOpen ? "▴" : "▾"}
               </button>
               <button
                 onClick={() => void handleCancel()}
                 className="inline-flex items-center gap-1 chamfer-sm bg-signal px-2.5 py-0.5 text-[10px] font-semibold text-white hover:bg-signal-bright transition-colors"
               >
                 <Square className="h-2.5 w-2.5" />
-                取消
+                {t("取消", "Cancel")}
               </button>
             </div>
           </div>
@@ -246,7 +266,8 @@ export function AgentDispatchDock({
 
           {streamOpen && (
             <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-sm border border-stroke bg-obsidian p-2 font-mono-tech text-[11px] text-zinc-300">
-              {rawStream || "（等待模型首個輸出字節...）"}
+              {rawStream ||
+                t("（等待模型首個輸出字節...）", "(Waiting for first output token...)")}
             </pre>
           )}
         </div>
@@ -258,8 +279,10 @@ export function AgentDispatchDock({
           <div className="flex items-center gap-1.5 min-w-0">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-signal-bright" />
             <span className="truncate">
-              上次 <span className="font-mono-tech">{lastFailedRun.engine.toUpperCase()}</span>{" "}
-              執行中斷：{lastFailedRun.error || "未知錯誤"}
+              {t("上次 ", "Previous ")}
+              <span className="font-mono-tech">{lastFailedRun.engine.toUpperCase()}</span>
+              {t(" 執行中斷：", " run interrupted: ")}
+              {lastFailedRun.error || t("未知錯誤", "Unknown error")}
             </span>
           </div>
           {lastFailedRun.canRetryWithOtherEngine && visibleEngines.length > 1 && (
@@ -267,7 +290,7 @@ export function AgentDispatchDock({
               onClick={() => void handleRetryOther(lastFailedRun)}
               className="shrink-0 chamfer-sm bg-signal px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-signal-bright transition-colors"
             >
-              切換引擎重試
+              {t("切換引擎重試", "Switch Engine & Retry")}
             </button>
           )}
         </div>
@@ -277,7 +300,7 @@ export function AgentDispatchDock({
       {advOpen && (
         <div className="flex flex-wrap items-center gap-2 chamfer-sm border border-stroke bg-panel p-2.5 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-zinc-400">模型：</span>
+            <span className="text-[11px] text-zinc-400">{t("模型：", "Model: ")}</span>
             <select
               value={currentModel}
               onChange={(e) => setSelectedModel(selectedEngine, e.target.value)}
@@ -285,14 +308,19 @@ export function AgentDispatchDock({
             >
               {(curInfo?.availableModels ?? ["default"]).map((m) => (
                 <option key={m} value={m}>
-                  {m === "default" ? `預設 (${curInfo?.defaultModel || "auto"})` : m}
+                  {m === "default"
+                    ? t(
+                        `預設 (${curInfo?.defaultModel || "auto"})`,
+                        `Default (${curInfo?.defaultModel || "auto"})`
+                      )
+                    : m}
                 </option>
               ))}
             </select>
           </div>
           {selectedEngine === "hermes" && (
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-zinc-400">Profile：</span>
+              <span className="text-[11px] text-zinc-400">{t("Profile：", "Profile: ")}</span>
               <select
                 value={currentProfile}
                 onChange={(e) => setSelectedProfile("hermes", e.target.value)}
@@ -300,7 +328,7 @@ export function AgentDispatchDock({
               >
                 {(hermesInfo?.availableProfiles ?? ["default", "writer", "reviewer"]).map((p) => (
                   <option key={p} value={p}>
-                    {p === "default" ? "主設定 (default)" : p}
+                    {p === "default" ? t("主設定 (default)", "Default profile") : p}
                   </option>
                 ))}
               </select>
@@ -311,7 +339,7 @@ export function AgentDispatchDock({
             className="ml-auto inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 text-[11px] text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
           >
             <RefreshCw className="h-3 w-3" />
-            刷新狀態
+            {t("刷新狀態", "Refresh Status")}
           </button>
           {curInfo?.hint && (
             <div className="w-full text-[11px] text-zinc-400">{curInfo.hint}</div>
@@ -354,7 +382,10 @@ export function AgentDispatchDock({
             <button
               type="button"
               onClick={() => setAdvOpen((v) => !v)}
-              title="切換模型／Profile 與查看引擎狀態"
+              title={t(
+                "切換模型／Profile 與查看引擎狀態",
+                "Switch model / profile and view engine status"
+              )}
               className="px-1.5 py-1.5 text-zinc-400 hover:text-gold transition-colors"
             >
               {advOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -365,11 +396,14 @@ export function AgentDispatchDock({
             <div className="hidden md:flex flex-col text-[10px] leading-tight text-zinc-400">
               <span className="inline-flex items-center gap-1 text-zinc-300">
                 <CheckCircle2 className="h-3 w-3 text-gold" />
-                文字推理編導（耗文字模型額度 · 零生圖／零生片／零 Renoise 積分）
+                {t(
+                  "文字推理編導（耗文字模型額度 · 零生圖／零生片／零 Renoise 積分）",
+                  "Text director LLM (uses LLM quota · 0 image/video/Renoise credits)"
+                )}
               </span>
               <span className="font-mono-tech text-zinc-500">
                 {selectedEngine.toUpperCase()} · {displayModel}
-                {summaryText ? ` ｜ ${summaryText}` : ""}
+                {summaryText ? `${t(" ｜ ", " | ")}${summaryText}` : ""}
               </span>
             </div>
           )}
@@ -400,7 +434,8 @@ export function AgentDispatchDock({
       {/* 手機端極簡誠實額度提示（單行不佔空間） */}
       <div className="md:hidden flex items-center justify-between text-[10px] text-zinc-400">
         <span className="truncate font-mono-tech">
-          文字推理（零生圖生片積分）· {selectedEngine.toUpperCase()} · {displayModel}
+          {t("文字推理（零生圖生片積分）· ", "Text LLM only (0 media credits) · ")}
+          {selectedEngine.toUpperCase()} · {displayModel}
         </span>
         {summaryText && <span className="shrink-0 text-gold ml-2">{summaryText}</span>}
       </div>

@@ -162,6 +162,7 @@ export const PresetSchema = z.object({
   mode: z.string(),
   modelId: z.string(),
   displayName: z.string(),
+  displayNameEn: z.string().optional(),
   endpoint: z.string(),
   enabled: z.boolean().default(true),
   maxInputImages: z.number().int().nonnegative().optional(),

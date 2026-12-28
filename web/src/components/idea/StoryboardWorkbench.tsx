@@ -38,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError } from "../../api";
+import { formatFocalLengthHint, useI18n } from "../../i18n";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
 import { CameraMotionPreview } from "../CameraMotionPreview";
@@ -50,11 +51,19 @@ interface StoryboardWorkbenchProps {
   projectId: string;
 }
 
-const ENGINE_OPTIONS: Array<{ value: IdeaVideoEngine; label: string }> = [
-  { value: "happywan", label: "★ HappyWan 主力" },
-  { value: "seedance_2_5_flash", label: "Seedance 2.5 Flash 微表情" },
-  { value: "seedance_2_5_std", label: "Seedance 2.5 標準版" },
-  { value: "wan_3_0", label: "Wan 3.0 寫實備案" },
+const ENGINE_OPTIONS: Array<{ value: IdeaVideoEngine; label: string; labelEn: string }> = [
+  { value: "happywan", label: "★ HappyWan 主力", labelEn: "★ HappyWan (Primary)" },
+  {
+    value: "seedance_2_5_flash",
+    label: "Seedance 2.5 Flash 微表情",
+    labelEn: "Seedance 2.5 Flash (Micro-expr)",
+  },
+  {
+    value: "seedance_2_5_std",
+    label: "Seedance 2.5 標準版",
+    labelEn: "Seedance 2.5 Standard",
+  },
+  { value: "wan_3_0", label: "Wan 3.0 寫實備案", labelEn: "Wan 3.0 (Photoreal Backup)" },
 ];
 
 export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
@@ -79,6 +88,16 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     trackRun,
   } = useIdeaStore();
   const { styleLibrary, activeStyle, pushToast } = useStudioStore();
+  const { t, isEn } = useI18n();
+
+  const getCamName = (cam: CameraStylePreset | undefined, fallback = "") =>
+    cam ? (isEn && cam.enName ? cam.enName : cam.name) : fallback;
+  const getCamFeeling = (cam: CameraStylePreset | undefined) =>
+    cam ? (isEn && cam.feelingEffectEn ? cam.feelingEffectEn : cam.feelingEffect) : "";
+  const getCamShotSize = (cam: CameraStylePreset | undefined) =>
+    cam ? (isEn && cam.shotSizeHintEn ? cam.shotSizeHintEn : cam.shotSizeHint) : "";
+  const getCamMovePrompt = (cam: CameraStylePreset | undefined) =>
+    cam ? (isEn && cam.enMovePrompt ? cam.enMovePrompt : cam.physicalMovePrompt) : "";
 
   const meta = bundle?.meta;
   const ideaId = meta?.ideaId || "";
@@ -273,7 +292,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
       const res = await api.readScriptFileContent(projectId, filePath);
       setInputDraft(ideaId, "storyboard", res.content);
       setInputSource("file");
-      pushToast("success", `已載入劇本檔（${res.content.length} 字）`);
+      pushToast(
+        "success",
+        t(
+          `已載入劇本檔（${res.content.length} 字）`,
+          `Loaded script file (${res.content.length} chars)`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -285,7 +310,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `${nextStatus === "approved_locked" ? "鎖定" : "解鎖"} ${shot.shotNumber}`,
+        summary:
+          nextStatus === "approved_locked"
+            ? t(`鎖定 ${shot.shotNumber}`, `Lock ${shot.shotNumber}`)
+            : t(`解鎖 ${shot.shotNumber}`, `Unlock ${shot.shotNumber}`),
         storyboardPatch: {
           shotUpdates: [{ shotId: shot.shotId, patch: { approvalStatus: nextStatus } }],
         },
@@ -300,13 +328,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `解鎖 ${shotNumber}`,
+        summary: t(`解鎖 ${shotNumber}`, `Unlock ${shotNumber}`),
         storyboardPatch: {
           shotUpdates: [{ shotId, patch: { approvalStatus: "draft" } }],
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("info", `已解鎖 ${shotNumber}`);
+      pushToast("info", t(`已解鎖 ${shotNumber}`, `Unlocked ${shotNumber}`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -319,13 +347,19 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `調整 ${clip.clipId} 路由設定`,
+        summary: t(`調整 ${clip.clipId} 路由設定`, `Update routing for ${clip.clipId}`),
         storyboardPatch: {
           clipUpdates: [{ clipId: clip.clipId, ...patch }],
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已更新 ${clip.clipId} 目標引擎／平台`);
+      pushToast(
+        "success",
+        t(
+          `已更新 ${clip.clipId} 目標引擎／平台`,
+          `Updated engine/platform for ${clip.clipId}`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -340,13 +374,22 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `將 ${shot.shotNumber} 搬移至 ${targetClip.clipId}`,
+        summary: t(
+          `將 ${shot.shotNumber} 搬移至 ${targetClip.clipId}`,
+          `Move ${shot.shotNumber} to ${targetClip.clipId}`
+        ),
         storyboardPatch: {
           shotUpdates: [{ shotId: shot.shotId, patch: { clipId: targetClip.clipId } }],
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已將 ${shot.shotNumber} 移至 ${targetClip.clipId} 並重算時間碼`);
+      pushToast(
+        "success",
+        t(
+          `已將 ${shot.shotNumber} 移至 ${targetClip.clipId} 並重算時間碼`,
+          `Moved ${shot.shotNumber} to ${targetClip.clipId} and recalculated timecodes`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -363,7 +406,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `將 ${shot.shotNumber} 拆出為獨立新 Clip`,
+        summary: t(
+          `將 ${shot.shotNumber} 拆出為獨立新 Clip`,
+          `Split ${shot.shotNumber} into new clip`
+        ),
         storyboardPatch: {
           addClip: {
             afterClipId: sourceClip.clipId,
@@ -372,7 +418,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已將 ${shot.shotNumber} 拆出為獨立新段落，可單獨調整引擎！`);
+      pushToast(
+        "success",
+        t(
+          `已將 ${shot.shotNumber} 拆出為獨立新段落，可單獨調整引擎！`,
+          `Split ${shot.shotNumber} into a new clip for independent engine routing!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -386,7 +438,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `移除空分段 ${clip.clipId}`,
+        summary: t(`移除空分段 ${clip.clipId}`, `Remove empty clip ${clip.clipId}`),
         storyboardPatch: {
           deleteClipId: clip.clipId,
         },
@@ -395,7 +447,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         setActiveClipFilter("ALL");
       }
       await refreshCurrentBundle(projectId);
-      pushToast("info", `已移除空分段 ${clip.clipId}`);
+      pushToast("info", t(`已移除空分段 ${clip.clipId}`, `Removed empty clip ${clip.clipId}`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -412,7 +464,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `手動微調 ${shot.shotNumber}`,
+        summary: t(`手動微調 ${shot.shotNumber}`, `Manual edit ${shot.shotNumber}`),
         storyboardPatch: {
           shotUpdates: [
             {
@@ -441,7 +493,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         setSplitDirty(false);
       }
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已儲存 ${shot.shotNumber} 變更`);
+      pushToast("success", t(`已儲存 ${shot.shotNumber} 變更`, `Saved changes for ${shot.shotNumber}`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -453,16 +505,20 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `手動新增鏡次至 ${clipId}`,
+        summary: t(`手動新增鏡次至 ${clipId}`, `Add manual shot to ${clipId}`),
         storyboardPatch: {
           addShot: {
             clipId,
-            shot: { durationSec: 3, shotSize: "中景", openingFrame: "（請補首幀）" },
+            shot: {
+              durationSec: 3,
+              shotSize: t("中景", "Medium Shot"),
+              openingFrame: t("（請補首幀）", "(Add opening frame)"),
+            },
           },
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已於 ${clipId} 新增鏡次`);
+      pushToast("success", t(`已於 ${clipId} 新增鏡次`, `Added shot to ${clipId}`));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -472,13 +528,19 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `刪除 ${shot.shotNumber}`,
+        summary: t(`刪除 ${shot.shotNumber}`, `Delete ${shot.shotNumber}`),
         storyboardPatch: { deleteShotId: shot.shotId },
       });
       if (editingShotId === shot.shotId) setEditingShotId(null);
       if (selectedSplitShotId === shot.shotId) setSelectedSplitShotId(null);
       await refreshCurrentBundle(projectId);
-      pushToast("info", `已刪除 ${shot.shotNumber} 並自動重排鏡號與秒數`);
+      pushToast(
+        "info",
+        t(
+          `已刪除 ${shot.shotNumber} 並自動重排鏡號與秒數`,
+          `Deleted ${shot.shotNumber} and re-indexed shots & timecodes`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -513,8 +575,14 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
       pushToast(
         "info",
         shouldGenerateNew
-          ? `已派給 ${engine.toUpperCase()} 執行「劇本轉分鏡」`
-          : `已將 ${commentedCount} 則單鏡點評＋全域意見派給 ${engine.toUpperCase()} 修訂！`
+          ? t(
+              `已派給 ${engine.toUpperCase()} 執行「劇本轉分鏡」`,
+              `Dispatched to ${engine.toUpperCase()} for "Script → Board"`
+            )
+          : t(
+              `已將 ${commentedCount} 則單鏡點評＋全域意見派給 ${engine.toUpperCase()} 修訂！`,
+              `Dispatched ${commentedCount} shot note${commentedCount > 1 ? "s" : ""} + global notes to ${engine.toUpperCase()}!`
+            )
       );
     } catch (err) {
       if (err instanceof ApiError && err.code === "RUN_IN_PROGRESS") {
@@ -522,7 +590,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         if (activeId) {
           const existing = await api.getIdeaRun(projectId, ideaId, activeId);
           trackRun(existing.run);
-          pushToast("info", "已自動接管正在進行中的分鏡任務！");
+          pushToast(
+            "info",
+            t(
+              "已自動接管正在進行中的分鏡任務！",
+              "Re-attached to the in-progress storyboard run!"
+            )
+          );
           return;
         }
       }
@@ -565,6 +639,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     cam: CameraStylePreset,
     baseControlTags: string[]
   ): { cameraStyleId: CameraMotionType; cameraMoveSummary: string; controlTags: string[] } => {
+    // Keep canonical zh control tag & summary prefix for downstream prompt compilers and active matching
     const tag = `[運鏡:${cam.name}]`;
     const nextTags = baseControlTags.includes(tag)
       ? baseControlTags
@@ -582,11 +657,15 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
   ) => {
     if (shot.approvalStatus === "approved_locked" || saving) return;
     const applied = buildCameraStyleAppliedFields(cam, shot.controlTags ?? []);
+    const displayName = getCamName(cam, cam.name);
     setSaving(true);
     try {
       await api.patchIdeaStage(projectId, ideaId, "storyboard", {
         expectedIdeaRevision: meta.revision,
-        summary: `${shot.shotNumber} 速套鏡頭語言「${cam.name}」`,
+        summary: t(
+          `${shot.shotNumber} 速套鏡頭語言「${cam.name}」`,
+          `Apply camera style "${displayName}" to ${shot.shotNumber}`
+        ),
         storyboardPatch: {
           shotUpdates: [
             {
@@ -601,7 +680,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         },
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已將「${cam.name}」套用至 ${shot.shotNumber} 運鏡與控場標籤！`);
+      pushToast(
+        "success",
+        t(
+          `已將「${cam.name}」套用至 ${shot.shotNumber} 運鏡與控場標籤！`,
+          `Applied "${displayName}" to ${shot.shotNumber} camera & tags!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -623,20 +708,20 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     const expandedList = orderedCameraStyles.filter((c) => {
       if (camPickerCategory !== "all" && c.category !== camPickerCategory) return false;
       if (q) {
-        const hay = `${c.name} ${c.enName} ${c.feelingEffect ?? ""} ${c.whenToUse ?? ""} ${c.focalLengthHint} ${c.physicalMovePrompt}`.toLowerCase();
+        const hay = `${c.name} ${c.enName} ${c.feelingEffect ?? ""} ${c.feelingEffectEn ?? ""} ${c.whenToUse ?? ""} ${c.whenToUseEn ?? ""} ${c.focalLengthHint} ${c.physicalMovePrompt} ${c.enMovePrompt ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
     const catOptions: Array<{ id: "all" | CameraStyleCategory; label: string }> = [
-      { id: "all", label: "全部" },
-      { id: "push_pull", label: "推拉" },
-      { id: "pan_crane", label: "平移升降" },
-      { id: "angle", label: "角度" },
-      { id: "framing", label: "構圖" },
-      { id: "tracking", label: "跟拍環繞" },
-      { id: "optical", label: "光學特寫" },
+      { id: "all", label: t("全部", "All") },
+      { id: "push_pull", label: t("推拉", "Push/Pull") },
+      { id: "pan_crane", label: t("平移升降", "Pan/Crane") },
+      { id: "angle", label: t("角度", "Angle") },
+      { id: "framing", label: t("構圖", "Framing") },
+      { id: "tracking", label: t("跟拍環繞", "Track/Orbit") },
+      { id: "optical", label: t("光學特寫", "Optical") },
     ];
 
     return (
@@ -644,7 +729,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-zinc-400">
           <div className="flex items-center gap-1">
             <Camera className="h-3 w-3 text-gold shrink-0" />
-            <span>速套鏡頭語言（點擊即時寫入運鏡與控場標籤）：</span>
+            <span>
+              {t(
+                "速套鏡頭語言（點擊即時寫入運鏡與控場標籤）：",
+                "Quick-apply camera language (click to write move & tag):"
+              )}
+            </span>
           </div>
           <button
             type="button"
@@ -658,8 +748,11 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           >
             <span>
               {isExpanded
-                ? "收合運鏡庫"
-                : `展開全部 ${orderedCameraStyles.length} 種運鏡`}
+                ? t("收合運鏡庫", "Hide Library")
+                : t(
+                    `展開全部 ${orderedCameraStyles.length} 種運鏡`,
+                    `All ${orderedCameraStyles.length} Camera Moves`
+                  )}
             </span>
             {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
@@ -670,12 +763,15 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           {quickList.map((cam) => {
             const isMatched = currentMove.startsWith(`${cam.name}：`);
             const isProjectLockedCam = lockedCameraIdSet.has(cam.id);
+            const camName = getCamName(cam, cam.name);
+            const camFeeling = getCamFeeling(cam);
+            const camMove = getCamMovePrompt(cam);
             return (
               <button
                 key={cam.id}
                 type="button"
                 disabled={disabledFlag}
-                title={`${cam.name} (${cam.focalLengthHint})${cam.feelingEffect ? `｜體感：${cam.feelingEffect}` : ""}\n${cam.physicalMovePrompt}`}
+                title={`${camName} (${formatFocalLengthHint(cam.focalLengthHint, isEn)})${camFeeling ? `${t("｜體感：", " | Feel: ")}${camFeeling}` : ""}\n${camMove}`}
                 onClick={() => onPick(cam)}
                 className={`shrink-0 chamfer-sm border px-2 py-1 text-[10px] font-medium transition-colors disabled:opacity-40 ${
                   isMatched
@@ -686,7 +782,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 }`}
               >
                 {isProjectLockedCam ? "★ " : ""}
-                {cam.name}
+                {camName}
               </button>
             );
           })}
@@ -717,7 +813,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 <input
                   value={camPickerQuery}
                   onChange={(e) => setCamPickerQuery(e.target.value)}
-                  placeholder="搜體感／焦段／名稱..."
+                  placeholder={t("搜體感／焦段／名稱...", "Search feel / lens / name...")}
                   className="w-full border border-stroke bg-panel pl-6 pr-2 py-1 text-base sm:text-[10px] text-ink focus:border-gold focus:outline-none"
                 />
               </div>
@@ -727,6 +823,8 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               {expandedList.map((cam) => {
                 const isMatched = currentMove.startsWith(`${cam.name}：`);
                 const isProjectLockedCam = lockedCameraIdSet.has(cam.id);
+                const camFeeling = getCamFeeling(cam);
+                const camShotSize = getCamShotSize(cam);
                 return (
                   <button
                     key={cam.id}
@@ -747,20 +845,21 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-bold text-[11px] text-ink truncate">
                         {isProjectLockedCam ? "★ " : ""}
-                        {cam.name}
+                        {getCamName(cam, cam.name)}
                       </span>
                       <span className="shrink-0 font-mono-tech text-[9px] text-gold">
-                        {cam.focalLengthHint}
+                        {formatFocalLengthHint(cam.focalLengthHint, isEn)}
                       </span>
                     </div>
-                    {cam.feelingEffect && (
+                    {camFeeling && (
                       <div className="mt-0.5 text-[9.5px] font-semibold text-signal-bright">
-                        體感：{cam.feelingEffect}
-                        {cam.shotSizeHint ? ` · ${cam.shotSizeHint}` : ""}
+                        {t("體感：", "Feel: ")}
+                        {camFeeling}
+                        {camShotSize ? ` · ${camShotSize}` : ""}
                       </div>
                     )}
                     <div className="mt-0.5 text-[10px] text-zinc-400 line-clamp-1">
-                      {cam.physicalMovePrompt}
+                      {getCamMovePrompt(cam)}
                     </div>
                   </button>
                 );
@@ -783,17 +882,17 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
     return (
       <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-stroke/80 text-[11px]">
-        <span className="text-[10px] text-zinc-500">跨段調整：</span>
+        <span className="text-[10px] text-zinc-500">{t("跨段調整：", "Clip: ")}</span>
         {prevClip && (
           <button
             type="button"
             disabled={mutatingClip}
             onClick={() => void handleMoveShotToClip(shot, prevClip)}
             className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 font-mono-tech text-[10px] text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-40 transition-colors"
-            title={`搬移至上一段 ${prevClip.clipId}`}
+            title={t(`搬移至上一段 ${prevClip.clipId}`, `Move to previous clip ${prevClip.clipId}`)}
           >
             <ArrowUp className="h-3 w-3" />
-            移至上段 ({prevClip.clipId})
+            {t(`移至上段 (${prevClip.clipId})`, `Move ↑ (${prevClip.clipId})`)}
           </button>
         )}
         {nextClip && (
@@ -802,10 +901,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             disabled={mutatingClip}
             onClick={() => void handleMoveShotToClip(shot, nextClip)}
             className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 font-mono-tech text-[10px] text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-40 transition-colors"
-            title={`搬移至下一段 ${nextClip.clipId}`}
+            title={t(`搬移至下一段 ${nextClip.clipId}`, `Move to next clip ${nextClip.clipId}`)}
           >
             <ArrowDown className="h-3 w-3" />
-            移至下段 ({nextClip.clipId})
+            {t(`移至下段 (${nextClip.clipId})`, `Move ↓ (${nextClip.clipId})`)}
           </button>
         )}
         <button
@@ -813,10 +912,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           disabled={mutatingClip}
           onClick={() => void handleSplitShotToNewClip(shot, curClip)}
           className="inline-flex items-center gap-1 chamfer-sm border border-gold-border bg-gold/10 px-2 py-1 text-[10px] font-medium text-gold hover:bg-gold hover:text-obsidian disabled:opacity-40 transition-colors"
-          title="將此鏡獨立拆出為新 Clip（便於改走 Seedance 2.5 微表情或 Wan 3.0 備案）"
+          title={t(
+            "將此鏡獨立拆出為新 Clip（便於改走 Seedance 2.5 微表情或 Wan 3.0 備案）",
+            "Split this shot into a new Clip (e.g., to route to Seedance 2.5 or Wan 3.0)"
+          )}
         >
           <Scissors className="h-3 w-3" />
-          拆出新 Clip
+          {t("拆出新 Clip", "Split to New Clip")}
         </button>
       </div>
     );
@@ -830,6 +932,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
     const isBeingRevised = Boolean(activeRun && runningTargetSet.has(shot.shotId));
     const isHighlighted = highlightedShotId === shot.shotId;
     const curComment = shotComments[`${ideaId}:${shot.shotId}`] || "";
+    const camInfo = resolveShotCameraCard(shot);
+    const camDisplayMove =
+      camInfo.preset && isEn && shot.cameraMoveSummary?.startsWith(`${camInfo.preset.name}：`)
+        ? getCamMovePrompt(camInfo.preset)
+        : shot.cameraMoveSummary || getCamMovePrompt(camInfo.preset);
+    const camDisplayFeeling = getCamFeeling(camInfo.preset);
 
     return (
       <div
@@ -848,7 +956,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         {isBeingRevised && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-obsidian/80 backdrop-blur-[1px] text-xs font-semibold text-gold">
             <span className="font-mono-tech mr-1">{activeRun?.engine.toUpperCase()}</span>
-            正在修訂此鏡...
+            {t("正在修訂此鏡...", "Revising this shot...")}
           </div>
         )}
 
@@ -865,16 +973,16 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               {shot.shotSize}
             </span>
             <span className="text-[11px] text-zinc-400 truncate max-w-[180px]">
-              {shot.cameraMoveSummary}
+              {camDisplayMove}
             </span>
             {shot.manualEdited && (
               <span className="border border-stroke bg-panel-high px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-200">
-                手改 v{shot.shotVersion}
+                {t(`手改 v${shot.shotVersion}`, `Edited v${shot.shotVersion}`)}
               </span>
             )}
             {isHighlighted && (
               <span className="bg-gold px-1.5 py-0.5 text-[10px] font-bold text-obsidian">
-                來自審片室定位
+                {t("來自審片室定位", "From Screening Room")}
               </span>
             )}
           </div>
@@ -884,7 +992,11 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             <button
               type="button"
               onClick={() => void handleToggleLock(shot)}
-              title={isLocked ? "解除鎖定" : "定稿鎖定（防 AI 誤改）"}
+              title={
+                isLocked
+                  ? t("解除鎖定", "Unlock shot")
+                  : t("定稿鎖定（防 AI 誤改）", "Lock shot (protect from AI edits)")
+              }
               className={`inline-flex items-center gap-1 chamfer-sm border px-2.5 py-1.5 text-[11px] font-semibold min-h-[36px] transition-colors ${
                 isLocked
                   ? "border-gold bg-gold text-obsidian hover:bg-gold-light"
@@ -892,7 +1004,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               }`}
             >
               {isLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
-              <span>{isLocked ? "已鎖定" : "鎖定"}</span>
+              <span>{isLocked ? t("已鎖定", "Locked") : t("鎖定", "Lock")}</span>
             </button>
 
             <button
@@ -908,7 +1020,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               }`}
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
-              <span>點評{curComment.trim() ? " ●" : ""}</span>
+              <span>
+                {t("點評", "Note")}
+                {curComment.trim() ? " ●" : ""}
+              </span>
             </button>
 
             <button
@@ -925,55 +1040,53 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-[11px] text-zinc-300 hover:border-gold-border hover:text-ink min-h-[36px] transition-colors"
             >
               <Edit3 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">編輯</span>
+              <span className="hidden sm:inline">{t("編輯", "Edit")}</span>
             </button>
           </div>
         </div>
 
         {/* 內嵌 60fps 運鏡基準卡視覺預覽（零實拍經驗也能一眼看懂本鏡怎麼動） */}
-        {!isEditing && (() => {
-          const camInfo = resolveShotCameraCard(shot);
-          return (
-            <div className="grid grid-cols-1 sm:grid-cols-[164px_minmax(0,1fr)] gap-2 rounded-sm border border-gold-border/50 bg-obsidian/75 p-2 items-center">
-              <CameraMotionPreview motionType={camInfo.motionType} active={isExpanded} compact />
-              <div className="min-w-0 space-y-0.5 text-[11px]">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono-tech rounded-sm border border-gold-border bg-gold/10 px-1 py-0.5 text-[9px] font-bold text-gold">
-                    CAM
+        {!isEditing && (
+          <div className="grid grid-cols-1 sm:grid-cols-[164px_minmax(0,1fr)] gap-2 rounded-sm border border-gold-border/50 bg-obsidian/75 p-2 items-center">
+            <CameraMotionPreview motionType={camInfo.motionType} active={isExpanded} compact />
+            <div className="min-w-0 space-y-0.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono-tech rounded-sm border border-gold-border bg-gold/10 px-1 py-0.5 text-[9px] font-bold text-gold">
+                  CAM
+                </span>
+                <span className="font-bold text-ink truncate">
+                  {getCamName(camInfo.preset, camInfo.motionType)}
+                </span>
+                {camInfo.preset?.focalLengthHint && (
+                  <span className="font-mono-tech text-[10px] text-gold-light">
+                    {formatFocalLengthHint(camInfo.preset.focalLengthHint, isEn)}
                   </span>
-                  <span className="font-bold text-ink truncate">
-                    {camInfo.preset?.name || camInfo.motionType}
-                  </span>
-                  {camInfo.preset?.focalLengthHint && (
-                    <span className="font-mono-tech text-[10px] text-gold-light">
-                      {camInfo.preset.focalLengthHint}
-                    </span>
-                  )}
-                  {camInfo.isAutoMatched && (
-                    <span className="border border-stroke bg-panel px-1 py-0.5 font-mono-tech text-[9px] text-zinc-400">
-                      自動推斷
-                    </span>
-                  )}
-                </div>
-                {camInfo.preset?.feelingEffect && (
-                  <div className="text-[10px] font-semibold text-gold-light truncate">
-                    體感：{camInfo.preset.feelingEffect}
-                  </div>
                 )}
-                <div className="text-[10px] text-zinc-400 line-clamp-1">
-                  {shot.cameraMoveSummary || camInfo.preset?.physicalMovePrompt}
+                {camInfo.isAutoMatched && (
+                  <span className="border border-stroke bg-panel px-1 py-0.5 font-mono-tech text-[9px] text-zinc-400">
+                    {t("自動推斷", "Auto")}
+                  </span>
+                )}
+              </div>
+              {camDisplayFeeling && (
+                <div className="text-[10px] font-semibold text-gold-light truncate">
+                  {t("體感：", "Feel: ")}
+                  {camDisplayFeeling}
                 </div>
+              )}
+              <div className="text-[10px] text-zinc-400 line-clamp-1">
+                {camDisplayMove}
               </div>
             </div>
-          );
-        })()}
+          </div>
+        )}
 
         {/* 收合 3 行精簡預覽（或原地編輯表單） */}
         {isEditing ? (
           <div className="space-y-2 rounded-sm border border-gold-border bg-obsidian p-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <label className="space-y-1">
-                <span className="text-[10px] text-zinc-400">秒數</span>
+                <span className="text-[10px] text-zinc-400">{t("秒數", "Duration (s)")}</span>
                 <input
                   type="number"
                   step="0.5"
@@ -986,7 +1099,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[10px] text-zinc-400">景別</span>
+                <span className="text-[10px] text-zinc-400">{t("景別", "Shot Size")}</span>
                 <input
                   value={shotDraft.shotSize ?? ""}
                   onChange={(e) => setShotDraft({ ...shotDraft, shotSize: e.target.value })}
@@ -994,7 +1107,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[10px] text-zinc-400">運鏡</span>
+                <span className="text-[10px] text-zinc-400">{t("運鏡", "Camera Move")}</span>
                 <input
                   value={shotDraft.cameraMoveSummary ?? ""}
                   onChange={(e) =>
@@ -1023,7 +1136,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 saving
               )}
             <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">首幀構圖</span>
+              <span className="text-[10px] text-zinc-400">
+                {t("首幀構圖", "Opening Frame")}
+              </span>
               <textarea
                 rows={2}
                 value={shotDraft.openingFrame ?? ""}
@@ -1034,7 +1149,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">物理動作與微表情</span>
+              <span className="text-[10px] text-zinc-400">
+                {t("物理動作與微表情", "Action & Micro-Expressions")}
+              </span>
               <textarea
                 rows={2}
                 value={shotDraft.mainAction ?? ""}
@@ -1043,7 +1160,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">終態（接下鏡首幀）</span>
+              <span className="text-[10px] text-zinc-400">
+                {t("終態（接下鏡首幀）", "End State (links to next shot)")}
+              </span>
               <input
                 value={shotDraft.endState ?? ""}
                 onChange={(e) => setShotDraft({ ...shotDraft, endState: e.target.value })}
@@ -1052,7 +1171,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="text-[10px] text-zinc-400">聲景提示</span>
+                <span className="text-[10px] text-zinc-400">
+                  {t("聲景提示", "Sound / Ambience")}
+                </span>
                 <input
                   value={shotDraft.soundHint ?? ""}
                   onChange={(e) => setShotDraft({ ...shotDraft, soundHint: e.target.value })}
@@ -1060,7 +1181,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[10px] text-zinc-400">資產代碼（逗號分隔，如 C01,S01,A01）</span>
+                <span className="text-[10px] text-zinc-400">
+                  {t(
+                    "資產代碼（逗號分隔，如 C01,S01,A01）",
+                    "Asset Codes (comma-separated, e.g. C01,S01,A01)"
+                  )}
+                </span>
                 <input
                   value={(shotDraft.assetCodes ?? []).join(",")}
                   onChange={(e) =>
@@ -1084,7 +1210,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   className="inline-flex items-center gap-1 chamfer-sm border border-signal bg-signal/10 px-2.5 py-1.5 text-[11px] text-signal-bright hover:bg-signal hover:text-white transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  刪除此鏡
+                  {t("刪除此鏡", "Delete Shot")}
                 </button>
               ) : (
                 <span />
@@ -1095,7 +1221,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   onClick={() => setEditingShotId(null)}
                   className="chamfer-sm border border-stroke bg-panel px-3 py-1.5 text-xs text-zinc-300 hover:text-ink"
                 >
-                  取消
+                  {t("取消", "Cancel")}
                 </button>
                 <button
                   type="button"
@@ -1104,7 +1230,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   className="inline-flex items-center gap-1 chamfer-sm bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light transition-colors"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  儲存
+                  {t("儲存", "Save")}
                 </button>
               </div>
             </div>
@@ -1115,15 +1241,15 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             className="cursor-pointer space-y-1 text-zinc-200 leading-relaxed"
           >
             <div className={isExpanded ? "" : "line-clamp-1"}>
-              <span className="text-zinc-500">首幀：</span>
+              <span className="text-zinc-500">{t("首幀：", "Open: ")}</span>
               {shot.openingFrame || "—"}
             </div>
             <div className={isExpanded ? "" : "line-clamp-2"}>
-              <span className="text-zinc-500">動作：</span>
+              <span className="text-zinc-500">{t("動作：", "Action: ")}</span>
               {shot.mainAction || "—"}
             </div>
             <div className={isExpanded ? "" : "line-clamp-1"}>
-              <span className="text-zinc-500">終態：</span>
+              <span className="text-zinc-500">{t("終態：", "End: ")}</span>
               {shot.endState || "—"}
             </div>
 
@@ -1135,9 +1261,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     {d.voiceAssetCode ? (
                       <span className="font-mono-tech text-zinc-400"> ({d.voiceAssetCode})</span>
                     ) : null}
-                    「{d.line}」
+                    {t(`「${d.line}」`, ` "${d.line}"`)}
                     <span className="ml-1.5 font-mono-tech text-[10px] text-zinc-400">
-                      {d.charCount}字 · ~{d.estimatedSec}s · {d.mouthSync}
+                      {t(`${d.charCount}字`, `${d.charCount} chars`)} · ~{d.estimatedSec}s ·{" "}
+                      {d.mouthSync}
                     </span>
                   </div>
                 ))}
@@ -1146,10 +1273,19 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
             {isExpanded && (
               <div className="pt-1 space-y-1.5 text-[11px] text-zinc-400">
-                <div>聲景：{shot.soundHint || "—"}</div>
-                <div>轉場：{shot.transitionNote || "硬切"}</div>
+                <div>
+                  {t("聲景：", "Sound: ")}
+                  {shot.soundHint || "—"}
+                </div>
+                <div>
+                  {t("轉場：", "Transition: ")}
+                  {shot.transitionNote || t("硬切", "Hard cut")}
+                </div>
                 {shot.lightingBurst && (
-                  <div className="text-gold">本鏡爆發光色：{shot.lightingBurst}</div>
+                  <div className="text-gold">
+                    {t("本鏡爆發光色：", "Shot burst lighting: ")}
+                    {shot.lightingBurst}
+                  </div>
                 )}
                 {shot.controlTags.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
@@ -1199,7 +1335,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               {a.bindStatus === "bound_material"
                 ? " ✓"
                 : a.bindStatus === "missing_asset"
-                ? " 缺料"
+                ? t(" 缺料", " Missing")
                 : ""}
             </span>
           ))}
@@ -1230,7 +1366,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           <div className="chamfer-sm border border-gold-border bg-obsidian p-2.5 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-semibold text-gold">
               <span>
-                對 <span className="font-mono-tech">{shot.shotNumber}</span> 給出修改點評（點晶片或用手機語音輸入）
+                {t("對 ", "Revision note for ")}
+                <span className="font-mono-tech">{shot.shotNumber}</span>
+                {t(
+                  " 給出修改點評（點晶片或用手機語音輸入）",
+                  " (tap chips or type/dictate)"
+                )}
               </span>
               <button
                 type="button"
@@ -1242,19 +1383,21 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             </div>
             <div className="flex flex-wrap gap-1">
               {STORYBOARD_TACTICAL_CHIPS.map((chip) => {
-                const isApplied = curComment.includes(chip.text);
+                const chipLabel = isEn ? chip.labelEn : chip.label;
+                const chipText = isEn ? chip.textEn : chip.text;
+                const isApplied = curComment.includes(chipText) || curComment.includes(chip.text);
                 return (
                   <button
                     key={chip.id}
                     type="button"
-                    onClick={() => appendChipToShot(shot.shotId, chip.text)}
+                    onClick={() => appendChipToShot(shot.shotId, chipText)}
                     className={`chamfer-sm border px-2 py-1 text-[10px] font-medium transition-colors ${
                       isApplied
                         ? "border-gold bg-gold text-obsidian font-semibold"
                         : "border-stroke bg-panel text-zinc-200 hover:border-gold hover:bg-gold hover:text-obsidian"
                     }`}
                   >
-                    + {chip.label}
+                    + {chipLabel}
                   </button>
                 );
               })}
@@ -1263,7 +1406,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               rows={2}
               value={curComment}
               onChange={(e) => setShotComment(ideaId, shot.shotId, e.target.value)}
-              placeholder="輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）..."
+              placeholder={t(
+                "輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）...",
+                "Enter revision notes (batch across shots and dispatch below)..."
+              )}
               className="w-full rounded-sm border border-stroke bg-panel p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
             />
           </div>
@@ -1304,7 +1450,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               }`}
             >
               <Clapperboard className="h-3.5 w-3.5" />
-              <span>Clip/鏡次導覽</span>
+              <span>{t("Clip/鏡次導覽", "Clip / Shot Nav")}</span>
             </button>
             <button
               type="button"
@@ -1316,7 +1462,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>劇本對照</span>
+              <span>{t("劇本對照", "Script Ref")}</span>
             </button>
           </div>
 
@@ -1325,7 +1471,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               <div className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-300">
                 {scriptVer?.data.outputText ||
                   storyboard.inputScriptText ||
-                  "（尚無 Stage 2 劇本正文，請於「正文轉劇本」生成或貼上劇本。）"}
+                  t(
+                    "（尚無 Stage 2 劇本正文，請於「正文轉劇本」生成或貼上劇本。）",
+                    '(No Stage 2 script yet. Generate in "Prose → Script" or paste one above.)'
+                  )}
               </div>
             ) : (
               storyboard.clips
@@ -1350,7 +1499,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                             {clip.clipId}
                           </span>
                           <span className="truncate text-ink font-medium">
-                            {clip.title || "分段"}
+                            {clip.title || t("分段", "Clip")}
                           </span>
                           <span className="shrink-0 font-mono-tech text-[10px] text-zinc-400">
                             {clip.targetDurationSec}s
@@ -1363,17 +1512,17 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                               disabled={mutatingClip}
                               onClick={() => void handleDeleteEmptyClip(clip)}
                               className="inline-flex items-center gap-0.5 rounded-sm border border-signal/80 bg-signal/15 px-1.5 py-0.5 text-[10px] text-signal-bright hover:bg-signal hover:text-white disabled:opacity-40"
-                              title="移除空段"
+                              title={t("移除空段", "Remove empty clip")}
                             >
                               <Trash2 className="h-3 w-3" />
-                              刪空段
+                              {t("刪空段", "Remove")}
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => void handleAddManualShot(clip.clipId)}
                             className="border border-stroke bg-panel p-1 text-zinc-400 hover:border-gold-border hover:text-gold"
-                            title={`於 ${clip.clipId} 新增鏡次`}
+                            title={t(`於 ${clip.clipId} 新增鏡次`, `Add shot to ${clip.clipId}`)}
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -1382,7 +1531,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
                       {clipShotsVisible.length === 0 ? (
                         <div className="py-2 text-center text-[10px] text-zinc-500">
-                          {isEmptyClip ? "（空段落）" : "（目前篩選無鏡次）"}
+                          {isEmptyClip
+                            ? t("（空段落）", "(Empty clip)")
+                            : t("（目前篩選無鏡次）", "(No shots in filter)")}
                         </div>
                       ) : (
                         <div className="space-y-1">
@@ -1420,7 +1571,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                                   {hasComment && (
                                     <span
                                       className="h-2 w-2 rounded-full bg-gold"
-                                      title="有待送出點評"
+                                      title={t("有待送出點評", "Has pending revision note")}
                                     />
                                   )}
                                   {hasRisk && (
@@ -1443,7 +1594,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         <div className="flex-1 min-w-0 w-full space-y-3">
           {!activeSplitShot ? (
             <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-xs text-zinc-500">
-              尚未選擇鏡次，請從左側導覽點選任一分鏡。
+              {t(
+                "尚未選擇鏡次，請從左側導覽點選任一分鏡。",
+                "Select a shot from the navigation panel on the left."
+              )}
             </div>
           ) : (
             <div
@@ -1459,7 +1613,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               {activeRun && runningTargetSet.has(activeSplitShot.shotId) && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-obsidian/80 backdrop-blur-[1px] text-xs font-semibold text-gold">
                   <span className="font-mono-tech mr-1">{activeRun.engine.toUpperCase()}</span>
-                  正在修訂此鏡...
+                  {t("正在修訂此鏡...", "Revising this shot...")}
                 </div>
               )}
 
@@ -1476,7 +1630,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold disabled:opacity-30"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
-                    上一鏡
+                    {t("上一鏡", "Prev")}
                   </button>
                   <span className="chamfer-sm border border-gold-border bg-gold/15 px-2.5 py-1 font-mono-tech font-bold text-gold">
                     {activeSplitShot.shotNumber}
@@ -1495,7 +1649,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     }
                     className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold disabled:opacity-30"
                   >
-                    下一鏡
+                    {t("下一鏡", "Next")}
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -1512,7 +1666,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         }
                         className="rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-[11px] text-zinc-200 focus:border-gold focus:outline-none"
                       >
-                        <option value="renoise">Renoise 積分</option>
+                        <option value="renoise">{t("Renoise 積分", "Renoise Credits")}</option>
                         <option value="venice">Venice USD</option>
                       </select>
                       <select
@@ -1526,7 +1680,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       >
                         {ENGINE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {isEn ? opt.labelEn : opt.label}
                           </option>
                         ))}
                       </select>
@@ -1547,7 +1701,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     ) : (
                       <LockOpen className="h-3.5 w-3.5" />
                     )}
-                    <span>{isSplitLocked ? "已定稿鎖定" : "定稿鎖定"}</span>
+                    <span>{isSplitLocked ? t("已定稿鎖定", "Locked") : t("定稿鎖定", "Lock Shot")}</span>
                   </button>
                 </div>
               </div>
@@ -1559,7 +1713,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               <div className="space-y-2.5 rounded-sm border border-stroke bg-obsidian/80 p-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-400">秒數</span>
+                    <span className="text-[10px] text-zinc-400">{t("秒數", "Duration (s)")}</span>
                     <input
                       type="number"
                       step="0.5"
@@ -1576,7 +1730,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-400">景別</span>
+                    <span className="text-[10px] text-zinc-400">{t("景別", "Shot Size")}</span>
                     <input
                       value={splitDraft.shotSize ?? ""}
                       onChange={(e) => {
@@ -1587,7 +1741,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-400">運鏡封口</span>
+                    <span className="text-[10px] text-zinc-400">
+                      {t("運鏡封口", "Camera Move & Settle")}
+                    </span>
                     <input
                       value={splitDraft.cameraMoveSummary ?? ""}
                       onChange={(e) => {
@@ -1610,6 +1766,8 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     shotSize: splitDraft.shotSize ?? activeSplitShot.shotSize,
                     controlTags: splitDraft.controlTags ?? activeSplitShot.controlTags,
                   });
+                  const camFeeling = getCamFeeling(camInfo.preset);
+                  const camMove = getCamMovePrompt(camInfo.preset);
                   return (
                     <div className="grid grid-cols-1 sm:grid-cols-[200px_minmax(0,1fr)] gap-2.5 rounded-sm border border-gold-border/60 bg-panel/70 p-2.5 items-center">
                       <CameraMotionPreview motionType={camInfo.motionType} active compact />
@@ -1619,22 +1777,23 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                             06·CAM
                           </span>
                           <span className="font-bold text-ink">
-                            {camInfo.preset?.name || camInfo.motionType}
+                            {getCamName(camInfo.preset, camInfo.motionType)}
                           </span>
                           {camInfo.preset?.focalLengthHint && (
                             <span className="font-mono-tech text-[10px] text-gold-light">
-                              {camInfo.preset.focalLengthHint}
+                              {formatFocalLengthHint(camInfo.preset.focalLengthHint, isEn)}
                             </span>
                           )}
                         </div>
-                        {camInfo.preset?.feelingEffect && (
+                        {camFeeling && (
                           <div className="text-[10px] font-semibold text-gold-light">
-                            體感：{camInfo.preset.feelingEffect}
+                            {t("體感：", "Feel: ")}
+                            {camFeeling}
                           </div>
                         )}
-                        {camInfo.preset?.physicalMovePrompt && (
+                        {camMove && (
                           <div className="text-[10px] leading-relaxed text-zinc-300 line-clamp-2">
-                            {camInfo.preset.physicalMovePrompt}
+                            {camMove}
                           </div>
                         )}
                       </div>
@@ -1664,7 +1823,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
                 {(splitDraft.controlTags ?? activeSplitShot.controlTags ?? []).length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] text-zinc-500">控場標籤：</span>
+                    <span className="text-[10px] text-zinc-500">
+                      {t("控場標籤：", "Control tags: ")}
+                    </span>
                     {(splitDraft.controlTags ?? activeSplitShot.controlTags ?? []).map(
                       (tag, ti) => (
                         <span
@@ -1679,7 +1840,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 )}
 
                 <label className="block space-y-1">
-                  <span className="text-[10px] text-zinc-400">首幀構圖與站位</span>
+                  <span className="text-[10px] text-zinc-400">
+                    {t("首幀構圖與站位", "Opening Frame & Blocking")}
+                  </span>
                   <textarea
                     rows={2}
                     value={splitDraft.openingFrame ?? ""}
@@ -1692,7 +1855,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[10px] text-zinc-400">物理動作與肉眼可見微表情</span>
+                  <span className="text-[10px] text-zinc-400">
+                    {t(
+                      "物理動作與肉眼可見微表情",
+                      "Physical Action & Visible Micro-Expressions"
+                    )}
+                  </span>
                   <textarea
                     rows={3}
                     value={splitDraft.mainAction ?? ""}
@@ -1705,7 +1873,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[10px] text-zinc-400">終態（對齊下鏡首幀）</span>
+                  <span className="text-[10px] text-zinc-400">
+                    {t("終態（對齊下鏡首幀）", "End State (match next opening frame)")}
+                  </span>
                   <input
                     value={splitDraft.endState ?? ""}
                     onChange={(e) => {
@@ -1718,7 +1888,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-400">聲景與擬音提示</span>
+                    <span className="text-[10px] text-zinc-400">
+                      {t("聲景與擬音提示", "Ambience & Foley Hint")}
+                    </span>
                     <input
                       value={splitDraft.soundHint ?? ""}
                       onChange={(e) => {
@@ -1729,7 +1901,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-400">轉場落點</span>
+                    <span className="text-[10px] text-zinc-400">
+                      {t("轉場落點", "Transition Out")}
+                    </span>
                     <input
                       value={splitDraft.transitionNote ?? ""}
                       onChange={(e) => {
@@ -1744,7 +1918,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="space-y-1">
                     <span className="text-[10px] text-zinc-400">
-                      資產代碼（逗號分隔，如 C01,S01,A01）
+                      {t(
+                        "資產代碼（逗號分隔，如 C01,S01,A01）",
+                        "Asset Codes (comma-separated, e.g. C01,S01,A01)"
+                      )}
                     </span>
                     <input
                       value={(splitDraft.assetCodes ?? []).join(",")}
@@ -1763,7 +1940,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   </label>
                   <label className="space-y-1">
                     <span className="text-[10px] text-zinc-400">
-                      本鏡專屬爆發光色（時態隔離，選填）
+                      {t(
+                        "本鏡專屬爆發光色（時態隔離，選填）",
+                        "Shot Burst Lighting (temporal isolation, optional)"
+                      )}
                     </span>
                     <input
                       value={splitDraft.lightingBurst ?? ""}
@@ -1771,7 +1951,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         setSplitDraft({ ...splitDraft, lightingBurst: e.target.value });
                         setSplitDirty(true);
                       }}
-                      placeholder="僅本鏡啟用，不污染第 0 秒母色卡"
+                      placeholder={t(
+                        "僅本鏡啟用，不污染第 0 秒母色卡",
+                        "Applies only to this shot; keeps 0s base palette clean"
+                      )}
                       className="w-full rounded-sm border border-stroke bg-panel px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                     />
                   </label>
@@ -1785,17 +1968,22 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       className="inline-flex items-center gap-1 chamfer-sm border border-signal bg-signal/10 px-2.5 py-1.5 text-[11px] text-signal-bright hover:bg-signal hover:text-white transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      刪除此鏡
+                      {t("刪除此鏡", "Delete Shot")}
                     </button>
                   ) : (
                     <span className="text-[11px] text-gold">
-                      🔒 此鏡已鎖定，解鎖後方可刪除或交由 AI 修訂
+                      {t(
+                        "🔒 此鏡已鎖定，解鎖後方可刪除或交由 AI 修訂",
+                        "🔒 Locked — unlock before deleting or revising via AI"
+                      )}
                     </span>
                   )}
 
                   <div className="flex items-center gap-2">
                     {splitDirty && (
-                      <span className="text-[11px] text-gold">尚未儲存變更</span>
+                      <span className="text-[11px] text-gold">
+                        {t("尚未儲存變更", "Unsaved changes")}
+                      </span>
                     )}
                     <button
                       type="button"
@@ -1806,7 +1994,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       className="inline-flex items-center gap-1 chamfer-sm bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors"
                     >
                       <Save className="h-3.5 w-3.5" />
-                      {saving ? "儲存中..." : "儲存本鏡"}
+                      {saving ? t("儲存中...", "Saving...") : t("儲存本鏡", "Save Shot")}
                     </button>
                   </div>
                 </div>
@@ -1821,9 +2009,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       {d.voiceAssetCode ? (
                         <span className="font-mono-tech text-zinc-400"> ({d.voiceAssetCode})</span>
                       ) : null}
-                      「{d.line}」
+                      {t(`「${d.line}」`, ` "${d.line}"`)}
                       <span className="ml-1.5 font-mono-tech text-[10px] text-zinc-400">
-                        {d.charCount}字 · ~{d.estimatedSec}s · {d.mouthSync}
+                        {t(`${d.charCount}字`, `${d.charCount} chars`)} · ~{d.estimatedSec}s ·{" "}
+                        {d.mouthSync}
                       </span>
                     </div>
                   ))}
@@ -1847,7 +2036,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     {a.bindStatus === "bound_material"
                       ? ` ✓ (${a.renoiseMaterialId})`
                       : a.bindStatus === "missing_asset"
-                      ? " 缺料"
+                      ? t(" 缺料", " Missing")
                       : ""}
                   </span>
                 ))}
@@ -1874,30 +2063,37 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               <div className="chamfer-sm border border-gold-border bg-obsidian p-3 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-gold">
                   <span>
-                    <span className="font-mono-tech">{activeSplitShot.shotNumber}</span> 單鏡修訂點評（12 顆實戰戰術晶片）
+                    <span className="font-mono-tech">{activeSplitShot.shotNumber}</span>{" "}
+                    {t(
+                      "單鏡修訂點評（12 顆實戰戰術晶片）",
+                      "Revision Notes (12 Tactical Chips)"
+                    )}
                   </span>
                   {isSplitLocked && (
                     <span className="text-[10px] text-zinc-400">
-                      已鎖定（解鎖後方可點評派修）
+                      {t("已鎖定（解鎖後方可點評派修）", "Locked (unlock to add notes)")}
                     </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {STORYBOARD_TACTICAL_CHIPS.map((chip) => {
-                    const isApplied = splitComment.includes(chip.text);
+                    const chipLabel = isEn ? chip.labelEn : chip.label;
+                    const chipText = isEn ? chip.textEn : chip.text;
+                    const isApplied =
+                      splitComment.includes(chipText) || splitComment.includes(chip.text);
                     return (
                       <button
                         key={chip.id}
                         type="button"
                         disabled={isSplitLocked}
-                        onClick={() => appendChipToShot(activeSplitShot.shotId, chip.text)}
+                        onClick={() => appendChipToShot(activeSplitShot.shotId, chipText)}
                         className={`chamfer-sm border px-2.5 py-1 text-[10px] font-medium disabled:opacity-35 transition-colors ${
                           isApplied
                             ? "border-gold bg-gold text-obsidian font-semibold"
                             : "border-stroke bg-panel text-zinc-200 hover:border-gold hover:bg-gold hover:text-obsidian"
                         }`}
                       >
-                        + {chip.label}
+                        + {chipLabel}
                       </button>
                     );
                   })}
@@ -1911,8 +2107,14 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   }
                   placeholder={
                     isSplitLocked
-                      ? "此鏡已定稿鎖定，無法加入 AI 修訂點評"
-                      : "輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）..."
+                      ? t(
+                          "此鏡已定稿鎖定，無法加入 AI 修訂點評",
+                          "This shot is locked; unlock to add AI revision notes"
+                        )
+                      : t(
+                          "輸入修改意見（累積多鏡後於下方選 AI 編導引擎一次修訂）...",
+                          "Enter revision notes (batch across shots and dispatch below)..."
+                        )
                   }
                   className="w-full rounded-sm border border-stroke bg-panel p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none disabled:opacity-40"
                 />
@@ -1930,9 +2132,11 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         {isStale && (
           <div className="flex flex-wrap items-center justify-between gap-2 chamfer-sm border border-gold-border bg-gold/10 px-3 py-2 text-xs text-gold-light">
             <span>
-              上游劇本已更新至{" "}
+              {t("上游劇本已更新至 ", "Upstream script updated to ")}
               <strong className="font-mono-tech text-gold">v{meta.currentVersions.script}</strong>
-              （目前分鏡源自 <span className="font-mono-tech">v{meta.derivedFromVersions.storyboard}</span>）。
+              {t("（目前分鏡源自 ", " (current storyboard derived from ")}
+              <span className="font-mono-tech">v{meta.derivedFromVersions.storyboard}</span>
+              {t("）。", ").")}
             </span>
             <button
               onClick={() => {
@@ -1941,7 +2145,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               }}
               className="chamfer-sm bg-gold/20 border border-gold px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors"
             >
-              展開重建面板
+              {t("展開重建面板", "Open Rebuild Panel")}
             </button>
           </div>
         )}
@@ -1955,8 +2159,14 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
           >
             <span>
               {storyboard
-                ? `劇本來源與重新生成（目前分鏡 v${sbVer?.version} · ${storyboard.clips.length} 段 / ${storyboard.shots.length} 鏡 / ${totalSec}s）`
-                : "輸入劇本以執行「劇本轉分鏡」（可沿用 Stage 2 或直接貼劇本跳關）"}
+                ? t(
+                    `劇本來源與重新生成（目前分鏡 v${sbVer?.version} · ${storyboard.clips.length} 段 / ${storyboard.shots.length} 鏡 / ${totalSec}s）`,
+                    `Script Source & Rebuild (v${sbVer?.version} · ${storyboard.clips.length} clips / ${storyboard.shots.length} shots / ${totalSec}s)`
+                  )
+                : t(
+                    "輸入劇本以執行「劇本轉分鏡」（可沿用 Stage 2 或直接貼劇本跳關）",
+                    'Enter script to run "Script → Board" (use Stage 2 or paste directly)'
+                  )}
             </span>
             {genPanelOpen ? <ChevronUp className="h-4 w-4 text-zinc-400" /> : <ChevronDown className="h-4 w-4 text-zinc-400" />}
           </button>
@@ -1974,7 +2184,8 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    沿用劇本 {scriptVer ? `v${scriptVer.version}` : "(空)"}
+                    {t("沿用劇本 ", "Use Script ")}
+                    {scriptVer ? `v${scriptVer.version}` : t("(空)", "(empty)")}
                   </button>
                   <button
                     type="button"
@@ -1985,7 +2196,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    直接貼劇本
+                    {t("直接貼劇本", "Paste Script")}
                   </button>
                   <button
                     type="button"
@@ -1996,7 +2207,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    專案檔案
+                    {t("專案檔案", "Project File")}
                   </button>
                 </div>
 
@@ -2008,7 +2219,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       onChange={(e) => void handleLoadFile(e.target.value)}
                       className="flex-1 rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                     >
-                      <option value="">選擇劇本檔...</option>
+                      <option value="">{t("選擇劇本檔...", "Select script file...")}</option>
                       {scriptsFiles.map((f) => (
                         <option key={f.path} value={f.path}>
                           {f.label}
@@ -2024,7 +2235,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 readOnly={inputSource === "upstream"}
                 value={scriptInputText}
                 onChange={(e) => setInputDraft(ideaId, "storyboard", e.target.value)}
-                placeholder="貼上影視劇本內容後，在下方選擇 AI 編導引擎生成全部分鏡..."
+                placeholder={t(
+                  "貼上影視劇本內容後，在下方選擇 AI 編導引擎生成全部分鏡...",
+                  "Paste a shooting script, then pick an AI Director LLM below to generate the storyboard..."
+                )}
                 className="w-full rounded-sm border border-stroke bg-obsidian p-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
               />
               <div
@@ -2032,7 +2246,8 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   isOverHard ? "text-signal-bright font-semibold" : "text-zinc-400"
                 }`}
               >
-                {inputLen.toLocaleString()} / {IDEA_STAGE_CHAR_LIMITS.storyboard.hard.toLocaleString()} 字
+                {inputLen.toLocaleString()} / {IDEA_STAGE_CHAR_LIMITS.storyboard.hard.toLocaleString()}{" "}
+                {t("字", "chars")}
               </div>
             </div>
           )}
@@ -2061,7 +2276,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 className="flex w-full items-center justify-between gap-2 text-left"
               >
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="font-semibold text-gold">視覺聖經</span>
+                  <span className="font-semibold text-gold">
+                    {t("視覺聖經", "Style Bible")}
+                  </span>
                   <span className="border border-stroke bg-obsidian px-1.5 py-0.5 font-mono-tech text-[11px] text-ink">
                     {storyboard.styleBible.aspectRatio}
                   </span>
@@ -2077,23 +2294,31 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               {bibleOpen && (
                 <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-stroke pt-2.5 text-[11px] text-zinc-300">
                   <div>
-                    <span className="text-zinc-500">第 0 秒母色卡 (65/25/10)：</span>
+                    <span className="text-zinc-500">
+                      {t("第 0 秒母色卡 (65/25/10)：", "0s Base Palette (65/25/10): ")}
+                    </span>
                     {storyboard.styleBible.colorPalette.primary65} /{" "}
                     {storyboard.styleBible.colorPalette.secondary25} /{" "}
                     {storyboard.styleBible.colorPalette.baseAccent10}
                   </div>
                   <div>
-                    <span className="text-zinc-500">爆發色卡（僅限指定鏡）：</span>
+                    <span className="text-zinc-500">
+                      {t("爆發色卡（僅限指定鏡）：", "Burst Accents (per-shot only): ")}
+                    </span>
                     {storyboard.styleBible.colorPalette.burstAccents
                       .map((b) => `${b.shotId}:${b.colorDesc}`)
-                      .join("；") || "無"}
+                      .join(t("；", "; ")) || t("無", "None")}
                   </div>
                   <div>
-                    <span className="text-zinc-500">狀態單調軸：</span>
+                    <span className="text-zinc-500">
+                      {t("狀態單調軸：", "Monotonic State Axis: ")}
+                    </span>
                     {storyboard.styleBible.stateMonotonicAxis || "—"}
                   </div>
                   <div>
-                    <span className="text-zinc-500">聲景基線：</span>
+                    <span className="text-zinc-500">
+                      {t("聲景基線：", "Audio Baseline: ")}
+                    </span>
                     {storyboard.styleBible.audioBaseline || "—"}
                   </div>
                 </div>
@@ -2113,7 +2338,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   }`}
                 >
                   <Clapperboard className="h-3.5 w-3.5" />
-                  <span>文字分鏡精修</span>
+                  <span>{t("文字分鏡精修", "Text Storyboard")}</span>
                 </button>
                 <button
                   type="button"
@@ -2125,7 +2350,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   }`}
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
-                  <span>視覺首幀牆</span>
+                  <span>{t("視覺首幀牆", "Keyframe Wall")}</span>
                   <span
                     className={`px-1.5 py-0.2 font-mono-tech text-[10px] ${
                       workbenchMode === "keyframes"
@@ -2139,8 +2364,14 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
               </div>
               <span className="text-[11px] text-zinc-400">
                 {workbenchMode === "keyframes"
-                  ? "先看 8 種畫幅視覺首幀、確認構圖滿意再鋪上畫布生片（I2V）"
-                  : "逐鏡精修節奏與運鏡，或切換至「視覺首幀牆」批次生圖驗收"}
+                  ? t(
+                      "先看 8 種畫幅視覺首幀、確認構圖滿意再鋪上畫布生片（I2V）",
+                      "Preview 8 aspect ratios and approve frames before placing on canvas (I2V)"
+                    )
+                  : t(
+                      "逐鏡精修節奏與運鏡，或切換至「視覺首幀牆」批次生圖驗收",
+                      'Refine pacing and camera per shot, or switch to "Keyframe Wall" to batch render'
+                    )}
               </span>
             </div>
 
@@ -2154,14 +2385,17 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2 chamfer-card border border-stroke bg-panel px-3.5 py-2.5 text-xs">
                   <span className="text-[11px] text-zinc-400">
-                    首幀定稿後可直接鋪上畫布生片，或前往下一步生成正式提示詞。
+                    {t(
+                      "首幀定稿後可直接鋪上畫布生片，或前往下一步生成正式提示詞。",
+                      "Once keyframes are locked, place them on canvas or proceed to compile prompts."
+                    )}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveStage("prompts")}
                     className="inline-flex items-center gap-1.5 chamfer-sm bg-gold px-3.5 py-2 text-xs font-bold text-obsidian hover:bg-gold-light gold-border-glow transition-colors"
                   >
-                    <span>前往「完整提示詞」</span>
+                    <span>{t("前往「完整提示詞」", "Go to Final Prompts")}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -2180,7 +2414,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       : "border-stroke bg-obsidian text-zinc-400 hover:border-gold-border hover:text-zinc-200"
                   }`}
                 >
-                  全部 ({storyboard.shots.length}鏡 · {totalSec}s)
+                  {t(
+                    `全部 (${storyboard.shots.length}鏡 · ${totalSec}s)`,
+                    `All (${storyboard.shots.length} shots · ${totalSec}s)`
+                  )}
                 </button>
                 {storyboard.clips.map((c) => (
                   <button
@@ -2204,11 +2441,24 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                   onChange={(e) => setFilter(e.target.value as typeof filter)}
                   className="rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-[11px] text-zinc-200 focus:border-gold focus:outline-none"
                 >
-                  <option value="all">全部鏡次 ({storyboard.shots.length})</option>
-                  <option value="commented">待送點評 ({commentedCount})</option>
-                  <option value="unlocked">未鎖定 ({storyboard.shots.length - lockedCount})</option>
-                  <option value="locked">已鎖定 🔒 ({lockedCount})</option>
-                  <option value="risk">有提醒／缺料 ({riskCount})</option>
+                  <option value="all">
+                    {t(`全部鏡次 (${storyboard.shots.length})`, `All Shots (${storyboard.shots.length})`)}
+                  </option>
+                  <option value="commented">
+                    {t(`待送點評 (${commentedCount})`, `With Notes (${commentedCount})`)}
+                  </option>
+                  <option value="unlocked">
+                    {t(
+                      `未鎖定 (${storyboard.shots.length - lockedCount})`,
+                      `Unlocked (${storyboard.shots.length - lockedCount})`
+                    )}
+                  </option>
+                  <option value="locked">
+                    {t(`已鎖定 🔒 (${lockedCount})`, `Locked 🔒 (${lockedCount})`)}
+                  </option>
+                  <option value="risk">
+                    {t(`有提醒／缺料 (${riskCount})`, `Alerts / Missing (${riskCount})`)}
+                  </option>
                 </select>
 
                 {/* 三態檢視模式切換：總覽清單 / 單鏡切卡 / 桌機 36/64 分欄精修 */}
@@ -2222,7 +2472,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    總覽清單
+                    {t("總覽清單", "List")}
                   </button>
                   <button
                     type="button"
@@ -2233,7 +2483,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         : "text-zinc-400 hover:text-ink"
                     }`}
                   >
-                    單鏡切卡
+                    {t("單鏡切卡", "Triage")}
                   </button>
                   <button
                     type="button"
@@ -2245,7 +2495,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     }`}
                   >
                     <PanelLeft className="h-3 w-3" />
-                    分欄精修 (36/64)
+                    {t("分欄精修 (36/64)", "Split View (36/64)")}
                   </button>
                 </div>
 
@@ -2256,7 +2506,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-panel px-2.5 py-1 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold transition-colors"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
-                    對照劇本
+                    {t("對照劇本", "Script Ref")}
                   </button>
                 )}
               </div>
@@ -2264,7 +2514,9 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
 
             {scriptDrawerOpen && storyboardViewMode !== "split" && (
               <div className="chamfer-sm border border-stroke bg-obsidian p-3 max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-zinc-300">
-                {storyboard.inputScriptText || scriptVer?.data.outputText || "（無劇本原文）"}
+                {storyboard.inputScriptText ||
+                  scriptVer?.data.outputText ||
+                  t("（無劇本原文）", "(No source script)")}
               </div>
             )}
 
@@ -2274,7 +2526,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             ) : storyboardViewMode === "triage" ? (
               filteredShots.length === 0 ? (
                 <div className="chamfer-card border border-dashed border-stroke py-8 text-center text-xs text-zinc-500">
-                  此篩選條件下無鏡次。
+                  {t("此篩選條件下無鏡次。", "No shots match the current filter.")}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -2286,11 +2538,13 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-3 py-1.5 text-zinc-200 hover:border-gold-border hover:text-gold disabled:opacity-30"
                     >
                       <ChevronLeft className="h-4 w-4" />
-                      上一鏡
+                      {t("上一鏡", "Prev")}
                     </button>
                     <span className="font-mono-tech font-semibold text-gold">
-                      {filteredShots[Math.min(triageIdx, filteredShots.length - 1)]?.shotNumber}（
-                      {Math.min(triageIdx, filteredShots.length - 1) + 1} / {filteredShots.length}）
+                      {filteredShots[Math.min(triageIdx, filteredShots.length - 1)]?.shotNumber}
+                      {t("（", " (")}
+                      {Math.min(triageIdx, filteredShots.length - 1) + 1} / {filteredShots.length}
+                      {t("）", ")")}
                     </span>
                     <button
                       type="button"
@@ -2300,7 +2554,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                       }
                       className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-3 py-1.5 text-zinc-200 hover:border-gold-border hover:text-gold disabled:opacity-30"
                     >
-                      下一鏡
+                      {t("下一鏡", "Next")}
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
@@ -2332,8 +2586,12 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                             </span>
                             <span className="font-semibold text-ink">{clip.title}</span>
                             <span className="font-mono-tech text-[11px] text-zinc-400">
-                              {clip.targetDurationSec}s · {clipShotsAll.length} 鏡 ·{" "}
-                              {clip.generationMode}
+                              {clip.targetDurationSec}s ·{" "}
+                              {t(
+                                `${clipShotsAll.length} 鏡`,
+                                `${clipShotsAll.length} shot${clipShotsAll.length !== 1 ? "s" : ""}`
+                              )}{" "}
+                              · {clip.generationMode}
                             </span>
                           </div>
 
@@ -2347,7 +2605,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                               }
                               className="rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-[11px] text-zinc-200 focus:border-gold focus:outline-none"
                             >
-                              <option value="renoise">Renoise 積分</option>
+                              <option value="renoise">{t("Renoise 積分", "Renoise Credits")}</option>
                               <option value="venice">Venice USD</option>
                             </select>
 
@@ -2362,7 +2620,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                             >
                               {ENGINE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
-                                  {opt.label}
+                                  {isEn ? opt.labelEn : opt.label}
                                 </option>
                               ))}
                             </select>
@@ -2375,7 +2633,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                                 className="inline-flex items-center gap-1 chamfer-sm border border-signal/80 bg-signal/15 px-2 py-1 text-[11px] text-signal-bright hover:bg-signal hover:text-white disabled:opacity-40 transition-colors"
                               >
                                 <Trash2 className="h-3 w-3" />
-                                移除空段
+                                {t("移除空段", "Remove Empty")}
                               </button>
                             )}
 
@@ -2385,7 +2643,7 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                               className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 text-[11px] text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
                             >
                               <Plus className="h-3 w-3" />
-                              加鏡
+                              {t("加鏡", "Add Shot")}
                             </button>
                           </div>
                         </div>
@@ -2393,8 +2651,14 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                         {clipShots.length === 0 ? (
                           <div className="chamfer-sm border border-dashed border-stroke py-4 text-center text-[11px] text-zinc-500">
                             {isEmptyClip
-                              ? "此分段目前沒有鏡次（可點上方「移除空段」清理或點「+ 加鏡」補入）。"
-                              : "此分段在目前篩選條件下無鏡次。"}
+                              ? t(
+                                  "此分段目前沒有鏡次（可點上方「移除空段」清理或點「+ 加鏡」補入）。",
+                                  'This clip is empty (click "Remove Empty" above or "+ Add Shot" to add one).'
+                                )
+                              : t(
+                                  "此分段在目前篩選條件下無鏡次。",
+                                  "No shots in this clip match the current filter."
+                                )}
                           </div>
                         ) : (
                           <div className="space-y-2">{clipShots.map(renderShotCard)}</div>
@@ -2409,9 +2673,21 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
             <div className="chamfer-card border border-stroke bg-panel p-3.5 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-gold">
-                  全域修改意見（會與已填的{" "}
-                  <span className="font-mono-tech">{commentedCount}</span> 則單鏡點評一併送給 AI
-                  編導引擎；已鎖定 <span className="font-mono-tech">{lockedCount}</span> 鏡絕不誤改）
+                  {isEn ? (
+                    <>
+                      Global Revision Notes (sent with{" "}
+                      <span className="font-mono-tech">{commentedCount}</span> shot note
+                      {commentedCount !== 1 ? "s" : ""} to AI Director;{" "}
+                      <span className="font-mono-tech">{lockedCount}</span> locked shot
+                      {lockedCount !== 1 ? "s" : ""} protected)
+                    </>
+                  ) : (
+                    <>
+                      全域修改意見（會與已填的{" "}
+                      <span className="font-mono-tech">{commentedCount}</span> 則單鏡點評一併送給 AI
+                      編導引擎；已鎖定 <span className="font-mono-tech">{lockedCount}</span> 鏡絕不誤改）
+                    </>
+                  )}
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
                   <input
@@ -2420,7 +2696,10 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                     onChange={(e) => setAllowAdjacent(e.target.checked)}
                     className="accent-gold"
                   />
-                  允許對未鎖定相鄰鏡提出連動建議
+                  {t(
+                    "允許對未鎖定相鄰鏡提出連動建議",
+                    "Allow continuity suggestions on adjacent unlocked shots"
+                  )}
                 </label>
               </div>
 
@@ -2428,22 +2707,36 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
                 rows={2}
                 value={globalComment}
                 onChange={(e) => setGlobalComment(ideaId, e.target.value)}
-                placeholder="例如：整體節奏再壓緊 20%，暗場尾聲加強壓抑感（或僅留空，直接用上方單鏡點評）..."
+                placeholder={t(
+                  "例如：整體節奏再壓緊 20%，暗場尾聲加強壓抑感（或僅留空，直接用上方單鏡點評）...",
+                  "e.g., Tighten overall pacing by 20% and heighten tension in the finale (or leave blank to send shot notes only)..."
+                )}
                 className="w-full rounded-sm border border-stroke bg-obsidian p-2.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stroke pt-2.5">
                 <span className="text-[11px] text-zinc-400">
                   {hasAnyCritique
-                    ? "下方派工鈕將依據點評請 AI 編導引擎擬定修訂提案。"
-                    : "確認全部分鏡無誤後，可直接進入下一步生成正式提示詞！"}
+                    ? t(
+                        "下方派工鈕將依據點評請 AI 編導引擎擬定修訂提案。",
+                        "Dispatch below to have the AI Director draft a revision proposal."
+                      )
+                    : t(
+                        "確認全部分鏡無誤後，可直接進入下一步生成正式提示詞！",
+                        "Once all shots look good, proceed to compile final prompts!"
+                      )}
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveStage("prompts")}
                   className="inline-flex items-center gap-1.5 chamfer-sm bg-gold px-3.5 py-2 text-xs font-bold text-obsidian hover:bg-gold-light gold-border-glow transition-colors"
                 >
-                  <span>確認全部分鏡無誤 → 前往「完整提示詞」</span>
+                  <span>
+                    {t(
+                      "確認全部分鏡無誤 → 前往「完整提示詞」",
+                      "Approve Storyboard → Final Prompts"
+                    )}
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -2460,8 +2753,11 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         stage="storyboard"
         primaryLabel={
           !storyboard || (genPanelOpen && !hasAnyCritique)
-            ? "劇本轉分鏡"
-            : `依點評修訂分鏡 (${commentedCount > 0 ? `${commentedCount}鏡` : "全域"})`
+            ? t("劇本轉分鏡", "Script → Board")
+            : t(
+                `依點評修訂分鏡 (${commentedCount > 0 ? `${commentedCount}鏡` : "全域"})`,
+                `Revise Board (${commentedCount > 0 ? `${commentedCount} shot${commentedCount > 1 ? "s" : ""}` : "Global"})`
+              )
         }
         disabled={
           !storyboard || (genPanelOpen && !hasAnyCritique)
@@ -2471,14 +2767,22 @@ export function StoryboardWorkbench({ projectId }: StoryboardWorkbenchProps) {
         disabledHint={
           !storyboard
             ? isOverHard
-              ? "超過 15,000 字硬上限"
-              : "請先輸入劇本"
+              ? t("超過 15,000 字硬上限", "Over 15,000 char hard limit")
+              : t("請先輸入劇本", "Enter script first")
             : !hasAnyCritique
-            ? "請先對任一鏡或全域填寫修改意見"
+            ? t(
+                "請先對任一鏡或全域填寫修改意見",
+                "Add a shot note or global revision note first"
+              )
             : undefined
         }
         summaryText={
-          storyboard ? `鎖定保護 ${lockedCount} 鏡 · 待送點評 ${commentedCount} 鏡` : undefined
+          storyboard
+            ? t(
+                `鎖定保護 ${lockedCount} 鏡 · 待送點評 ${commentedCount} 鏡`,
+                `Locked: ${lockedCount} · Pending notes: ${commentedCount}`
+              )
+            : undefined
         }
         onDispatch={handleDispatch}
       />

@@ -329,14 +329,22 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       const renoiseAuthMsg = params.get("msg");
 
       if (renoiseAuthResult) {
+        const en = get().uiLang === "en";
         if (renoiseAuthResult === "ok") {
-          get().pushToast("success", "已成功連結 Renoise 官方帳號！正在驗證帳號與積分狀態...");
+          get().pushToast(
+            "success",
+            en
+              ? "Connected to Renoise! Verifying account and credit balance..."
+              : "已成功連結 Renoise 官方帳號！正在驗證帳號與積分狀態..."
+          );
           set({ platformsModalOpen: true, platformsModalTab: "renoise" });
           void get().refreshRenoiseStatus(true);
         } else {
           get().pushToast(
             "error",
-            `Renoise 授權未完成：${renoiseAuthMsg || "請重新點選「平台餘額」進行 Renoise 授權"}`
+            en
+              ? `Renoise authorization incomplete: ${renoiseAuthMsg || 'Open "Balances" to authorize Renoise again'}`
+              : `Renoise 授權未完成：${renoiseAuthMsg || "請重新點選「平台餘額」進行 Renoise 授權"}`
           );
           set({ platformsModalOpen: true, platformsModalTab: "renoise" });
         }
@@ -349,7 +357,9 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
           : projectsRes.projects[0]?.projectId;
 
       if (!targetId) {
-        const created = await api.createProject("預設影音創作專案");
+        const created = await api.createProject(
+          get().uiLang === "en" ? "Default Film Project" : "預設影音創作專案"
+        );
         targetId = created.project.projectId;
         const refreshed = await api.listProjects();
         set({ projects: refreshed.projects });
@@ -360,9 +370,12 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         set({ approvalModalOpen: true });
       }
     } catch (err) {
+      const en = get().uiLang === "en";
       get().pushToast(
         "error",
-        `初始化連線失敗：${err instanceof Error ? err.message : String(err)}`
+        en
+          ? `Initialization failed: ${err instanceof Error ? err.message : String(err)}`
+          : `初始化連線失敗：${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
       set({ loading: false });
@@ -416,6 +429,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         }
       }
 
+      const en = get().uiLang === "en";
       set({
         projectMeta: state.project,
         episodes: state.episodes ?? [],
@@ -429,12 +443,17 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         analyses: state.analyses,
         manifest: state.manifest,
         activeStyle: state.activeStyle ?? null,
-        lastSyncNotice: `已同步 v${canvas.revision}（${canvas.updatedBy}）`,
+        lastSyncNotice: en
+          ? `Synced v${canvas.revision} (${canvas.updatedBy})`
+          : `已同步 v${canvas.revision}（${canvas.updatedBy}）`,
       });
     } catch (err) {
+      const en = get().uiLang === "en";
       get().pushToast(
         "error",
-        `刷新專案失敗：${err instanceof Error ? err.message : String(err)}`
+        en
+          ? `Failed to refresh project: ${err instanceof Error ? err.message : String(err)}`
+          : `刷新專案失敗：${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
       if (!silent) set({ loading: false });
@@ -447,7 +466,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       const list = await api.listProjects();
       set({ projects: list.projects });
       await get().selectProject(created.project.projectId, DEFAULT_EPISODE_ID);
-      get().pushToast("success", `已建立專案「${name}」（四層目錄就緒）`);
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "success",
+        en
+          ? `Created project "${name}" (4-tier folders ready)`
+          : `已建立專案「${name}」（四層目錄就緒）`
+      );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -461,9 +486,12 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       set({ episodes: res.episodes });
       await get().refreshProjectsList();
       await get().selectEpisode(res.episode.episodeId);
+      const en = get().uiLang === "en";
       get().pushToast(
         "success",
-        `已建立集數子集「${res.episode.name}」並切換至獨立畫布！`
+        en
+          ? `Created episode "${res.episode.name}" and switched to its canvas!`
+          : `已建立集數子集「${res.episode.name}」並切換至獨立畫布！`
       );
       return res.episode;
     } catch (err) {
@@ -478,7 +506,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       const res = await api.renameEpisode(projectId, episodeId, name);
       set({ episodes: res.episodes });
-      get().pushToast("success", `已將集數重新命名為「${res.episode.name}」`);
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "success",
+        en
+          ? `Renamed episode to "${res.episode.name}"`
+          : `已將集數重新命名為「${res.episode.name}」`
+      );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -494,7 +528,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       if (get().currentEpisodeId === episodeId) {
         await get().selectEpisode(DEFAULT_EPISODE_ID);
       }
-      get().pushToast("info", "已刪除該集數子畫布（專案共享資產保持不變）");
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "info",
+        en
+          ? "Episode canvas deleted (shared project assets preserved)"
+          : "已刪除該集數子畫布（專案共享資產保持不變）"
+      );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -506,11 +546,18 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       const activeStyle = await api.updateProjectStyle(projectId, patch);
       set({ activeStyle });
-      const lookName = activeStyle.activeFilmLook?.name || "未鎖定影調";
+      const en = get().uiLang === "en";
+      const lookName = en
+        ? activeStyle.activeFilmLook?.enName ||
+          activeStyle.activeFilmLook?.name ||
+          "No look locked"
+        : activeStyle.activeFilmLook?.name || "未鎖定影調";
       const camCount = activeStyle.activeCameraStyles.length;
       get().pushToast(
         "success",
-        `已鎖定導演風格：${lookName}${camCount > 0 ? ` ＋ ${camCount} 種運鏡` : ""}（AI 編導引擎下一步將自動參照）`
+        en
+          ? `Locked style: ${lookName}${camCount > 0 ? ` + ${camCount} camera move(s)` : ""} (auto-applied to next AI step)`
+          : `已鎖定導演風格：${lookName}${camCount > 0 ? ` ＋ ${camCount} 種運鏡` : ""}（AI 編導引擎下一步將自動參照）`
       );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
@@ -523,7 +570,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       const res = await api.saveCustomFilmLook(projectId, look);
       set({ activeStyle: res.context });
-      get().pushToast("success", `已儲存並鎖定自訂電影風格「${res.look.name}」`);
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "success",
+        en
+          ? `Saved & locked custom look "${res.look.enName || res.look.name}"`
+          : `已儲存並鎖定自訂電影風格「${res.look.name}」`
+      );
       return res.look;
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
@@ -537,7 +590,11 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       const activeStyle = await api.deleteCustomFilmLook(projectId, lookId);
       set({ activeStyle });
-      get().pushToast("info", "已刪除自訂電影風格");
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "info",
+        en ? "Deleted custom film look" : "已刪除自訂電影風格"
+      );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -553,7 +610,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         nodes: res.canvas.nodes,
         edges: res.canvas.edges,
       });
-      get().pushToast("success", "已將目前鎖定的電影風格與鏡頭基準鋪上本集畫布！");
+      const en = get().uiLang === "en";
+      get().pushToast(
+        "success",
+        en
+          ? "Added locked film look & camera baseline cards to this episode canvas!"
+          : "已將目前鎖定的電影風格與鏡頭基準鋪上本集畫布！"
+      );
     } catch (err) {
       get().pushToast("error", err instanceof Error ? err.message : String(err));
     }
@@ -576,9 +639,12 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+        const en = get().uiLang === "en";
         pushToast(
           "warn",
-          "偵測到外部 Agent 已更新畫布（樂觀鎖衝突），已為您重新載入最新版本！"
+          en
+            ? "External agent updated the canvas (revision conflict) — reloaded latest version!"
+            : "偵測到外部 Agent 已更新畫布（樂觀鎖衝突），已為您重新載入最新版本！"
         );
         await refreshProject(currentProjectId, true, currentEpisodeId);
         return false;

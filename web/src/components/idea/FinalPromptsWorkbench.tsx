@@ -14,6 +14,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api, ApiError } from "../../api";
+import { useI18n } from "../../i18n";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
 import { AgentDispatchDock } from "./AgentDispatchDock";
@@ -37,6 +38,7 @@ export function FinalPromptsWorkbench({
     trackRun,
   } = useIdeaStore();
   const pushToast = useStudioStore((s) => s.pushToast);
+  const { t, isEn } = useI18n();
 
   const meta = bundle?.meta;
   const ideaId = meta?.ideaId || "";
@@ -71,7 +73,10 @@ export function FinalPromptsWorkbench({
       trackRun(res.run);
       pushToast(
         "info",
-        `已派給 ${engine.toUpperCase()} 按 Clip 逐條獨立編譯完整提示詞（物理零雙重載入）！`
+        t(
+          `已派給 ${engine.toUpperCase()} 按 Clip 逐條獨立編譯完整提示詞（物理零雙重載入）！`,
+          `Dispatched to ${engine.toUpperCase()} to compile final prompts per clip (zero double-loading)!`
+        )
       );
     } catch (err) {
       if (err instanceof ApiError && err.code === "RUN_IN_PROGRESS") {
@@ -79,7 +84,13 @@ export function FinalPromptsWorkbench({
         if (activeId) {
           const existing = await api.getIdeaRun(projectId, ideaId, activeId);
           trackRun(existing.run);
-          pushToast("info", "已自動接管進行中的提示詞編譯進度！");
+          pushToast(
+            "info",
+            t(
+              "已自動接管進行中的提示詞編譯進度！",
+              "Re-attached to the in-progress prompt compilation run!"
+            )
+          );
           return;
         }
       }
@@ -100,7 +111,13 @@ export function FinalPromptsWorkbench({
         targetPlatformOverride: platformOverride,
       });
       trackRun(res.run);
-      pushToast("info", `已派給 ${selectedEngine.toUpperCase()} 單段重編 ${clipId}（保留其餘已成功段）`);
+      pushToast(
+        "info",
+        t(
+          `已派給 ${selectedEngine.toUpperCase()} 單段重編 ${clipId}（保留其餘已成功段）`,
+          `Dispatched ${selectedEngine.toUpperCase()} to recompile ${clipId} (keeping other clips intact)`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -117,7 +134,13 @@ export function FinalPromptsWorkbench({
         targetPlatform,
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `0-Token 重綁成功！已切換 ${clip.clipId} 至 ${targetPlatform} 並保留舊版歷史。`);
+      pushToast(
+        "success",
+        t(
+          `0-Token 重綁成功！已切換 ${clip.clipId} 至 ${targetPlatform} 並保留舊版歷史。`,
+          `0-token rebind succeeded! Switched ${clip.clipId} to ${targetPlatform} (previous version preserved).`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -132,10 +155,19 @@ export function FinalPromptsWorkbench({
         expectedIdeaRevision: meta.revision,
         clipId: clip.clipId,
         warningCodes: clip.softWarnings.map((w) => w.code),
-        note: "導演審核確認符合劇情設計，放行。",
+        note: t(
+          "導演審核確認符合劇情設計，放行。",
+          "Director reviewed and approved to proceed."
+        ),
       });
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已記錄導演覆核放行（${clip.clipId}）`);
+      pushToast(
+        "success",
+        t(
+          `已記錄導演覆核放行（${clip.clipId}）`,
+          `Director override approved (${clip.clipId})`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -152,7 +184,13 @@ export function FinalPromptsWorkbench({
       });
       setEditingClipId(null);
       await refreshCurrentBundle(projectId);
-      pushToast("success", `已儲存 ${clipId} 手動微調並即時重跑靜態預檢！`);
+      pushToast(
+        "success",
+        t(
+          `已儲存 ${clipId} 手動微調並即時重跑靜態預檢！`,
+          `Saved manual edits for ${clipId} and re-ran static preflight!`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -164,11 +202,17 @@ export function FinalPromptsWorkbench({
     const bundleText = clips
       .map(
         (c) =>
-          `=== ${c.clipId}｜${c.title} (${c.durationSec}s · ${c.platform}/${c.engine} · ${c.presetId}) ===\n${c.compiledPrompt}`
+          `=== ${c.clipId}${t("｜", " | ")}${c.title} (${c.durationSec}s · ${c.platform}/${c.engine} · ${c.presetId}) ===\n${c.compiledPrompt}`
       )
       .join("\n\n");
     void navigator.clipboard.writeText(bundleText);
-    pushToast("success", `已複製全部 ${clips.length} 段原樣提示詞交接包！`);
+    pushToast(
+      "success",
+      t(
+        `已複製全部 ${clips.length} 段原樣提示詞交接包！`,
+        `Copied all ${clips.length} verbatim prompt${clips.length > 1 ? "s" : ""} to clipboard!`
+      )
+    );
   };
 
   return (
@@ -176,34 +220,53 @@ export function FinalPromptsWorkbench({
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
         {!sbVer && (
           <div className="chamfer-sm border border-gold-border bg-gold/10 p-4 text-xs text-gold-light">
-            請先在「03 劇本轉分鏡」完成分鏡確認，再回來點擊下方「完整提示詞」。
+            {t(
+              "請先在「03 劇本轉分鏡」完成分鏡確認，再回來點擊下方「完整提示詞」。",
+              'Complete storyboard approval in "03 Script → Board" first, then click "Compile Prompts" below.'
+            )}
           </div>
         )}
 
         {isStale && (
           <div className="chamfer-sm border border-gold-border bg-gold/10 px-3 py-2 text-xs text-gold-light">
-            上游分鏡已更新至{" "}
+            {t("上游分鏡已更新至 ", "Upstream storyboard updated to ")}
             <strong className="font-mono-tech text-gold">v{meta.currentVersions.storyboard}</strong>
-            （目前提示詞源自 <span className="font-mono-tech">v{meta.derivedFromVersions.prompts}</span>），建議點擊下方重新編譯（舊版自動留存歷史）。
+            {t("（目前提示詞源自 ", " (current prompts derived from ")}
+            <span className="font-mono-tech">v{meta.derivedFromVersions.prompts}</span>
+            {t(
+              "），建議點擊下方重新編譯（舊版自動留存歷史）。",
+              "). Recompile below when ready (previous versions are preserved)."
+            )}
           </div>
         )}
 
         {/* 頂部控管列：平台覆寫 + 三大零扣費出口 */}
         <div className="flex flex-wrap items-center justify-between gap-2 chamfer-sm border border-stroke bg-panel px-3 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-zinc-400">目標平台標籤：</span>
+            <span className="text-zinc-400">
+              {t("目標平台標籤：", "Target platform tags: ")}
+            </span>
             <select
               value={platformOverride}
               onChange={(e) => setPlatformOverride(e.target.value as "auto" | IdeaPlatform)}
               className="rounded-sm border border-stroke bg-obsidian px-2 py-1 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
             >
-              <option value="auto">依各 Clip 分鏡推薦（預設）</option>
-              <option value="renoise">統一 Renoise（@material:&lt;ID&gt;）</option>
-              <option value="venice">統一 Venice（图1 / @圖片1）</option>
+              <option value="auto">
+                {t("依各 Clip 分鏡推薦（預設）", "Use per-clip recommendation (default)")}
+              </option>
+              <option value="renoise">
+                {t("統一 Renoise（@material:<ID>）", "Force Renoise (@material:<ID>)")}
+              </option>
+              <option value="venice">
+                {t("統一 Venice（图1 / @圖片1）", "Force Venice (Wan/Seedance ref tags)")}
+              </option>
             </select>
             {promptsVer && (
               <span className="border border-gold-border bg-gold/15 px-2 py-0.5 font-mono-tech text-[11px] text-gold">
-                提示詞 v{promptsVer.version} · {clips.length} 段
+                {t(
+                  `提示詞 v${promptsVer.version} · ${clips.length} 段`,
+                  `Prompts v${promptsVer.version} · ${clips.length} clip${clips.length > 1 ? "s" : ""}`
+                )}
               </span>
             )}
           </div>
@@ -216,7 +279,7 @@ export function FinalPromptsWorkbench({
                 className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-zinc-200 hover:border-gold-border hover:text-ink transition-colors"
               >
                 <Copy className="h-3.5 w-3.5" />
-                複製整份交接包
+                {t("複製整份交接包", "Copy Full Bundle")}
               </button>
               <button
                 type="button"
@@ -224,7 +287,7 @@ export function FinalPromptsWorkbench({
                 className="inline-flex items-center gap-1.5 chamfer-sm bg-gold px-3.5 py-1.5 font-bold text-obsidian hover:bg-gold-light gold-border-glow transition-colors"
               >
                 <Layers className="h-3.5 w-3.5" />
-                一鍵展開至畫布（零扣費）
+                {t("一鍵展開至畫布（零扣費）", "Expand to Canvas (0 Cost)")}
               </button>
             </div>
           )}
@@ -233,8 +296,18 @@ export function FinalPromptsWorkbench({
         {/* 逐 Clip 原味鎖定卡片 */}
         {clips.length === 0 ? (
           <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-xs text-zinc-500">
-            確認分鏡無誤後，在下方選擇 <strong className="text-gold">AI 編導引擎</strong>{" "}
-            點擊「完整提示詞」。
+            {isEn ? (
+              <>
+                Once your storyboard looks good, pick an{" "}
+                <strong className="text-gold">AI Director LLM</strong> below and click
+                &ldquo;Compile Prompts&rdquo;.
+              </>
+            ) : (
+              <>
+                確認分鏡無誤後，在下方選擇 <strong className="text-gold">AI 編導引擎</strong>{" "}
+                點擊「完整提示詞」。
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
@@ -265,7 +338,8 @@ export function FinalPromptsWorkbench({
                       </span>
                       <span className="font-semibold text-ink">{clip.title}</span>
                       <span className="font-mono-tech text-[11px] text-zinc-400">
-                        {clip.durationSec}s · {clip.shotNumbers.join(",")} · {clip.charCount} 字
+                        {clip.durationSec}s · {clip.shotNumbers.join(",")} ·{" "}
+                        {t(`${clip.charCount} 字`, `${clip.charCount} chars`)}
                       </span>
                       <span className="bg-obsidian border border-stroke px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-200">
                         {clip.presetId}
@@ -281,7 +355,9 @@ export function FinalPromptsWorkbench({
                       ))}
                       <span className="inline-flex items-center gap-1 border border-gold-border/70 bg-panel-high px-1.5 py-0.5 text-[10px] text-ink">
                         <Lock className="h-2.5 w-2.5 text-gold" />
-                        {clip.manuallyEdited ? "手改原味鎖定" : "原味鎖定"}
+                        {clip.manuallyEdited
+                          ? t("手改原味鎖定", "Edited Verbatim Lock")
+                          : t("原味鎖定", "Verbatim Lock")}
                       </span>
                     </div>
 
@@ -290,12 +366,18 @@ export function FinalPromptsWorkbench({
                         type="button"
                         onClick={() => {
                           void navigator.clipboard.writeText(clip.compiledPrompt);
-                          pushToast("info", `已複製 ${clip.clipId} 原樣提示詞`);
+                          pushToast(
+                            "info",
+                            t(
+                              `已複製 ${clip.clipId} 原樣提示詞`,
+                              `Copied ${clip.clipId} verbatim prompt`
+                            )
+                          );
                         }}
                         className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 text-[11px] text-zinc-200 hover:border-gold-border hover:text-ink transition-colors"
                       >
                         <Copy className="h-3 w-3" />
-                        複製
+                        {t("複製", "Copy")}
                       </button>
 
                       <button
@@ -303,14 +385,20 @@ export function FinalPromptsWorkbench({
                         disabled={isBusy || clip.manuallyEdited}
                         title={
                           clip.manuallyEdited
-                            ? "已手動微調過，禁止 0-Token 重綁覆蓋手改內容"
-                            : `0-Token 確定性重綁素材或切換為 ${altPlatform}`
+                            ? t(
+                                "已手動微調過，禁止 0-Token 重綁覆蓋手改內容",
+                                "Manually edited; 0-token rebind is disabled to protect your edits"
+                              )
+                            : t(
+                                `0-Token 確定性重綁素材或切換為 ${altPlatform}`,
+                                `0-token deterministic rebind or switch to ${altPlatform}`
+                              )
                         }
                         onClick={() => void handleRebind(clip, altPlatform)}
                         className="inline-flex items-center gap-1 chamfer-sm border border-gold-border bg-gold/10 px-2 py-1 text-[11px] font-medium text-gold hover:bg-gold hover:text-obsidian disabled:opacity-35 transition-colors"
                       >
                         <Zap className="h-3 w-3" />
-                        0-Token 切 {altPlatform}
+                        {t(`0-Token 切 ${altPlatform}`, `0-Token → ${altPlatform}`)}
                       </button>
 
                       <button
@@ -320,7 +408,7 @@ export function FinalPromptsWorkbench({
                         className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 text-[11px] text-zinc-300 hover:border-gold-border hover:text-ink disabled:opacity-40 transition-colors"
                       >
                         <RefreshCw className="h-3 w-3" />
-                        單段重試
+                        {t("單段重試", "Retry Clip")}
                       </button>
 
                       <button
@@ -335,7 +423,7 @@ export function FinalPromptsWorkbench({
                         className="inline-flex items-center gap-1 chamfer-sm border border-stroke bg-obsidian px-2 py-1 text-[11px] text-zinc-300 hover:border-gold-border hover:text-gold transition-colors"
                       >
                         <Edit3 className="h-3 w-3" />
-                        微調
+                        {t("微調", "Edit")}
                       </button>
                     </div>
                   </div>
@@ -345,12 +433,17 @@ export function FinalPromptsWorkbench({
                     <div className="chamfer-sm border border-signal bg-signal/15 p-2.5 space-y-1 text-[11px] text-ink">
                       <div className="flex items-center gap-1.5 font-semibold text-signal-bright">
                         <AlertOctagon className="h-3.5 w-3.5" />
-                        硬阻擋（須先補料、0-Token 重綁或手動修正才可展開畫布）
+                        {t(
+                          "硬阻擋（須先補料、0-Token 重綁或手動修正才可展開畫布）",
+                          "Hard Blockers (bind assets, 0-token rebind, or edit before expanding to canvas)"
+                        )}
                       </div>
                       {clip.hardBlockers.map((hb, i) => (
                         <div key={i}>
                           • {hb.message}
-                          {hb.suggestedFix ? `（建議：${hb.suggestedFix}）` : ""}
+                          {hb.suggestedFix
+                            ? t(`（建議：${hb.suggestedFix}）`, ` (Suggestion: ${hb.suggestedFix})`)
+                            : ""}
                         </div>
                       ))}
                     </div>
@@ -362,7 +455,10 @@ export function FinalPromptsWorkbench({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-gold">
                           <AlertTriangle className="h-3.5 w-3.5" />
-                          軟提醒（{activeSoftWarnings.length} 項，絕不死鎖）
+                          {t(
+                            `軟提醒（${activeSoftWarnings.length} 項，絕不死鎖）`,
+                            `Soft Warnings (${activeSoftWarnings.length}, non-blocking)`
+                          )}
                         </span>
                         <button
                           type="button"
@@ -370,7 +466,8 @@ export function FinalPromptsWorkbench({
                           onClick={() => void handleOverrideSoftWarnings(clip)}
                           className="inline-flex items-center gap-1 chamfer-sm border border-gold bg-gold/20 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors"
                         >
-                          <ShieldCheck className="h-3.5 w-3.5" />✓ 導演覆核放行
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {t("✓ 導演覆核放行", "✓ Director Override")}
                         </button>
                       </div>
                       {activeSoftWarnings.map((sw, i) => (
@@ -382,11 +479,16 @@ export function FinalPromptsWorkbench({
                   {clip.hardBlockers.length === 0 && activeSoftWarnings.length === 0 && (
                     <div className="flex items-center gap-1.5 text-[11px] text-ink">
                       <CheckCircle2 className="h-3.5 w-3.5 text-gold" />
-                      <span className="text-gold font-semibold">預檢通過</span>
+                      <span className="text-gold font-semibold">
+                        {t("預檢通過", "Preflight Passed")}
+                      </span>
                       <span>
-                        0-Token 四大硬紀律檢查完成
+                        {t("0-Token 四大硬紀律檢查完成", "0-token 4-discipline checks completed")}
                         {clip.overriddenWarnings.length > 0
-                          ? `（含 ${clip.overriddenWarnings.length} 項導演覆核放行）`
+                          ? t(
+                              `（含 ${clip.overriddenWarnings.length} 項導演覆核放行）`,
+                              ` (${clip.overriddenWarnings.length} director override${clip.overriddenWarnings.length > 1 ? "s" : ""})`
+                            )
                           : ""}
                       </span>
                     </div>
@@ -407,7 +509,7 @@ export function FinalPromptsWorkbench({
                           onClick={() => setEditingClipId(null)}
                           className="chamfer-sm border border-stroke bg-obsidian px-3 py-1.5 text-xs text-zinc-300 hover:text-ink"
                         >
-                          取消
+                          {t("取消", "Cancel")}
                         </button>
                         <button
                           type="button"
@@ -416,7 +518,7 @@ export function FinalPromptsWorkbench({
                           className="inline-flex items-center gap-1 chamfer-sm bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light transition-colors"
                         >
                           <Save className="h-3.5 w-3.5" />
-                          儲存並重跑靜態預檢
+                          {t("儲存並重跑靜態預檢", "Save & Re-run Preflight")}
                         </button>
                       </div>
                     </div>
@@ -441,7 +543,8 @@ export function FinalPromptsWorkbench({
                     </div>
                     {clip.agentSelfCheckSummary && (
                       <span className="text-[10px] text-zinc-400">
-                        自檢：{clip.agentSelfCheckSummary}
+                        {t("自檢：", "Self-check: ")}
+                        {clip.agentSelfCheckSummary}
                       </span>
                     )}
                   </div>
@@ -456,11 +559,18 @@ export function FinalPromptsWorkbench({
         projectId={projectId}
         ideaId={ideaId}
         stage="prompts"
-        primaryLabel="完整提示詞"
+        primaryLabel={t("完整提示詞", "Compile Prompts")}
         disabled={!sbVer}
-        disabledHint={!sbVer ? "請先完成 Stage 3 分鏡" : undefined}
+        disabledHint={
+          !sbVer ? t("請先完成 Stage 3 分鏡", "Complete Stage 3 storyboard first") : undefined
+        }
         summaryText={
-          sbVer ? `按 ${sbVer.data.clips.length} 條 Clip 獨立編譯（零雙重載入）` : undefined
+          sbVer
+            ? t(
+                `按 ${sbVer.data.clips.length} 條 Clip 獨立編譯（零雙重載入）`,
+                `Compile ${sbVer.data.clips.length} clip${sbVer.data.clips.length > 1 ? "s" : ""} independently (no double-load)`
+              )
+            : undefined
         }
         onDispatch={handleDispatch}
       />

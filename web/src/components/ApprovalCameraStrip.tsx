@@ -1,7 +1,7 @@
 import React from "react";
 import { Video, ChevronDown, ChevronUp } from "lucide-react";
 import type { CanvasNode } from "@studio/shared";
-import { useI18n } from "../i18n";
+import { formatFocalLengthHint, pickUiText, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { CameraMotionPreview } from "./CameraMotionPreview";
 
@@ -14,7 +14,7 @@ interface ApprovalCameraStripProps {
  * 沿畫布連線找出 video_gen ← prompt ← camera_motion，讓無實拍經驗者也能點開看 60fps 動態示意再核准扣費
  */
 export function ApprovalCameraStrip({ nodeId }: ApprovalCameraStripProps) {
-  const { t, lang } = useI18n();
+  const { t, isEn } = useI18n();
   const nodes = useStudioStore((s) => s.nodes);
   const edges = useStudioStore((s) => s.edges);
   const cameraStyles = useStudioStore((s) => s.styleLibrary?.cameraStyles);
@@ -76,10 +76,11 @@ export function ApprovalCameraStrip({ nodeId }: ApprovalCameraStripProps) {
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {cameraCards.map((camNode) => {
           const preset = cameraStyles?.find((c) => c.id === camNode.data.cameraStyleId);
-          const styleName =
-            lang === "en" && preset?.enName
-              ? preset.enName
-              : preset?.name || camNode.data.cameraStyleId;
+          const styleName = pickUiText(
+            isEn,
+            preset?.name || camNode.data.cameraStyleId,
+            preset?.enName
+          );
           const isOpen = expandedId === camNode.id;
           return (
             <button
@@ -111,7 +112,24 @@ export function ApprovalCameraStrip({ nodeId }: ApprovalCameraStripProps) {
         })}
       </div>
 
-      {activeNode && (
+      {activeNode && (() => {
+        const feelingText = isEn
+          ? activeNode.data.feelingEffect &&
+            activeNode.data.feelingEffect !== activePreset?.feelingEffect
+            ? activeNode.data.feelingEffect
+            : activePreset?.feelingEffectEn ||
+              activeNode.data.feelingEffect ||
+              activePreset?.feelingEffect
+          : activeNode.data.feelingEffect || activePreset?.feelingEffect;
+        const moveSummary = isEn
+          ? activeNode.data.cameraMoveSummary &&
+            activeNode.data.cameraMoveSummary !== activePreset?.physicalMovePrompt
+            ? activeNode.data.cameraMoveSummary
+            : activePreset?.enMovePrompt ||
+              activeNode.data.cameraMoveSummary ||
+              activePreset?.physicalMovePrompt
+          : activeNode.data.cameraMoveSummary || activePreset?.physicalMovePrompt;
+        return (
         <div className="grid grid-cols-1 sm:grid-cols-[190px_minmax(0,1fr)] gap-2 pt-1 border-t border-stroke/80 items-center">
           <CameraMotionPreview
             motionType={activeNode.data.cameraStyleId}
@@ -124,28 +142,34 @@ export function ApprovalCameraStrip({ nodeId }: ApprovalCameraStripProps) {
                 {activeNode.data.shotNumber || "SH"}
               </span>
               <span className="font-bold text-ink">
-                {lang === "en" && activePreset?.enName
-                  ? activePreset.enName
-                  : activePreset?.name || activeNode.data.cameraStyleId}
+                {pickUiText(
+                  isEn,
+                  activePreset?.name || activeNode.data.cameraStyleId,
+                  activePreset?.enName
+                )}
               </span>
               {(activeNode.data.focalLengthHint || activePreset?.focalLengthHint) && (
                 <span className="font-mono-tech text-[10px] text-gold-light">
-                  {activeNode.data.focalLengthHint || activePreset?.focalLengthHint}
+                  {formatFocalLengthHint(
+                    activeNode.data.focalLengthHint || activePreset?.focalLengthHint,
+                    isEn
+                  )}
                 </span>
               )}
             </div>
-            {(activeNode.data.feelingEffect || activePreset?.feelingEffect) && (
+            {feelingText && (
               <div className="text-[10px] font-semibold text-gold-light">
                 {t("體感：", "Feel: ")}
-                {activeNode.data.feelingEffect || activePreset?.feelingEffect}
+                {feelingText}
               </div>
             )}
             <div className="text-[10px] leading-relaxed text-zinc-300">
-              {activeNode.data.cameraMoveSummary || activePreset?.physicalMovePrompt}
+              {moveSummary}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

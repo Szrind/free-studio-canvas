@@ -23,9 +23,10 @@ import {
   Search,
 } from "lucide-react";
 import { api } from "../api";
-import { useI18n } from "../i18n";
+import { formatFocalLengthHint, formatSourceTagLabel, pickUiText, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
+import { getPresetDisplayName } from "../utils/modelDisplay";
 import {
   buildRenoiseMaterialThumbUrl,
   sanitizeSafeMediaUrl,
@@ -51,9 +52,12 @@ function formatCompactUsd(val: number | null | undefined): string {
   })}`;
 }
 
-function formatCompactCredits(val: number | null | undefined): string {
+function formatCompactCredits(
+  val: number | null | undefined,
+  isEn: boolean
+): string {
   if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-  return `${Math.round(val).toLocaleString("en-US")} 分`;
+  return `${Math.round(val).toLocaleString("en-US")}${isEn ? " pts" : " 分"}`;
 }
 
 const PromptInlineDiff = React.memo(function PromptInlineDiff({
@@ -109,7 +113,7 @@ export function InspectorPanel() {
   } = useStudioStore();
   const openReviewRoom = useIdeaStore((s) => s.openReviewRoom);
   const openLightbox = useIdeaStore((s) => s.openLightbox);
-  const { t, lang } = useI18n();
+  const { t, isEn } = useI18n();
 
   const node = nodes.find((n) => n.id === selectedNodeId);
   const [draft, setDraft] = React.useState<CanvasNode | null>(null);
@@ -245,7 +249,7 @@ export function InspectorPanel() {
     const ok = await patchCanvasSafe({ deleteNodeIds: [draft.id] });
     if (ok) {
       setSelectedNodeId(null);
-      pushToast("info", "已刪除節點");
+      pushToast("info", t("已刪除節點", "Node deleted"));
     }
   };
 
@@ -336,7 +340,11 @@ export function InspectorPanel() {
               ? `，並同步還原 ${res.restoredCameraNodeIds.length} 張運鏡卡`
               : ""
           }）`,
-          `Restored to v${targetVersion} (backed up as v${res.backupVersion})`
+          `Restored to v${targetVersion} (backed up as v${res.backupVersion}${
+            res.restoredCameraNodeIds.length > 0
+              ? `, restored ${res.restoredCameraNodeIds.length} camera card(s)`
+              : ""
+          })`
         )
       );
     } catch (err) {
@@ -406,25 +414,40 @@ export function InspectorPanel() {
         setQuote(latestQuote);
         const warnText =
           latestQuote.warnings.length > 0
-            ? `\n\n⚠️ 注意事項：\n- ${latestQuote.warnings.join("\n- ")}`
+            ? isEn
+              ? `\n\n⚠️ Warnings:\n- ${latestQuote.warnings.join("\n- ")}`
+              : `\n\n⚠️ 注意事項：\n- ${latestQuote.warnings.join("\n- ")}`
             : "";
         const sourceLabel =
           latestQuote.pricingSource === "renoise_estimate_api"
-            ? "Renoise 官方即時積分試算"
+            ? t("Renoise 官方即時積分試算", "Renoise live credit estimate")
             : latestQuote.pricingSource === "venice_quote_api"
-            ? "Venice 官方即時報價"
-            : "預設單價估算";
+            ? t("Venice 官方即時報價", "Venice live quote")
+            : t("預設單價估算", "Default rate estimate");
         const isRenoise =
           latestQuote.provider === "renoise" && typeof latestQuote.estimatedCredits === "number";
         const priceLine = isRenoise
-          ? `預估消耗：${latestQuote.estimatedCredits} 積分${
-              typeof latestQuote.balanceCredits === "number"
-                ? `（目前餘額 ${latestQuote.balanceCredits.toLocaleString()} 積分）`
-                : ""
-            }（${sourceLabel}）`
-          : `預估費用：$${latestQuote.estimatedUsd.toFixed(4)} USD（${sourceLabel}）`;
+          ? t(
+              `預估消耗：${latestQuote.estimatedCredits} 積分${
+                typeof latestQuote.balanceCredits === "number"
+                  ? `（目前餘額 ${latestQuote.balanceCredits.toLocaleString()} 積分）`
+                  : ""
+              }（${sourceLabel}）`,
+              `Estimated: ${latestQuote.estimatedCredits} pts${
+                typeof latestQuote.balanceCredits === "number"
+                  ? ` (Balance: ${latestQuote.balanceCredits.toLocaleString()} pts)`
+                  : ""
+              } (${sourceLabel})`
+            )
+          : t(
+              `預估費用：$${latestQuote.estimatedUsd.toFixed(4)} USD（${sourceLabel}）`,
+              `Estimated: $${latestQuote.estimatedUsd.toFixed(4)} USD (${sourceLabel})`
+            );
         const confirmed = window.confirm(
-          `【${isRenoise ? "Renoise AI 真實扣分確認" : "Venice AI 真實扣費確認"}】\n\n模型：${latestQuote.modelId}\n${priceLine}${warnText}\n\n確定要立即扣款執行嗎？`
+          t(
+            `【${isRenoise ? "Renoise AI 真實扣分確認" : "Venice AI 真實扣費確認"}】\n\n模型：${latestQuote.modelId}\n${priceLine}${warnText}\n\n確定要立即扣款執行嗎？`,
+            `[${isRenoise ? "Renoise AI Paid Run" : "Venice AI Paid Run"}]\n\nModel: ${latestQuote.modelId}\n${priceLine}${warnText}\n\nProceed and charge now?`
+          )
         );
         if (!confirmed) {
           setBusy(false);
@@ -438,9 +461,15 @@ export function InspectorPanel() {
       await refreshProject(currentProjectId, true);
       const toastCost =
         res.quote.provider === "renoise" && typeof res.quote.estimatedCredits === "number"
-          ? `預估 ${res.quote.estimatedCredits} 積分`
-          : `預估 $${res.quote.estimatedUsd.toFixed(4)} USD`;
-      pushToast("success", `任務已送出 (${res.job?.jobId})，${toastCost}`);
+          ? t(`預估 ${res.quote.estimatedCredits} 積分`, `Est. ${res.quote.estimatedCredits} pts`)
+          : t(`預估 $${res.quote.estimatedUsd.toFixed(4)} USD`, `Est. $${res.quote.estimatedUsd.toFixed(4)} USD`);
+      pushToast(
+        "success",
+        t(
+          `任務已送出 (${res.job?.jobId})，${toastCost}`,
+          `Job submitted (${res.job?.jobId}), ${toastCost}`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -458,7 +487,10 @@ export function InspectorPanel() {
         undefined,
         useStudioStore.getState().currentEpisodeId
       );
-      pushToast("success", `已晉升至 04_成品母帶：${res.masterPath}`);
+      pushToast(
+        "success",
+        t(`已晉升至 04_成品母帶：${res.masterPath}`, `Promoted to Master: ${res.masterPath}`)
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -528,13 +560,16 @@ export function InspectorPanel() {
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={deleteNode}
-            title="刪除節點"
+            title={t("刪除節點", "Delete node")}
+            aria-label={t("刪除節點", "Delete node")}
             className="chamfer-sm p-1.5 text-zinc-400 hover:bg-signal/15 hover:text-signal-bright transition-colors duration-100"
           >
             <Trash2 className="h-4 w-4" />
           </button>
           <button
             onClick={() => setSelectedNodeId(null)}
+            title={t("關閉檢視器", "Close inspector")}
+            aria-label={t("關閉檢視器", "Close inspector")}
             className="chamfer-sm p-1.5 text-zinc-400 hover:bg-panel-high hover:text-ink transition-colors duration-100"
           >
             <X className="h-4 w-4" />
@@ -545,7 +580,9 @@ export function InspectorPanel() {
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
         {/* 通用標題 */}
         <label className="block space-y-1">
-          <span className="text-[11px] font-medium text-zinc-400">節點名稱</span>
+          <span className="text-[11px] font-medium text-zinc-400">
+            {t("節點名稱", "Node Label")}
+          </span>
           <input
             value={draft.data.label}
             onChange={(e) =>
@@ -593,7 +630,9 @@ export function InspectorPanel() {
             )}
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">資產角色</span>
+                <span className="text-[11px] text-zinc-400">
+                  {t("資產角色", "Asset Role")}
+                </span>
                 <select
                   value={draft.data.assetRole}
                   onChange={(e) =>
@@ -607,17 +646,19 @@ export function InspectorPanel() {
                   }
                   className="w-full rounded-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                 >
-                  <option value="character">角色 (character)</option>
-                  <option value="scene">場景 (scene)</option>
-                  <option value="prop">道具 (prop)</option>
-                  <option value="style">風格 (style)</option>
-                  <option value="audio">音色 (audio)</option>
-                  <option value="reference_video">原片參考</option>
-                  <option value="other">其他</option>
+                  <option value="character">{t("角色 (character)", "Character")}</option>
+                  <option value="scene">{t("場景 (scene)", "Scene")}</option>
+                  <option value="prop">{t("道具 (prop)", "Prop")}</option>
+                  <option value="style">{t("風格 (style)", "Style")}</option>
+                  <option value="audio">{t("音色 (audio)", "Voice / Audio")}</option>
+                  <option value="reference_video">{t("原片參考", "Reference Video")}</option>
+                  <option value="other">{t("其他", "Other")}</option>
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">編號 (如 C01 / P01)</span>
+                <span className="text-[11px] text-zinc-400">
+                  {t("編號 (如 C01 / P01)", "Code (e.g. C01 / P01)")}
+                </span>
                 <input
                   value={draft.data.assetCode || ""}
                   onChange={(e) =>
@@ -632,7 +673,10 @@ export function InspectorPanel() {
             </div>
             <label className="block space-y-1">
               <span className="text-[11px] text-gold-light">
-                Renoise Material ID（已啟用｜免重傳直引）
+                {t(
+                  "Renoise Material ID（已啟用｜免重傳直引）",
+                  "Renoise Material ID (Direct Ref)"
+                )}
               </span>
               <input
                 value={draft.data.externalRefs?.renoiseMaterialId || ""}
@@ -676,10 +720,21 @@ export function InspectorPanel() {
                 }
                 className="w-full rounded-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
               >
-                <option value="AI 編導編譯">AI 編導編譯</option>
-                <option value="AI 代理改寫">AI 代理改寫</option>
-                <option value="手動微調">手動微調</option>
-                <option value="復刻結構初始化">復刻結構初始化</option>
+                <option value="AI 編導編譯">{t("AI 編導編譯", "AI Director Compiled")}</option>
+                <option value="AI 代理改寫">{t("AI 代理改寫", "AI Agent Rewrite")}</option>
+                <option value="手動微調">{t("手動微調", "Manual Edit")}</option>
+                <option value="復刻結構初始化">{t("復刻結構初始化", "Replication Init")}</option>
+                {draft.data.sourceTag &&
+                  ![
+                    "AI 編導編譯",
+                    "AI 代理改寫",
+                    "手動微調",
+                    "復刻結構初始化",
+                  ].includes(draft.data.sourceTag) && (
+                    <option value={draft.data.sourceTag}>
+                      {formatSourceTagLabel(draft.data.sourceTag, isEn)}
+                    </option>
+                  )}
               </select>
             </label>
 
@@ -765,7 +820,7 @@ export function InspectorPanel() {
                       const d = new Date(h.savedAt);
                       return Number.isNaN(d.getTime())
                         ? ""
-                        : d.toLocaleString("zh-TW", {
+                        : d.toLocaleString(isEn ? "en-US" : "zh-TW", {
                             month: "2-digit",
                             day: "2-digit",
                             hour: "2-digit",
@@ -833,10 +888,11 @@ export function InspectorPanel() {
                               const camPreset = styleLibrary?.cameraStyles.find(
                                 (c) => c.id === snap.cameraStyleId
                               );
-                              const camName =
-                                (lang === "en" && camPreset?.enName
-                                  ? camPreset.enName
-                                  : camPreset?.name) || snap.cameraStyleId;
+                              const camName = pickUiText(
+                                isEn,
+                                camPreset?.name || snap.cameraStyleId,
+                                camPreset?.enName
+                              );
                               return (
                                 <span
                                   key={`${snap.cameraNodeId}_${snap.cameraStyleId}`}
@@ -872,7 +928,7 @@ export function InspectorPanel() {
           const filteredCams = allCams.filter((c) => {
             if (camFilterCat !== "all" && c.category !== camFilterCat) return false;
             if (!q) return true;
-            return `${c.name} ${c.enName} ${c.feelingEffect ?? ""} ${c.whenToUse ?? ""} ${c.focalLengthHint}`
+            return `${c.name} ${c.enName} ${c.feelingEffect ?? ""} ${c.feelingEffectEn ?? ""} ${c.whenToUse ?? ""} ${c.whenToUseEn ?? ""} ${c.summaryEn ?? ""} ${c.enMovePrompt ?? ""} ${c.focalLengthHint}`
               .toLowerCase()
               .includes(q);
           });
@@ -896,14 +952,16 @@ export function InspectorPanel() {
                   draft.data.changeRequest?.fromCameraStyleId ||
                   draft.data.cameraStyleId;
                 const baselineCam = allCams.find((c) => c.id === baselineId);
-                const baselineName =
-                  (lang === "en" && baselineCam?.enName
-                    ? baselineCam.enName
-                    : baselineCam?.name) || baselineId;
-                const selectedName =
-                  (lang === "en" && activeCam?.enName
-                    ? activeCam.enName
-                    : activeCam?.name) || draft.data.cameraStyleId;
+                const baselineName = pickUiText(
+                  isEn,
+                  baselineCam?.name || baselineId,
+                  baselineCam?.enName
+                );
+                const selectedName = pickUiText(
+                  isEn,
+                  activeCam?.name || draft.data.cameraStyleId,
+                  activeCam?.enName
+                );
                 const isStyleChanged = baselineId !== draft.data.cameraStyleId;
                 const isPending = Boolean(draft.data.pendingPromptSync);
                 return (
@@ -1089,36 +1147,48 @@ export function InspectorPanel() {
               <div className="chamfer-sm border border-gold-border/70 bg-obsidian p-2.5 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-ink">
-                    {lang === "en" && activeCam?.enName
-                      ? activeCam.enName
-                      : activeCam?.name || draft.data.cameraStyleId}
+                    {pickUiText(
+                      isEn,
+                      activeCam?.name || draft.data.cameraStyleId,
+                      activeCam?.enName
+                    )}
                   </span>
                   <span className="font-mono-tech text-[10px] text-gold">
-                    {activeCam?.focalLengthHint || draft.data.focalLengthHint || ""}
+                    {formatFocalLengthHint(
+                      activeCam?.focalLengthHint || draft.data.focalLengthHint,
+                      isEn
+                    )}
                   </span>
                 </div>
                 {(activeCam?.feelingEffect || draft.data.feelingEffect) && (
                   <div className="text-gold-light font-semibold">
                     {t("體感：", "Feel: ")}
-                    {activeCam?.feelingEffect || draft.data.feelingEffect}
+                    {isEn
+                      ? draft.data.feelingEffect &&
+                        draft.data.feelingEffect !== activeCam?.feelingEffect
+                        ? draft.data.feelingEffect
+                        : activeCam?.feelingEffectEn ||
+                          activeCam?.feelingEffect ||
+                          draft.data.feelingEffect
+                      : activeCam?.feelingEffect || draft.data.feelingEffect}
                   </div>
                 )}
                 {activeCam?.whenToUse && (
                   <div className="text-zinc-300 leading-relaxed">
                     <span className="text-zinc-500">{t("何時用：", "When: ")}</span>
-                    {activeCam.whenToUse}
+                    {pickUiText(isEn, activeCam.whenToUse, activeCam.whenToUseEn)}
                   </div>
                 )}
                 {activeCam?.physicalMovePrompt && (
                   <div className="text-zinc-400 leading-relaxed">
                     <span className="text-zinc-500">{t("畫面怎麼動：", "Motion: ")}</span>
-                    {activeCam.physicalMovePrompt}
+                    {pickUiText(isEn, activeCam.physicalMovePrompt, activeCam.enMovePrompt)}
                   </div>
                 )}
                 {activeCam?.blockingTip && (
                   <div className="text-[10px] text-gold/90 pt-0.5">
                     {t("💡 小提醒：", "Tip: ")}
-                    {activeCam.blockingTip}
+                    {pickUiText(isEn, activeCam.blockingTip, activeCam.blockingTipEn)}
                   </div>
                 )}
               </div>
@@ -1242,7 +1312,7 @@ export function InspectorPanel() {
                                       toCameraStyleId: cam.motionType,
                                     }
                                   : draft.data.changeRequest,
-                              label: `${draft.data.shotNumber || "SH01"} · ${cam.name}`,
+                              label: `${draft.data.shotNumber || "SH01"} · ${pickUiText(isEn, cam.name, cam.enName)}`,
                               feelingEffect: cam.feelingEffect,
                               focalLengthHint: cam.focalLengthHint,
                               cameraMoveSummary: cam.physicalMovePrompt,
@@ -1258,15 +1328,15 @@ export function InspectorPanel() {
                       >
                         <div className="flex items-center justify-between gap-1 text-[11px]">
                           <span className="font-bold text-ink truncate">
-                            {lang === "en" && cam.enName ? cam.enName : cam.name}
+                            {pickUiText(isEn, cam.name, cam.enName)}
                           </span>
                           <span className="font-mono-tech text-[9px] text-gold shrink-0">
-                            {cam.focalLengthHint}
+                            {formatFocalLengthHint(cam.focalLengthHint, isEn)}
                           </span>
                         </div>
                         {cam.feelingEffect && (
                           <div className="text-[10px] text-gold-light truncate">
-                            {cam.feelingEffect}
+                            {pickUiText(isEn, cam.feelingEffect, cam.feelingEffectEn)}
                           </div>
                         )}
                       </button>
@@ -1282,7 +1352,9 @@ export function InspectorPanel() {
         {(draft.type === "image_gen" || draft.type === "video_gen") && (
           <div className="space-y-3">
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">外部預設模型 (presets.json)</span>
+              <span className="text-[11px] text-zinc-400">
+                {t("外部預設模型 (presets.json)", "Model Preset (presets.json)")}
+              </span>
               <select
                 value={draft.data.presetId}
                 onChange={(e) => {
@@ -1315,7 +1387,7 @@ export function InspectorPanel() {
               >
                 {filteredPresets.map((p) => (
                   <option key={p.id} value={p.id} disabled={p.enabled === false}>
-                    {p.displayName} {p.enabled === false ? "[Phase 3]" : ""}
+                    {getPresetDisplayName(p, isEn)} {p.enabled === false ? "[Phase 3]" : ""}
                   </option>
                 ))}
               </select>
@@ -1323,7 +1395,9 @@ export function InspectorPanel() {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">畫幅比例</span>
+                <span className="text-[11px] text-zinc-400">
+                  {t("畫幅比例", "Aspect Ratio")}
+                </span>
                 <select
                   value={String(draft.data.params?.aspect_ratio || "21:9")}
                   onChange={(e) =>
@@ -1337,18 +1411,20 @@ export function InspectorPanel() {
                   }
                   className="w-full rounded-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                 >
-                  <option value="21:9">21:9 電影寬銀幕</option>
-                  <option value="16:9">16:9 橫式</option>
-                  <option value="9:16">9:16 直式短劇</option>
-                  <option value="1:1">1:1 方形</option>
-                  <option value="adaptive">adaptive（跟隨首幀）</option>
+                  <option value="21:9">{t("21:9 電影寬銀幕", "21:9 CinemaScope")}</option>
+                  <option value="16:9">{t("16:9 橫式", "16:9 Landscape")}</option>
+                  <option value="9:16">{t("9:16 直式短劇", "9:16 Vertical")}</option>
+                  <option value="1:1">{t("1:1 方形", "1:1 Square")}</option>
+                  <option value="adaptive">{t("adaptive（跟隨首幀）", "adaptive (Match 1st frame)")}</option>
                 </select>
               </label>
 
               {draft.type === "video_gen" && (
                 <>
                   <label className="space-y-1">
-                    <span className="text-[11px] text-zinc-400">解析度（建議先 480p）</span>
+                    <span className="text-[11px] text-zinc-400">
+                      {t("解析度（建議先 480p）", "Resolution (480p draft first)")}
+                    </span>
                     <select
                       value={String(
                         draft.data.params?.resolution ||
@@ -1369,7 +1445,11 @@ export function InspectorPanel() {
                       {(activePreset?.supportedResolutions ?? ["480p", "720p", "1080p"]).map(
                         (r) => (
                           <option key={r} value={r}>
-                            {r === "480p" ? "480p 初稿驗收" : r === "720p" ? "720p 正式母帶" : r}
+                            {r === "480p"
+                              ? t("480p 初稿驗收", "480p Draft QA")
+                              : r === "720p"
+                              ? t("720p 正式母帶", "720p Master")
+                              : r}
                           </option>
                         )
                       )}
@@ -1377,7 +1457,9 @@ export function InspectorPanel() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[11px] text-zinc-400">時長</span>
+                    <span className="text-[11px] text-zinc-400">
+                      {t("時長", "Duration")}
+                    </span>
                     <select
                       value={String(
                         draft.data.params?.duration ||
@@ -1428,7 +1510,7 @@ export function InspectorPanel() {
                       }
                       className="accent-gold"
                     />
-                    原生音畫同步
+                    {t("原生音畫同步", "Native Audio")}
                   </label>
                 </>
               )}
@@ -1436,7 +1518,9 @@ export function InspectorPanel() {
 
             {draft.type === "image_gen" && activePreset?.supportedResolutions && (
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">生圖解析度</span>
+                <span className="text-[11px] text-zinc-400">
+                  {t("生圖解析度", "Image Resolution")}
+                </span>
                 <select
                   value={String(
                     draft.data.params?.resolution || activePreset.supportedResolutions[0]
@@ -1468,7 +1552,7 @@ export function InspectorPanel() {
                 className="chamfer-sm inline-flex items-center justify-center gap-1.5 border border-gold-border bg-panel py-2 font-medium text-gold hover:bg-gold/10 transition-colors duration-100 disabled:opacity-40"
               >
                 <Calculator className="h-3.5 w-3.5 text-gold" />
-                試算報價
+                {t("試算報價", "Quote")}
               </button>
               <button
                 disabled={busy}
@@ -1476,7 +1560,9 @@ export function InspectorPanel() {
                 className="chamfer-sm inline-flex items-center justify-center gap-1.5 bg-gold py-2 font-semibold text-obsidian hover:bg-gold-light transition-colors duration-100 disabled:opacity-40"
               >
                 <Play className="h-3.5 w-3.5" />
-                {health?.providerMode === "live" ? "正式扣費執行" : "模擬執行"}
+                {health?.providerMode === "live"
+                  ? t("正式扣費執行", "Run (LIVE)")
+                  : t("模擬執行", "Run (MOCK)")}
               </button>
             </div>
 
@@ -1485,20 +1571,23 @@ export function InspectorPanel() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-200">
                     {quote.pricingSource === "renoise_estimate_api"
-                      ? "Renoise 官方即時試算"
+                      ? t("Renoise 官方即時試算", "Renoise Live Estimate")
                       : quote.pricingSource === "venice_quote_api"
-                      ? "Venice 即時官方報價"
-                      : "Dry-Run 試算結果"}
+                      ? t("Venice 即時官方報價", "Venice Live Quote")
+                      : t("Dry-Run 試算結果", "Dry-Run Estimate")}
                   </span>
                   <span className="font-mono-tech font-bold text-gold">
                     {quote.provider === "renoise" && typeof quote.estimatedCredits === "number"
-                      ? `${quote.estimatedCredits} 積分`
+                      ? `${quote.estimatedCredits} ${t("積分", "pts")}`
                       : `$${quote.estimatedUsd.toFixed(4)} USD`}
                   </span>
                 </div>
                 {typeof quote.balanceCredits === "number" && (
                   <div className="font-mono-tech text-[10px] text-ink">
-                    目前 Renoise 餘額：{quote.balanceCredits.toLocaleString()} 積分
+                    {t(
+                      `目前 Renoise 餘額：${quote.balanceCredits.toLocaleString()} 積分`,
+                      `Renoise Balance: ${quote.balanceCredits.toLocaleString()} pts`
+                    )}
                   </div>
                 )}
                 {quote.warnings.map((w, idx) => (
@@ -1521,7 +1610,10 @@ export function InspectorPanel() {
                 }`}
               >
                 <div className="flex items-center justify-between font-mono-tech text-[10px]">
-                  <span>最近任務：{latestNodeJob.jobId}</span>
+                  <span>
+                    {t("最近任務：", "Latest job: ")}
+                    {latestNodeJob.jobId}
+                  </span>
                   <span>
                     {latestNodeJob.status} ({latestNodeJob.progressPct}%)
                   </span>
@@ -1541,7 +1633,7 @@ export function InspectorPanel() {
           <div className="space-y-3">
             {draft.data.takes.length === 0 ? (
               <div className="chamfer-card border border-dashed border-stroke py-8 text-center text-zinc-500">
-                尚無任何生成版本
+                {t("尚無任何生成版本", "No generated takes yet")}
               </div>
             ) : (
               draft.data.takes.map((take) => {
@@ -1567,11 +1659,14 @@ export function InspectorPanel() {
                         }}
                         className="font-mono-tech font-bold text-gold hover:text-gold-light hover:underline"
                       >
-                        {take.takeId} {isSelected ? "★ 定選" : "（設為主版本）"}
+                        {take.takeId}{" "}
+                        {isSelected ? t("★ 定選", "★ Selected") : t("（設為主版本）", "(Set as Active)")}
                       </button>
                       <span className="font-mono-tech text-[10px] text-zinc-400">
                         {take.resolution || ""} {take.durationSec ? `· ${take.durationSec}s` : ""}
-                        {typeof take.costCredits === "number" ? ` · ${take.costCredits}積分` : ""}
+                        {typeof take.costCredits === "number"
+                          ? ` · ${take.costCredits} ${t("積分", "pts")}`
+                          : ""}
                       </span>
                     </div>
 
@@ -1619,7 +1714,7 @@ export function InspectorPanel() {
                           episodeId: currentEpisodeId,
                           episodeName:
                             episodes.find((e) => e.episodeId === currentEpisodeId)?.name ||
-                            "主畫布",
+                            t("主畫布", "Main Canvas"),
                           nodeId: draft.id,
                           nodeLabel: draft.data.label,
                           originMeta: draft.data.originMeta,
@@ -1629,7 +1724,10 @@ export function InspectorPanel() {
                       className="chamfer-sm flex w-full items-center justify-center gap-1.5 border border-gold-border bg-gold/15 py-1.5 text-[11px] font-semibold text-gold-light hover:bg-gold hover:text-obsidian transition-colors duration-100"
                     >
                       <Clapperboard className="h-3.5 w-3.5" />
-                      🎬 21:9 審片室（微步慢放／六關回灌）
+                      {t(
+                        "🎬 21:9 審片室（微步慢放／六關回灌）",
+                        "🎬 21:9 Review Room (Frame-step / 6-Gate QA)"
+                      )}
                     </button>
 
                     <div className="flex gap-2">
@@ -1641,7 +1739,7 @@ export function InspectorPanel() {
                         className="chamfer-sm flex-1 inline-flex items-center justify-center gap-1 border border-stroke bg-obsidian py-1.5 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold transition-colors duration-100"
                       >
                         <Copy className="h-3 w-3" />
-                        複製路徑
+                        {t("複製路徑", "Copy Path")}
                       </button>
                       <button
                         disabled={busy}
@@ -1649,7 +1747,7 @@ export function InspectorPanel() {
                         className="chamfer-sm flex-1 inline-flex items-center justify-center gap-1 bg-gold py-1.5 text-[11px] font-semibold text-obsidian hover:bg-gold-light transition-colors duration-100 disabled:opacity-40"
                       >
                         <Award className="h-3 w-3" />
-                        晉升至 04_成品母帶
+                        {t("晉升至 04_成品母帶", "Promote to Master")}
                       </button>
                     </div>
                   </div>
@@ -1665,14 +1763,14 @@ export function InspectorPanel() {
         <div className="flex items-center justify-between text-[10px]">
           <span className="inline-flex items-center gap-1.5 font-mono-tech font-bold tracking-wider text-zinc-400 uppercase">
             <Activity className="h-3 w-3 text-gold" />
-            雙平台餘額遙測
+            {t("雙平台餘額遙測", "Provider Balances")}
           </span>
           <button
             type="button"
             onClick={() => setPlatformsModalOpen(true)}
             className="font-mono-tech text-[10px] text-gold hover:text-gold-light hover:underline"
           >
-            詳細儀表 →
+            {t("詳細儀表 →", "Details →")}
           </button>
         </div>
 
@@ -1705,8 +1803,8 @@ export function InspectorPanel() {
                 {veniceConfigured
                   ? typeof veniceUsd === "number"
                     ? formatCompactUsd(veniceUsd)
-                    : "已連線"
-                  : "未設定"}
+                    : t("已連線", "Connected")
+                  : t("未設定", "Not Set")}
               </div>
             </div>
           </button>
@@ -1719,7 +1817,7 @@ export function InspectorPanel() {
             <CircularBalanceGauge
               size={42}
               pct={renoisePct}
-              centerText={renoiseConnected ? "積分" : "OFF"}
+              centerText={renoiseConnected ? t("積分", "PTS") : "OFF"}
               tone={renoiseConnected ? "white" : "signal"}
             />
             <div className="min-w-0 flex-1">
@@ -1736,9 +1834,9 @@ export function InspectorPanel() {
               <div className="font-mono-tech text-xs font-bold text-ink truncate">
                 {renoiseConnected
                   ? typeof renoiseBalance === "number"
-                    ? formatCompactCredits(renoiseBalance)
-                    : "已授權"
-                  : "未連結"}
+                    ? formatCompactCredits(renoiseBalance, isEn)
+                    : t("已授權", "Connected")
+                  : t("未連結", "Unlinked")}
               </div>
             </div>
           </button>

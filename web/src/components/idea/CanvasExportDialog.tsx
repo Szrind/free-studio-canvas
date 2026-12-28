@@ -2,6 +2,7 @@ import React from "react";
 import type { CompiledClipPrompt } from "@studio/shared";
 import { Layers, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { api } from "../../api";
+import { formatDefaultEpisodeName, useI18n } from "../../i18n";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
 
@@ -30,6 +31,7 @@ export function CanvasExportDialog({
     refreshProject,
     pushToast,
   } = useStudioStore();
+  const { t, isEn } = useI18n();
 
   const [targetEpisodeId, setTargetEpisodeId] = React.useState(currentEpisodeId);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
@@ -92,10 +94,16 @@ export function CanvasExportDialog({
       }
       await refreshCanvasSyncStatus(projectId, ideaId, targetEpisodeId);
       const targetEpName =
-        episodes.find((e) => e.episodeId === targetEpisodeId)?.name || targetEpisodeId;
+        formatDefaultEpisodeName(
+          episodes.find((e) => e.episodeId === targetEpisodeId)?.name,
+          isEn
+        ) || targetEpisodeId;
       pushToast(
         "success",
-        `已零扣費展開 ${res.exportedClipIds.length} 段至【${targetEpName}】（${res.createdNodeIds.length} 個節點，預設 480p 試水鎖）！`
+        t(
+          `已零扣費展開 ${res.exportedClipIds.length} 段至【${targetEpName}】（${res.createdNodeIds.length} 個節點，預設 480p 試水鎖）！`,
+          `Expanded ${res.exportedClipIds.length} clip${res.exportedClipIds.length > 1 ? "s" : ""} to [${targetEpName}] at 0 cost (${res.createdNodeIds.length} nodes, 480p draft lock)!`
+        )
       );
       onClose();
       onExported?.();
@@ -112,7 +120,10 @@ export function CanvasExportDialog({
         <div className="flex items-center justify-between border-b border-stroke px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-gold-light">
             <Layers className="h-4 w-4 text-gold" />
-            展開至無限畫布節點鏈（單向快照 · 零自動扣費）
+            {t(
+              "展開至無限畫布節點鏈（單向快照 · 零自動扣費）",
+              "Expand to Canvas Node Chain (One-way Snapshot · Zero Auto-Spend)"
+            )}
           </div>
           <button
             type="button"
@@ -125,7 +136,9 @@ export function CanvasExportDialog({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 chamfer-sm border border-gold-border bg-gold/10 px-3 py-2">
-            <span className="font-semibold text-gold">目標集數畫布：</span>
+            <span className="font-semibold text-gold">
+              {t("目標集數畫布：", "Target Episode Canvas:")}
+            </span>
             <select
               value={targetEpisodeId}
               onChange={(e) => setTargetEpisodeId(e.target.value)}
@@ -133,20 +146,36 @@ export function CanvasExportDialog({
             >
               {episodes.map((ep) => (
                 <option key={ep.episodeId} value={ep.episodeId}>
-                  {ep.name}（目前 {ep.nodeCount ?? 0} 節點）
+                  {formatDefaultEpisodeName(ep.name, isEn)}
+                  {t(`（目前 ${ep.nodeCount ?? 0} 節點）`, ` (${ep.nodeCount ?? 0} nodes)`)}
                 </option>
               ))}
             </select>
           </div>
 
           <p className="text-zinc-400 leading-relaxed">
-            每條 Clip 會展開為{" "}
-            <code className="font-mono-tech text-gold">
-              AssetNode → PromptNode（100% 原樣鎖定）→ VideoGenNode（480p 預設）→ ResultNode
-            </code>
-            ，自動對齊畫布既有 <code className="font-mono-tech text-zinc-200">@material</code>{" "}
-            資產且<strong className="text-ink">絕不自動扣款生片</strong>
-            。畫布上已是最新版的段落預設不重勾。
+            {isEn ? (
+              <>
+                Each clip expands into{" "}
+                <code className="font-mono-tech text-gold">
+                  AssetNode → PromptNode (100% locked verbatim) → VideoGenNode (480p default) → ResultNode
+                </code>
+                , automatically matching existing{" "}
+                <code className="font-mono-tech text-zinc-200">@material</code> assets and{" "}
+                <strong className="text-ink">never auto-spending credits</strong>. Clips already up
+                to date on canvas are unchecked by default.
+              </>
+            ) : (
+              <>
+                每條 Clip 會展開為{" "}
+                <code className="font-mono-tech text-gold">
+                  AssetNode → PromptNode（100% 原樣鎖定）→ VideoGenNode（480p 預設）→ ResultNode
+                </code>
+                ，自動對齊畫布既有 <code className="font-mono-tech text-zinc-200">@material</code>{" "}
+                資產且<strong className="text-ink">絕不自動扣款生片</strong>
+                。畫布上已是最新版的段落預設不重勾。
+              </>
+            )}
           </p>
 
           {clips.map((c) => {
@@ -174,18 +203,23 @@ export function CanvasExportDialog({
                   />
                   <div className="min-w-0 space-y-0.5">
                     <div className="font-semibold text-ink">
-                      <span className="font-mono-tech text-gold">{c.clipId}</span> · {c.title}（
+                      <span className="font-mono-tech text-gold">{c.clipId}</span> · {c.title}
+                      {t("（", " (")}
                       <span className="font-mono-tech">
                         {c.durationSec}s · {c.platform}/{c.engine}
                       </span>
-                      ）
+                      {t("）", ")")}
                     </div>
                     <div className="font-mono-tech text-[10px] text-zinc-400">
-                      Preset: {c.presetId} · 綁定資產: {c.canvasBindings.length}
+                      {t(
+                        `Preset: ${c.presetId} · 綁定資產: ${c.canvasBindings.length}`,
+                        `Preset: ${c.presetId} · Bound assets: ${c.canvasBindings.length}`
+                      )}
                     </div>
                     {hasBlocker && (
                       <div className="text-[11px] text-signal-bright">
-                        硬阻擋：{c.hardBlockers[0].message}
+                        {t("硬阻擋：", "Hard blocker: ")}
+                        {c.hardBlockers[0].message}
                       </div>
                     )}
                   </div>
@@ -201,10 +235,13 @@ export function CanvasExportDialog({
                   }`}
                 >
                   {syncState === "up_to_date"
-                    ? `最新 v${st?.currentPromptVersion}`
+                    ? t(`最新 v${st?.currentPromptVersion}`, `Latest v${st?.currentPromptVersion}`)
                     : syncState === "outdated_on_canvas"
-                    ? `舊版 v${st?.exportedPromptVersion} → 展開新版`
-                    : "尚未展開"}
+                    ? t(
+                        `舊版 v${st?.exportedPromptVersion} → 展開新版`,
+                        `Outdated v${st?.exportedPromptVersion} → Update`
+                      )
+                    : t("尚未展開", "Not expanded")}
                 </span>
               </label>
             );
@@ -218,7 +255,7 @@ export function CanvasExportDialog({
             className="inline-flex items-center gap-1 text-zinc-400 hover:text-gold transition-colors"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            重新比對畫布
+            {t("重新比對畫布", "Re-check Canvas")}
           </button>
           <div className="flex gap-2">
             <button
@@ -226,7 +263,7 @@ export function CanvasExportDialog({
               onClick={onClose}
               className="chamfer-sm border border-stroke bg-obsidian px-3 py-2 text-zinc-300 hover:text-ink"
             >
-              取消
+              {t("取消", "Cancel")}
             </button>
             <button
               type="button"
@@ -239,7 +276,10 @@ export function CanvasExportDialog({
               ) : (
                 <Sparkles className="h-4 w-4" />
               )}
-              確認展開 {selectedIds.size} 段至畫布
+              {t(
+                `確認展開 ${selectedIds.size} 段至畫布`,
+                `Expand ${selectedIds.size} Clip${selectedIds.size > 1 ? "s" : ""} to Canvas`
+              )}
             </button>
           </div>
         </div>

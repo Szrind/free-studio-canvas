@@ -1,17 +1,30 @@
 import type { Preset } from "@studio/shared";
 
+export function getPresetDisplayName(
+  preset: Preset | undefined,
+  isEn: boolean
+): string {
+  if (!preset) return "";
+  if (isEn && preset.displayNameEn && preset.displayNameEn.trim()) {
+    return preset.displayNameEn;
+  }
+  return preset.displayName;
+}
+
 /**
  * 將底層模型 slug（如 happywan-reference-to-video）轉換為友善易讀的顯示名稱，
  * 若有對應 preset 則擷取括號前的主名稱，否則將連字號與底線美化為 Title Case。
  */
 export function formatFriendlyModelName(
   preset: Preset | undefined,
-  fallbackId: string
+  fallbackId: string,
+  isEn = false
 ): string {
-  if (preset?.displayName) {
-    const base = preset.displayName.split("（")[0].split("(")[0].trim();
+  const fullName = getPresetDisplayName(preset, isEn);
+  if (fullName) {
+    const base = fullName.split("（")[0].split("(")[0].trim();
     if (base) return base;
-    return preset.displayName;
+    return fullName;
   }
   const clean = fallbackId.trim();
   if (!clean) return "";
@@ -32,10 +45,11 @@ export function formatFriendlyModelName(
 export function resolveFriendlyModelName(
   presets: Preset[],
   modelId?: string,
-  presetId?: string
+  presetId?: string,
+  isEn = false
 ): string {
   const matched =
     (presetId ? presets.find((p) => p.id === presetId) : undefined) ||
     (modelId ? presets.find((p) => p.modelId === modelId) : undefined);
-  return formatFriendlyModelName(matched, modelId || presetId || "");
+  return formatFriendlyModelName(matched, modelId || presetId || "", isEn);
 }

@@ -36,10 +36,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, type PipelineTakeItem } from "../api";
-import { useI18n } from "../i18n";
+import { formatDefaultEpisodeName, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore, type DisplayModePref } from "../ideaStore";
-import { formatFriendlyModelName, resolveFriendlyModelName } from "../utils/modelDisplay";
+import {
+  getPresetDisplayName,
+  resolveFriendlyModelName,
+} from "../utils/modelDisplay";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
 import { ApprovalCameraStrip } from "./ApprovalCameraStrip";
 import { ApprovalContinuityStrip } from "./ApprovalContinuityStrip";
@@ -343,8 +346,10 @@ export function MobileShell() {
     projects.find((p) => p.projectId === currentProjectId)?.name ||
     projectMeta?.name ||
     t("選擇專案", "Select Project");
-  const activeEpisodeName =
-    episodes.find((e) => e.episodeId === currentEpisodeId)?.name || t("主畫布", "Main Canvas");
+  const activeEpisodeName = formatDefaultEpisodeName(
+    episodes.find((e) => e.episodeId === currentEpisodeId)?.name,
+    isEn
+  );
   const veniceConnected = Boolean(veniceStatus?.configured ?? health?.veniceConfigured);
 
   return (
@@ -523,7 +528,7 @@ export function MobileShell() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-bold text-ink truncate" title={`${clipLabel} · ${job.nodeId} · ${job.modelId}`}>
-                          {clipLabel} · {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
+                          {clipLabel} · {resolveFriendlyModelName(presets, job.modelId, job.presetId, isEn)}
                         </div>
                         <div className="font-mono-tech text-[11px] text-zinc-400">
                           {t("發起：", "By: ")}<span className="text-gold-light">{job.requestedBy}</span> ·{" "}
@@ -749,7 +754,7 @@ export function MobileShell() {
                             >
                               {videoPresets.map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {isEn ? formatFriendlyModelName(p, p.id) : p.displayName}
+                                  {getPresetDisplayName(p, isEn)}
                                 </option>
                               ))}
                             </select>
@@ -1078,7 +1083,7 @@ export function MobileShell() {
                               </span>
                             )}
                             <span className="rounded-sm bg-black/80 px-1.5 py-0.5 text-[10px] text-[#F3F3F4] border border-white/15">
-                              {item.episodeName}
+                              {formatDefaultEpisodeName(item.episodeName, isEn)}
                             </span>
                             {item.originMeta?.clipId && (
                               <span className="rounded-sm border border-[#B3924D]/70 bg-black/85 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#D4BA82]">
@@ -1121,7 +1126,7 @@ export function MobileShell() {
                               <span className="text-gold">{take.takeId}</span>
                               {take.modelId && (
                                 <span className="truncate max-w-[140px]" title={take.modelId}>
-                                  · {resolveFriendlyModelName(presets, take.modelId)}
+                                  · {resolveFriendlyModelName(presets, take.modelId, undefined, isEn)}
                                 </span>
                               )}
                             </div>
@@ -1620,7 +1625,10 @@ export function MobileShell() {
 
               <div
                 className="flex items-center justify-between border border-stroke bg-obsidian px-3 py-2 text-[11px] text-zinc-400"
-                title={`Real-time sync status · Canvas revision #${revision}`}
+                title={t(
+                  `即時同步狀態 · 畫布版次 #${revision}`,
+                  `Real-time sync status · Canvas revision #${revision}`
+                )}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Radio

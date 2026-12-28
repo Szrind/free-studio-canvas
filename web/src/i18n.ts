@@ -1,11 +1,29 @@
 import { useStudioStore } from "./store";
 import {
   applyUiLangToDom,
+  formatDefaultEpisodeName,
+  formatFocalLengthHint,
+  formatSourceTagLabel,
+  getCurrentDomUiLang,
   loadInitialUiLang,
+  pickUiList,
+  pickUiText,
+  trDom,
   type UiLang,
 } from "./utils/uiLang";
 
-export { applyUiLangToDom, loadInitialUiLang, type UiLang };
+export {
+  applyUiLangToDom,
+  formatDefaultEpisodeName,
+  formatFocalLengthHint,
+  formatSourceTagLabel,
+  getCurrentDomUiLang,
+  loadInitialUiLang,
+  pickUiList,
+  pickUiText,
+  trDom,
+  type UiLang,
+};
 
 /**
  * 輕量型別安全雙語 Hook（自動偵測瀏覽器語系 ＋ 頂部一鍵 EN / 繁中切換）

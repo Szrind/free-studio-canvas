@@ -14,6 +14,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
 
@@ -29,11 +30,16 @@ interface NormalizedRenoiseMedia {
   duration?: number;
 }
 
-const CATEGORY_OPTIONS: Array<{ value: ImportCategory; label: string; role: AssetRole }> = [
-  { value: "characters", label: "角色 (C)", role: "character" },
-  { value: "scenes", label: "場景 (S)", role: "scene" },
-  { value: "props", label: "道具 (P)", role: "prop" },
-  { value: "audio", label: "音色 (A)", role: "audio" },
+const CATEGORY_OPTIONS: Array<{
+  value: ImportCategory;
+  labelZh: string;
+  labelEn: string;
+  role: AssetRole;
+}> = [
+  { value: "characters", labelZh: "角色 (C)", labelEn: "Character (C)", role: "character" },
+  { value: "scenes", labelZh: "場景 (S)", labelEn: "Scene (S)", role: "scene" },
+  { value: "props", labelZh: "道具 (P)", labelEn: "Prop (P)", role: "prop" },
+  { value: "audio", labelZh: "音色 (A)", labelEn: "Audio (A)", role: "audio" },
 ];
 
 function normalizeMaterialRef(raw: unknown): string | null {
@@ -199,6 +205,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
     pushToast,
   } = useStudioStore();
 
+  const { t } = useI18n();
   const [query, setQuery] = React.useState("");
   const [kindFilter, setKindFilter] = React.useState<RenoiseFilterKind>("all");
   const [importCategory, setImportCategory] = React.useState<ImportCategory>("characters");
@@ -301,7 +308,10 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
         if (ok) {
           pushToast(
             "success",
-            `已將既有素材「${existingAsset.label}」（@${item.materialRef}）掛載至本集畫布！`
+            t(
+              `已將既有素材「${existingAsset.label}」（@${item.materialRef}）掛載至本集畫布！`,
+              `Mounted existing asset "${existingAsset.label}" (@${item.materialRef}) to this canvas!`
+            )
           );
         }
         return;
@@ -337,11 +347,18 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
       pushToast(
         "success",
         res.importedCount > 0
-          ? `已匯入「${safeLabel}」（@${item.materialRef}）並掛載至本集畫布！`
-          : `素材 @${item.materialRef} 已同步完成！`
+          ? t(
+              `已匯入「${safeLabel}」（@${item.materialRef}）並掛載至本集畫布！`,
+              `Imported "${safeLabel}" (@${item.materialRef}) and added to this canvas!`
+            )
+          : t(
+              `素材 @${item.materialRef} 已同步完成！`,
+              `Asset @${item.materialRef} synced!`
+            )
       );
     } catch (err) {
-      pushToast("error", `匯入失敗：${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      pushToast("error", t(`匯入失敗：${msg}`, `Import failed: ${msg}`));
     } finally {
       setImportingRef(null);
     }
@@ -355,12 +372,20 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
         </div>
         <div className="space-y-1">
           <div className="text-xs font-semibold text-gold-light">
-            {renoiseStatus?.expired ? "Renoise 登入憑證已過期" : "尚未連結 Renoise 雲端帳號"}
+            {renoiseStatus?.expired
+              ? t("Renoise 登入憑證已過期", "Renoise session expired")
+              : t("尚未連結 Renoise 雲端帳號", "Renoise account not connected")}
           </div>
           <p className="text-[11px] text-zinc-400 leading-relaxed">
-            連結官方 Renoise 帳號後，即可零扣費搜尋並一鍵將既有的{" "}
-            <code className="font-mono-tech text-gold">@material:&lt;ID&gt;</code>{" "}
-            角色、場景、道具與音色直掛至目前集數畫布。
+            {t(
+              "連結官方 Renoise 帳號後，即可零扣費搜尋並一鍵將既有的 ",
+              "Connect your official Renoise account to search for free and mount existing "
+            )}
+            <code className="font-mono-tech text-gold">@material:&lt;ID&gt;</code>
+            {t(
+              " 角色、場景、道具與音色直掛至目前集數畫布。",
+              " characters, scenes, props, and voices directly onto this canvas."
+            )}
           </p>
         </div>
         <button
@@ -369,7 +394,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
           className="chamfer-sm inline-flex items-center justify-center gap-1.5 bg-gold px-4 py-2 text-xs font-semibold text-obsidian hover:bg-gold-light min-h-[40px] transition-colors duration-100"
         >
           <Link2 className="h-3.5 w-3.5" />
-          立即連結 Renoise 帳號
+          {t("立即連結 Renoise 帳號", "Connect Renoise Account")}
         </button>
       </div>
     );
@@ -390,7 +415,10 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜尋雲端素材名稱或關鍵字（如 主角 / 古巷 / 燈籠）..."
+            placeholder={t(
+              "搜尋雲端素材名稱或關鍵字（如 主角 / 古巷 / 燈籠）...",
+              "Search cloud assets by name or keyword..."
+            )}
             className="w-full rounded-sm border border-stroke bg-obsidian pl-8 pr-2.5 py-2 text-base sm:text-xs text-ink placeholder:text-zinc-500 focus:border-gold focus:outline-none"
           />
         </div>
@@ -399,13 +427,13 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
           disabled={loading}
           className="chamfer-sm shrink-0 bg-gold px-3 py-2 text-xs font-semibold text-obsidian hover:bg-gold-light disabled:opacity-40 min-h-[38px] transition-colors duration-100"
         >
-          搜尋
+          {t("搜尋", "Search")}
         </button>
         <button
           type="button"
           disabled={loading}
           onClick={() => void fetchMedia()}
-          title="重新整理雲端素材清單"
+          title={t("重新整理雲端素材清單", "Refresh cloud media list")}
           className="chamfer-sm shrink-0 border border-stroke bg-panel p-2 text-zinc-300 hover:border-gold-border hover:text-gold disabled:opacity-40 min-h-[38px] transition-colors duration-100"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -417,10 +445,10 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
-              ["all", "全部"],
-              ["image", "圖片"],
-              ["video", "影片"],
-              ["audio", "音訊"],
+              ["all", t("全部", "All")],
+              ["image", t("圖片", "Images")],
+              ["video", t("影片", "Videos")],
+              ["audio", t("音訊", "Audio")],
             ] as const
           ).map(([val, label]) => (
             <button
@@ -439,7 +467,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
         </div>
 
         <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-          <span className="shrink-0">匯入分類</span>
+          <span className="shrink-0">{t("匯入分類", "Import as")}</span>
           <select
             value={importCategory}
             onChange={(e) => setImportCategory(e.target.value as ImportCategory)}
@@ -447,7 +475,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
           >
             {CATEGORY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.labelZh, opt.labelEn)}
               </option>
             ))}
           </select>
@@ -459,13 +487,18 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
         <div className="chamfer-card flex items-start gap-2 border border-signal/70 bg-signal/10 p-2.5 text-[11px] text-ink">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-signal-bright" />
           <div className="space-y-1">
-            <div>讀取 Renoise 雲端素材失敗：{errorText}</div>
+            <div>
+              {t(
+                `讀取 Renoise 雲端素材失敗：${errorText}`,
+                `Failed to load Renoise cloud media: ${errorText}`
+              )}
+            </div>
             <button
               type="button"
               onClick={() => void fetchMedia()}
               className="underline text-gold hover:text-gold-light"
             >
-              重新嘗試
+              {t("重新嘗試", "Retry")}
             </button>
           </div>
         </div>
@@ -475,12 +508,27 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
       {loading && items.length === 0 ? (
         <div className="chamfer-card flex items-center justify-center gap-2 border border-stroke bg-panel py-10 text-zinc-400">
           <Loader2 className="h-4 w-4 animate-spin text-gold" />
-          <span>正在查詢 Renoise 雲端素材庫（零扣費）...</span>
+          <span>
+            {t(
+              "正在查詢 Renoise 雲端素材庫（零扣費）...",
+              "Searching Renoise cloud library ($0)..."
+            )}
+          </span>
         </div>
       ) : items.length === 0 ? (
         <div className="chamfer-card border border-dashed border-stroke py-8 text-center text-zinc-500 space-y-1">
-          <div>目前查無符合條件的 Renoise 雲端素材。</div>
-          <div className="text-[10px]">可清空關鍵字或切換類型篩選後再按刷新。</div>
+          <div>
+            {t(
+              "目前查無符合條件的 Renoise 雲端素材。",
+              "No matching Renoise cloud assets found."
+            )}
+          </div>
+          <div className="text-[10px]">
+            {t(
+              "可清空關鍵字或切換類型篩選後再按刷新。",
+              "Clear your search or switch the media filter, then refresh."
+            )}
+          </div>
         </div>
       ) : (
         <div className={compact ? "space-y-2" : "space-y-2.5"}>
@@ -505,7 +553,7 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                         subtitle: `@${item.materialRef}`,
                       })
                     }
-                    title="點擊放大預覽"
+                    title={t("點擊放大預覽", "Click to preview")}
                     className="h-14 w-14 shrink-0 overflow-hidden rounded-sm border border-stroke bg-black cursor-zoom-in hover:border-gold"
                   >
                     <img
@@ -547,12 +595,12 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                     {isOnCanvas && (
                       <span className="inline-flex items-center gap-0.5 rounded-sm border border-gold-border bg-gold/15 px-1.5 py-0.5 text-gold font-sans">
                         <CheckCircle2 className="h-3 w-3" />
-                        本集已掛
+                        {t("本集已掛", "On Canvas")}
                       </span>
                     )}
                     {!isOnCanvas && isRegistered && (
                       <span className="rounded-sm border border-stroke bg-panel-high px-1.5 py-0.5 text-zinc-200 font-sans">
-                        專案已建檔
+                        {t("專案已建檔", "In Project")}
                       </span>
                     )}
                   </div>
@@ -577,13 +625,13 @@ export function RenoiseMediaBrowser({ compact = false }: { compact?: boolean }) 
                   <span>
                     {isOnCanvas ? (
                       <>
-                        <span className="sm:hidden">再掛</span>
-                        <span className="hidden sm:inline">再掛一卡</span>
+                        <span className="sm:hidden">{t("再掛", "Add")}</span>
+                        <span className="hidden sm:inline">{t("再掛一卡", "Add Again")}</span>
                       </>
                     ) : (
                       <>
-                        <span className="sm:hidden">匯入</span>
-                        <span className="hidden sm:inline">匯入本集畫布</span>
+                        <span className="sm:hidden">{t("匯入", "Import")}</span>
+                        <span className="hidden sm:inline">{t("匯入本集畫布", "Add to Canvas")}</span>
                       </>
                     )}
                   </span>

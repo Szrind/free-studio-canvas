@@ -1,3 +1,4 @@
+import { trDom } from "./utils/uiLang";
 import type {
   ActiveStyleProfile,
   AgentEngineId,
@@ -114,12 +115,18 @@ export interface HealthInfo {
 export interface WorkflowTemplateInfo {
   id: string;
   category: string;
+  categoryEn?: string;
   name: string;
+  nameEn?: string;
   summary: string;
+  summaryEn?: string;
   estimatedUsdHint: string;
+  estimatedUsdHintEn?: string;
   badge?: string;
+  badgeEn?: string;
   accent?: string;
   flowPreview: string[];
+  flowPreviewEn?: string[];
 }
 
 export interface VeniceAccountSnapshot {
@@ -237,7 +244,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     const errObj = data?.error || {};
     throw new ApiError(
       errObj.code || "HTTP_ERROR",
-      errObj.message || `請求失敗 (${res.status})`,
+      errObj.message || trDom(`請求失敗 (${res.status})`, `Request failed (${res.status})`),
       res.status,
       errObj.details
     );

@@ -1,5 +1,6 @@
 import React from "react";
 import type { CameraMotionType } from "@studio/shared";
+import { trDom } from "../utils/uiLang";
 
 interface CameraMotionPreviewProps {
   motionType: CameraMotionType;
@@ -314,7 +315,10 @@ export function CameraMotionPreview({
         viewBox="0 0 252 108"
         className="h-full w-full block"
         role="img"
-        aria-label={`${hud.code} 運鏡軌跡動態預覽`}
+        aria-label={trDom(
+          `${hud.code} 運鏡軌跡動態預覽`,
+          `${hud.code} camera motion preview`
+        )}
       >
         <defs>
           <linearGradient id={gradId} x1="0%" y1="50%" x2="100%" y2="50%">

@@ -99,12 +99,12 @@ export function IdeaEvolutionModal({
             <Lightbulb className="h-4 w-4 text-gold" />
           )}
           <span className="font-mono-tech">
-            想法演變
+            {t("想法演變", "Idea Evolution")}
             {topRun
               ? ` · ${topRun.engine.toUpperCase()} ${topRun.progressPct}%`
               : hasPendingDiff
-              ? " · 有待審核分鏡 DIFF"
-              : "（已縮小）"}
+              ? t(" · 有待審核分鏡 DIFF", " · Pending Board DIFF")
+              : t("（已縮小）", " (minimized)")}
           </span>
         </button>
       );
@@ -123,7 +123,10 @@ export function IdeaEvolutionModal({
       await createIdeaAndSelect(currentProjectId, title, currentEpisodeId);
       setNewTitleInput("");
       setNewTitleOpen(false);
-      pushToast("success", `已建立想法演變單「${title}」`);
+      pushToast(
+        "success",
+        t(`已建立想法演變單「${title}」`, `Created idea board "${title}"`)
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -133,36 +136,63 @@ export function IdeaEvolutionModal({
 
   const handleImportOfflineDraft = async (draftId: string, text: string, mode: "new" | "append") => {
     if (mode === "new" || !currentIdeaId) {
-      const title = `離線靈感_${new Date().toISOString().slice(5, 16).replace("T", "_")}`;
+      const title = `${t("離線靈感_", "Offline_Idea_")}${new Date().toISOString().slice(5, 16).replace("T", "_")}`;
       const newId = await createIdeaAndSelect(currentProjectId, title);
       if (newId) {
         setInputDraft(newId, "prose", text);
         setActiveStage("prose");
         removeOfflineDraft(draftId);
-        pushToast("success", "已將離線靈感建立為新演變單草稿！");
+        pushToast(
+          "success",
+          t(
+            "已將離線靈感建立為新演變單草稿！",
+            "Created a new idea board from your offline draft!"
+          )
+        );
       }
     } else {
       const prev = useIdeaStore.getState().inputDrafts[`${currentIdeaId}:prose`] || "";
       setInputDraft(currentIdeaId, "prose", prev ? `${prev}\n\n${text}` : text);
       setActiveStage("prose");
       removeOfflineDraft(draftId);
-      pushToast("success", "已附貼離線靈感至目前演變單草稿（未覆蓋原稿）！");
+      pushToast(
+        "success",
+        t(
+          "已附貼離線靈感至目前演變單草稿（未覆蓋原稿）！",
+          "Appended offline note to current draft without overwriting existing text!"
+        )
+      );
     }
   };
 
   const meta = bundle?.meta;
   const lockedFilmLook = activeStyle?.activeFilmLook ?? null;
   const lockedCamCount = activeStyle?.activeCameraStyles.length ?? 0;
+  const hasDirectorNote = Boolean(activeStyle?.profile.customDirectorNote.trim());
   const hasLockedStyle = Boolean(
-    lockedFilmLook || lockedCamCount > 0 || activeStyle?.profile.customDirectorNote.trim()
+    lockedFilmLook || lockedCamCount > 0 || hasDirectorNote
   );
+  const lockedLookName = lockedFilmLook
+    ? isEn && lockedFilmLook.enName
+      ? lockedFilmLook.enName
+      : lockedFilmLook.name
+    : "";
   const styleBtnLabel = lockedFilmLook
-    ? `${lockedFilmLook.name}${lockedCamCount > 0 ? ` ＋ ${lockedCamCount} 運鏡` : ""}`
+    ? `${lockedLookName}${
+        lockedCamCount > 0
+          ? isEn
+            ? ` + ${lockedCamCount} cam${lockedCamCount > 1 ? "s" : ""}`
+            : ` ＋ ${lockedCamCount} 運鏡`
+          : ""
+      }`
     : lockedCamCount > 0
-    ? `${lockedCamCount} 種運鏡基準`
-    : activeStyle?.profile.customDirectorNote.trim()
-    ? "自訂導演視覺備註"
-    : "選擇電影／鏡頭風格";
+    ? t(
+        `${lockedCamCount} 種運鏡基準`,
+        `${lockedCamCount} camera baseline${lockedCamCount > 1 ? "s" : ""}`
+      )
+    : hasDirectorNote
+    ? t("自訂導演視覺備註", "Custom director note")
+    : t("選擇電影／鏡頭風格", "Select Style / Camera");
 
   const innerContent = (
     <div
@@ -177,7 +207,7 @@ export function IdeaEvolutionModal({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="flex items-center gap-1.5 text-sm font-bold text-ink shrink-0">
             <Lightbulb className="h-4 w-4 text-gold" />
-            <span>想法演變</span>
+            <span>{t("想法演變", "Idea Evolution")}</span>
           </div>
 
           {ideas.length > 0 && (
@@ -200,7 +230,7 @@ export function IdeaEvolutionModal({
             className="inline-flex items-center gap-1 chamfer-sm border border-gold-border bg-gold/15 px-2.5 py-1 text-xs font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
-            新想法
+            {t("新想法", "New Idea")}
           </button>
 
           <button
@@ -223,12 +253,8 @@ export function IdeaEvolutionModal({
             )}
             <span className="truncate">
               {hasLockedStyle
-                ? `${t("風格基準：", "Style: ")}${
-                    isEn && activeStyle?.activeFilmLook?.enName
-                      ? activeStyle.activeFilmLook.enName
-                      : styleBtnLabel
-                  }`
-                : t("選擇電影／鏡頭風格", "Select Style / Camera")}
+                ? `${t("風格基準：", "Style: ")}${styleBtnLabel}`
+                : styleBtnLabel}
             </span>
           </button>
         </div>
@@ -238,7 +264,10 @@ export function IdeaEvolutionModal({
             <button
               type="button"
               onClick={() => setMinimized(true)}
-              title="縮小為左下浮動進度膠囊，先回畫布操作"
+              title={t(
+                "縮小為左下浮動進度膠囊，先回畫布操作",
+                "Minimize to floating pill and return to canvas"
+              )}
               className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-gold-border hover:text-gold transition-colors"
             >
               <Minimize2 className="h-4 w-4" />
@@ -246,6 +275,7 @@ export function IdeaEvolutionModal({
             <button
               type="button"
               onClick={() => setModalOpen(false)}
+              title={t("關閉", "Close")}
               className="chamfer-sm border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-signal hover:text-ink transition-colors"
             >
               <X className="h-4 w-4" />
@@ -275,14 +305,14 @@ export function IdeaEvolutionModal({
             disabled={creating || !newTitleInput.trim()}
             className="chamfer-sm bg-gold px-3.5 py-1.5 font-semibold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors"
           >
-            建立
+            {t("建立", "Create")}
           </button>
           <button
             type="button"
             onClick={() => setNewTitleOpen(false)}
             className="chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-zinc-400 hover:text-ink"
           >
-            取消
+            {t("取消", "Cancel")}
           </button>
         </form>
       )}
@@ -292,7 +322,10 @@ export function IdeaEvolutionModal({
         <div className="border-b border-gold-border bg-gold/10 px-3 py-2 text-xs text-gold-light space-y-1.5 shrink-0">
           <div className="flex items-center gap-1.5 font-semibold text-gold">
             <WifiOff className="h-3.5 w-3.5" />
-            偵測到 {offlineDrafts.length} 則離線速記靈感（來自離線時暫存的備忘）
+            {t(
+              `偵測到 ${offlineDrafts.length} 則離線速記靈感（來自離線時暫存的備忘）`,
+              `Found ${offlineDrafts.length} offline quick note${offlineDrafts.length > 1 ? "s" : ""} saved while offline`
+            )}
           </div>
           {offlineDrafts.slice(0, 2).map((d) => (
             <div
@@ -308,7 +341,7 @@ export function IdeaEvolutionModal({
                   onClick={() => void handleImportOfflineDraft(d.id, d.text, "new")}
                   className="chamfer-sm bg-gold px-2 py-1 text-[10px] font-semibold text-obsidian hover:bg-gold-light"
                 >
-                  建新演變單
+                  {t("建新演變單", "New Board")}
                 </button>
                 {currentIdeaId && (
                   <button
@@ -316,7 +349,7 @@ export function IdeaEvolutionModal({
                     onClick={() => void handleImportOfflineDraft(d.id, d.text, "append")}
                     className="chamfer-sm border border-gold-border bg-panel px-2 py-1 text-[10px] text-gold hover:bg-panel-high"
                   >
-                    附貼至目前草稿
+                    {t("附貼至目前草稿", "Append to Draft")}
                   </button>
                 )}
                 <button
@@ -379,7 +412,7 @@ export function IdeaEvolutionModal({
                 )}
                 {isStaleStage && (
                   <span
-                    title="上游已更新"
+                    title={t("上游已更新", "Upstream updated")}
                     className="h-2 w-2 rounded-full bg-gold shrink-0"
                   />
                 )}

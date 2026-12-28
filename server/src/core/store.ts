@@ -465,12 +465,18 @@ export class ProjectStore {
     templates: Array<{
       id: string;
       category: string;
+      categoryEn?: string;
       name: string;
+      nameEn?: string;
       summary: string;
+      summaryEn?: string;
       estimatedUsdHint: string;
+      estimatedUsdHintEn?: string;
       badge?: string;
+      badgeEn?: string;
       accent?: string;
       flowPreview: string[];
+      flowPreviewEn?: string[];
       nodes: Array<{
         localId: string;
         type: CanvasNode["type"];

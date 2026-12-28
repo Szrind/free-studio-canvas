@@ -25,7 +25,7 @@ export function ApprovalModal() {
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const busyJobRef = React.useRef<string | null>(null);
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
 
   React.useEffect(() => {
     if (!approvalModalOpen) return;
@@ -152,6 +152,12 @@ export function ApprovalModal() {
           ) : (
             pendingApprovals.map((job) => {
               const clipLabel = resolveClipLabel(job.nodeId);
+              const modelName = resolveFriendlyModelName(
+                presets,
+                job.modelId,
+                job.presetId,
+                isEn
+              );
               return (
                 <div
                   key={job.jobId}
@@ -163,10 +169,7 @@ export function ApprovalModal() {
                         className="font-bold text-ink truncate"
                         title={`${clipLabel} · ${job.nodeId} · ${job.modelId}`}
                       >
-                        {clipLabel}
-                        {t("（", " (")}
-                        {resolveFriendlyModelName(presets, job.modelId, job.presetId)}
-                        {t("）", ")")}
+                        {t(`${clipLabel}（${modelName}）`, `${clipLabel} (${modelName})`)}
                       </div>
                       <div className="text-[11px] text-zinc-400">
                         {t("發起者：", "By: ")}

@@ -17,6 +17,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { api, ApiError } from "../../api";
+import { useI18n } from "../../i18n";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
 import { computeInlineDiff } from "./simpleDiff";
@@ -30,15 +31,15 @@ interface RevisionDiffOverlayProps {
   onUnlockShot: (shotId: string, shotNumber: string) => Promise<void>;
 }
 
-const DIFF_FIELDS: Array<{ key: keyof StoryboardShot; label: string }> = [
-  { key: "durationSec", label: "秒數" },
-  { key: "shotSize", label: "景別" },
-  { key: "cameraMoveSummary", label: "運鏡" },
-  { key: "openingFrame", label: "首幀" },
-  { key: "mainAction", label: "主體動作" },
-  { key: "endState", label: "終態" },
-  { key: "soundHint", label: "聲景" },
-  { key: "transitionNote", label: "轉場" },
+const DIFF_FIELDS: Array<{ key: keyof StoryboardShot; label: string; labelEn: string }> = [
+  { key: "durationSec", label: "秒數", labelEn: "Duration" },
+  { key: "shotSize", label: "景別", labelEn: "Shot Size" },
+  { key: "cameraMoveSummary", label: "運鏡", labelEn: "Camera Move" },
+  { key: "openingFrame", label: "首幀", labelEn: "Opening Frame" },
+  { key: "mainAction", label: "主體動作", labelEn: "Main Action" },
+  { key: "endState", label: "終態", labelEn: "End State" },
+  { key: "soundHint", label: "聲景", labelEn: "Sound" },
+  { key: "transitionNote", label: "轉場", labelEn: "Transition" },
 ];
 
 export function RevisionDiffOverlay({
@@ -51,6 +52,7 @@ export function RevisionDiffOverlay({
 }: RevisionDiffOverlayProps) {
   const { refreshCurrentBundle, clearIdeaComments } = useIdeaStore();
   const pushToast = useStudioStore((s) => s.pushToast);
+  const { t, isEn } = useI18n();
 
   const [selectedTargets, setSelectedTargets] = React.useState<Set<number>>(
     () => new Set(proposal.targetPatches.map((_, idx) => idx))
@@ -116,14 +118,23 @@ export function RevisionDiffOverlay({
       });
       clearIdeaComments(ideaId);
       await refreshCurrentBundle(projectId);
-      pushToast("success", "已採納勾選的分鏡修訂並建立新版本！");
+      pushToast(
+        "success",
+        t(
+          "已採納勾選的分鏡修訂並建立新版本！",
+          "Applied selected storyboard revisions and saved a new version!"
+        )
+      );
     } catch (err) {
       if (err instanceof ApiError && err.code === "SHOT_MERGE_CONFLICT") {
         const ids = (err.details?.conflictingShotIds as string[] | undefined) ?? [];
         setConflictingShotIds(ids);
         pushToast(
           "warn",
-          "偵測到 3-Way 衝突（等待期間您手動改過該鏡），請勾選「確認覆蓋手動版」或取消勾選該鏡。"
+          t(
+            "偵測到 3-Way 衝突（等待期間您手動改過該鏡），請勾選「確認覆蓋手動版」或取消勾選該鏡。",
+            "3-way conflict detected (you manually edited this shot while waiting). Confirm overwrite or uncheck it."
+          )
         );
       } else {
         pushToast("error", err instanceof Error ? err.message : String(err));
@@ -138,7 +149,13 @@ export function RevisionDiffOverlay({
     try {
       await api.rejectIdeaProposal(projectId, ideaId, proposal.proposalId);
       await refreshCurrentBundle(projectId);
-      pushToast("info", "已退回修訂提案（現行分鏡保持不變）");
+      pushToast(
+        "info",
+        t(
+          "已退回修訂提案（現行分鏡保持不變）",
+          "Revision proposal rejected (current storyboard unchanged)"
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -176,27 +193,44 @@ export function RevisionDiffOverlay({
               />
               <PlusCircle className="h-4 w-4 shrink-0" />
               <span>
-                新增鏡次（插入於{" "}
+                {t("新增鏡次（插入於 ", "Insert new shot after ")}
                 <span className="font-mono-tech">
-                  {afterShot ? afterShot.shotNumber : `${op.clipId} 末尾`}
-                </span>{" "}
-                之後）
+                  {afterShot
+                    ? afterShot.shotNumber
+                    : t(`${op.clipId} 末尾`, `end of ${op.clipId}`)}
+                </span>
+                {t(" 之後）", "")}
               </span>
             </label>
             <span className="border border-gold-border bg-gold/15 px-1.5 py-0.5 font-mono-tech text-[10px] text-gold">
               INSERT_AFTER
             </span>
           </div>
-          {op.reason && <div className="text-[11px] text-zinc-400">原因：{op.reason}</div>}
+          {op.reason && (
+            <div className="text-[11px] text-zinc-400">
+              {t("原因：", "Reason: ")}
+              {op.reason}
+            </div>
+          )}
           <div className="rounded-sm border border-stroke bg-obsidian p-2.5 space-y-1 text-[11px] text-gold-light">
             <div>
-              景別／秒數：{String(ns.shotSize || "中景")} ·{" "}
+              {t("景別／秒數：", "Size / Duration: ")}
+              {String(ns.shotSize || t("中景", "Medium Shot"))} ·{" "}
               <span className="font-mono-tech">{String(ns.durationSec || 3)}s</span> ·{" "}
               {String(ns.cameraMoveSummary || ns.cameraMove || "")}
             </div>
-            <div>首幀：{String(ns.openingFrame || "")}</div>
-            <div>動作：{String(ns.mainAction || "")}</div>
-            <div>終態：{String(ns.endState || "")}</div>
+            <div>
+              {t("首幀：", "Opening Frame: ")}
+              {String(ns.openingFrame || "")}
+            </div>
+            <div>
+              {t("動作：", "Action: ")}
+              {String(ns.mainAction || "")}
+            </div>
+            <div>
+              {t("終態：", "End State: ")}
+              {String(ns.endState || "")}
+            </div>
           </div>
         </div>
       );
@@ -221,15 +255,23 @@ export function RevisionDiffOverlay({
               />
               <Trash2 className="h-4 w-4 shrink-0 text-signal-bright" />
               <span className="line-through">
-                刪除 <span className="font-mono-tech">{cur?.shotNumber || op.shotId}</span>（
-                {cur?.shotSize} · <span className="font-mono-tech">{cur?.durationSec}s</span>）
+                {t("刪除 ", "Delete ")}
+                <span className="font-mono-tech">{cur?.shotNumber || op.shotId}</span>
+                {t("（", " (")}
+                {cur?.shotSize} · <span className="font-mono-tech">{cur?.durationSec}s</span>
+                {t("）", ")")}
               </span>
             </label>
             <span className="bg-signal px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-white">
               DELETE
             </span>
           </div>
-          {op.reason && <div className="text-[11px] text-zinc-200">原因：{op.reason}</div>}
+          {op.reason && (
+            <div className="text-[11px] text-zinc-200">
+              {t("原因：", "Reason: ")}
+              {op.reason}
+            </div>
+          )}
           {isConflict && (
             <label className="flex items-center gap-2 rounded-sm bg-obsidian border border-signal px-2.5 py-1.5 text-[11px] text-ink">
               <input
@@ -245,7 +287,10 @@ export function RevisionDiffOverlay({
                 }
                 className="accent-signal"
               />
-              3-Way 衝突：等待期間您手動修改過此鏡，確認仍要刪除？
+              {t(
+                "3-Way 衝突：等待期間您手動修改過此鏡，確認仍要刪除？",
+                "3-way conflict: you manually edited this shot while waiting. Confirm delete?"
+              )}
             </label>
           )}
         </div>
@@ -270,7 +315,8 @@ export function RevisionDiffOverlay({
             />
             <Edit3 className="h-3.5 w-3.5 text-gold shrink-0" />
             <span className="font-mono-tech">
-              {cur?.shotNumber || op.shotId}（{cur?.clipId}）
+              {cur?.shotNumber || op.shotId}
+              {t(`（${cur?.clipId}）`, ` (${cur?.clipId})`)}
             </span>
           </label>
           {op.reason && <span className="text-[11px] text-zinc-400">{op.reason}</span>}
@@ -280,7 +326,10 @@ export function RevisionDiffOverlay({
           <div className="rounded-sm border border-signal bg-obsidian p-2 space-y-1.5 text-[11px] text-ink">
             <div className="flex items-center gap-1.5 font-semibold text-signal-bright">
               <AlertTriangle className="h-3.5 w-3.5" />
-              3-Way 合併衝突：您在等待 AI 期間手動改過 {cur?.shotNumber}（預設已取消勾選）
+              {t(
+                `3-Way 合併衝突：您在等待 AI 期間手動改過 ${cur?.shotNumber}（預設已取消勾選）`,
+                `3-way merge conflict: you edited ${cur?.shotNumber} while AI was running (unchecked by default)`
+              )}
             </div>
             <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-200">
               <input
@@ -296,13 +345,16 @@ export function RevisionDiffOverlay({
                 }
                 className="accent-signal"
               />
-              確認以 AI 提案覆蓋我剛剛的手動修改
+              {t(
+                "確認以 AI 提案覆蓋我剛剛的手動修改",
+                "Confirm overwriting my manual edits with this AI proposal"
+              )}
             </label>
           </div>
         )}
 
         <div className="space-y-1.5 rounded-sm border border-stroke bg-obsidian p-2.5 text-[11px]">
-          {DIFF_FIELDS.map(({ key, label }) => {
+          {DIFF_FIELDS.map(({ key, label, labelEn }) => {
             const incoming = op.patch[key];
             if (incoming === undefined) return null;
             const oldStr = cur ? String(cur[key] ?? "") : "";
@@ -311,7 +363,9 @@ export function RevisionDiffOverlay({
             const segs = computeInlineDiff(oldStr, newStr);
             return (
               <div key={key} className="space-y-0.5">
-                <div className="text-[10px] font-semibold text-zinc-400">{label}</div>
+                <div className="text-[10px] font-semibold text-zinc-400">
+                  {isEn ? labelEn : label}
+                </div>
                 <div className="leading-relaxed break-words">
                   {segs.map((seg, si) => (
                     <span
@@ -333,7 +387,9 @@ export function RevisionDiffOverlay({
           })}
           {Array.isArray(op.patch.dialogue) && (
             <div className="space-y-0.5">
-              <div className="text-[10px] font-semibold text-zinc-400">對白更新</div>
+              <div className="text-[10px] font-semibold text-zinc-400">
+                {t("對白更新", "Dialogue Update")}
+              </div>
               <pre className="overflow-x-auto font-mono-tech text-[10px] text-gold-light">
                 {JSON.stringify(op.patch.dialogue, null, 2)}
               </pre>
@@ -350,14 +406,17 @@ export function RevisionDiffOverlay({
         <div>
           <div className="flex items-center gap-2 text-sm font-bold text-gold-light">
             <CheckCircle2 className="h-4 w-4 text-gold" />
-            待驗收修訂提案（由{" "}
+            {t("待驗收修訂提案（由 ", "Pending Revision Proposal (by ")}
             <span className="font-mono-tech text-gold">
               {proposal.engine.toUpperCase()} · {proposal.modelUsed}
-            </span>{" "}
-            擬定）
+            </span>
+            {t(" 擬定）", ")")}
           </div>
           <div className="text-[11px] text-zinc-400">
-            尚未覆蓋現行分鏡；請逐項勾選採納或整包退回。
+            {t(
+              "尚未覆蓋現行分鏡；請逐項勾選採納或整包退回。",
+              "Current storyboard is untouched; check items to apply or reject all."
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -368,7 +427,7 @@ export function RevisionDiffOverlay({
             className="inline-flex items-center gap-1 chamfer-sm border border-signal bg-signal/15 px-3 py-1.5 text-xs font-semibold text-signal-bright hover:bg-signal hover:text-white transition-colors"
           >
             <X className="h-3.5 w-3.5" />
-            全部退回
+            {t("全部退回", "Reject All")}
           </button>
           <button
             type="button"
@@ -377,7 +436,10 @@ export function RevisionDiffOverlay({
             className="inline-flex items-center gap-1 chamfer-sm bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors"
           >
             <Check className="h-3.5 w-3.5" />
-            採納勾選 ({selectedTargets.size + selectedAdjacent.size}) 建立新版
+            {t(
+              `採納勾選 (${selectedTargets.size + selectedAdjacent.size}) 建立新版`,
+              `Apply Selected (${selectedTargets.size + selectedAdjacent.size})`
+            )}
           </button>
         </div>
       </div>
@@ -386,7 +448,7 @@ export function RevisionDiffOverlay({
       {proposal.revisionAudit3Lines.length > 0 && (
         <div className="chamfer-sm border border-gold-border bg-gold/10 p-2.5 space-y-1 text-xs text-gold-light">
           <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-gold">
-            3 行《修訂對帳單》
+            {t("3 行《修訂對帳單》", "3-Line Revision Audit")}
           </div>
           {proposal.revisionAudit3Lines.map((line, i) => (
             <div key={i} className="leading-snug">
@@ -401,7 +463,10 @@ export function RevisionDiffOverlay({
         <div className="chamfer-sm border border-signal bg-signal/15 p-3 space-y-2 text-xs signal-border-glow">
           <div className="flex items-center gap-1.5 font-semibold text-signal-bright">
             <AlertOctagon className="h-4 w-4" />
-            已鎖定鏡次保護攔截（{proposal.continuityConflictAlerts.length}）
+            {t(
+              `已鎖定鏡次保護攔截（${proposal.continuityConflictAlerts.length}）`,
+              `Locked Shot Protection Alerts (${proposal.continuityConflictAlerts.length})`
+            )}
           </div>
           {proposal.continuityConflictAlerts.map((alert, i) => (
             <div
@@ -409,7 +474,8 @@ export function RevisionDiffOverlay({
               className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-stroke bg-obsidian/90 p-2 text-[11px] text-ink"
             >
               <span>
-                <strong className="font-mono-tech text-signal-bright">{alert.shotNumber}</strong>：
+                <strong className="font-mono-tech text-signal-bright">{alert.shotNumber}</strong>
+                {t("：", ": ")}
                 {alert.message}
               </span>
               <button
@@ -418,7 +484,7 @@ export function RevisionDiffOverlay({
                 className="inline-flex items-center gap-1 chamfer-sm border border-gold-border bg-gold/15 px-2 py-1 text-[10px] font-semibold text-gold hover:bg-gold hover:text-obsidian transition-colors"
               >
                 <LockOpen className="h-3 w-3" />
-                解鎖此鏡
+                {t("解鎖此鏡", "Unlock Shot")}
               </button>
             </div>
           ))}
@@ -428,10 +494,14 @@ export function RevisionDiffOverlay({
       {/* 香檳金：目標修訂區 */}
       <div className="space-y-2">
         <div className="text-xs font-semibold text-gold">
-          目標鏡修訂（<span className="font-mono-tech">{proposal.targetPatches.length}</span>）
+          {t("目標鏡修訂（", "Target Shot Revisions (")}
+          <span className="font-mono-tech">{proposal.targetPatches.length}</span>
+          {t("）", ")")}
         </div>
         {proposal.targetPatches.length === 0 ? (
-          <div className="text-xs text-zinc-500">無目標鏡變更項目。</div>
+          <div className="text-xs text-zinc-500">
+            {t("無目標鏡變更項目。", "No target shot changes.")}
+          </div>
         ) : (
           proposal.targetPatches.map((op, idx) =>
             renderOpCard(
@@ -449,11 +519,14 @@ export function RevisionDiffOverlay({
       {proposal.proposedAdjacentPatches.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs font-semibold text-zinc-200">
-            相鄰鏡連續性連動建議（預設不勾選，請按需勾選：
+            {t(
+              "相鄰鏡連續性連動建議（預設不勾選，請按需勾選：",
+              "Adjacent Continuity Suggestions (unchecked by default: "
+            )}
             <span className="font-mono-tech text-gold">
               {proposal.proposedAdjacentPatches.length}
             </span>
-            ）
+            {t("）", ")")}
           </div>
           {proposal.proposedAdjacentPatches.map((op, idx) =>
             renderOpCard(

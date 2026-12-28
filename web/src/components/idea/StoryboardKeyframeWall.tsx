@@ -22,8 +22,10 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { api } from "../../api";
+import { useI18n } from "../../i18n";
 import { useIdeaStore } from "../../ideaStore";
 import { useStudioStore } from "../../store";
+import { getPresetDisplayName } from "../../utils/modelDisplay";
 
 interface StoryboardKeyframeWallProps {
   projectId: string;
@@ -91,7 +93,13 @@ export function StoryboardKeyframeWall({
   storyboard,
 }: StoryboardKeyframeWallProps) {
   const { activeClipFilter, refreshCurrentBundle, openLightbox } = useIdeaStore();
-  const { currentEpisodeId, revision, refreshProject, pushToast } = useStudioStore();
+  const { currentEpisodeId, revision, presets, refreshProject, pushToast } = useStudioStore();
+  const { t, isEn } = useI18n();
+
+  const formatModelName = (modelId: string) => {
+    const matched = presets.find((p) => p.modelId === modelId || p.id === modelId);
+    return getPresetDisplayName(matched, isEn) || modelId;
+  };
 
   const initialRatio = React.useMemo<ImageAspectRatio>(() => {
     const r = storyboard.styleBible.aspectRatio;
@@ -129,7 +137,13 @@ export function StoryboardKeyframeWall({
     setSelectedShotIds((prev) => {
       if (prev.includes(shotId)) return prev.filter((id) => id !== shotId);
       if (prev.length >= 12) {
-        pushToast("warn", "單批首幀生成上限為 12 鏡，請分批選取");
+        pushToast(
+          "warn",
+          t(
+            "單批首幀生成上限為 12 鏡，請分批選取",
+            "Batch limit is 12 shots per quote—please select in batches"
+          )
+        );
         return prev;
       }
       return [...prev, shotId];
@@ -140,7 +154,13 @@ export function StoryboardKeyframeWall({
     const ids = visibleShots.slice(0, 12).map((s) => s.shotId);
     setSelectedShotIds(ids);
     if (visibleShots.length > 12) {
-      pushToast("info", "單批上限 12 鏡，已先選取前 12 鏡");
+      pushToast(
+        "info",
+        t(
+          "單批上限 12 鏡，已先選取前 12 鏡",
+          "Batch limit is 12—selected the first 12 shots"
+        )
+      );
     }
   };
 
@@ -151,14 +171,26 @@ export function StoryboardKeyframeWall({
       .map((s) => s.shotId);
     setSelectedShotIds(missing);
     if (missing.length === 0) {
-      pushToast("info", "目前範圍內全部分鏡皆已有首幀圖");
+      pushToast(
+        "info",
+        t(
+          "目前範圍內全部分鏡皆已有首幀圖",
+          "All shots in the current filter already have keyframes"
+        )
+      );
     }
   };
 
   const handleRequestQuote = async (targetIds: string[]) => {
     const cleanIds = targetIds.slice(0, 12);
     if (cleanIds.length === 0) {
-      pushToast("warn", "請先勾選至少 1 顆鏡次再試算報價");
+      pushToast(
+        "warn",
+        t(
+          "請先勾選至少 1 顆鏡次再試算報價",
+          "Select at least 1 shot before requesting a free quote"
+        )
+      );
       return;
     }
     setQuoting(true);
@@ -210,13 +242,22 @@ export function StoryboardKeyframeWall({
       await refreshCurrentBundle(projectId);
       const costHint =
         typeof res.totalCreditsCharged === "number"
-          ? `（消耗 ${res.totalCreditsCharged} 積分）`
+          ? t(
+              `（消耗 ${res.totalCreditsCharged} 積分）`,
+              ` (${res.totalCreditsCharged} credits used)`
+            )
           : typeof res.totalEstimatedUsd === "number"
-          ? `（預估 $${res.totalEstimatedUsd.toFixed(3)} USD）`
+          ? t(
+              `（預估 $${res.totalEstimatedUsd.toFixed(3)} USD）`,
+              ` (est. $${res.totalEstimatedUsd.toFixed(3)} USD)`
+            )
           : "";
       pushToast(
         "success",
-        `已完成 ${res.generated.length} 鏡首幀圖生成並自動設為當前定選${costHint}！`
+        t(
+          `已完成 ${res.generated.length} 鏡首幀圖生成並自動設為當前定選${costHint}！`,
+          `Generated ${res.generated.length} keyframe${res.generated.length > 1 ? "s" : ""} and set as active takes${costHint}!`
+        )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -230,7 +271,10 @@ export function StoryboardKeyframeWall({
     try {
       await api.selectShotKeyframe(projectId, ideaId, shotId, keyframeId);
       await refreshCurrentBundle(projectId);
-      pushToast("info", "已切換該鏡定選首幀版本");
+      pushToast(
+        "info",
+        t("已切換該鏡定選首幀版本", "Switched active keyframe version")
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -247,7 +291,13 @@ export function StoryboardKeyframeWall({
         : shotsWithKf;
 
     if (chosenWithKf.length === 0) {
-      pushToast("warn", "尚無已生成首幀的鏡次可鋪上畫布，請先生成首幀圖");
+      pushToast(
+        "warn",
+        t(
+          "尚無已生成首幀的鏡次可鋪上畫布，請先生成首幀圖",
+          "No generated keyframes available to send to canvas yet"
+        )
+      );
       return;
     }
 
@@ -261,7 +311,10 @@ export function StoryboardKeyframeWall({
       await refreshProject(projectId, true, currentEpisodeId);
       pushToast(
         "success",
-        `已將 ${chosenWithKf.length} 張定選首幀鋪上本集畫布（新增 ${res.createdNodeIds.length} 個首幀資產節點，零扣費）！`
+        t(
+          `已將 ${chosenWithKf.length} 張定選首幀鋪上本集畫布（新增 ${res.createdNodeIds.length} 個首幀資產節點，零扣費）！`,
+          `Placed ${chosenWithKf.length} selected keyframe${chosenWithKf.length > 1 ? "s" : ""} on canvas (${res.createdNodeIds.length} new asset nodes, 0 cost)!`
+        )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -281,7 +334,9 @@ export function StoryboardKeyframeWall({
         {/* 第 1 排：8 種畫幅比例自選條 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-bold text-gold shrink-0">畫幅比例：</span>
+            <span className="font-bold text-gold shrink-0">
+              {t("畫幅比例：", "Aspect Ratio: ")}
+            </span>
             <div className="flex flex-wrap items-center gap-1">
               {ASPECT_RATIOS.map((r) => (
                 <button
@@ -304,7 +359,9 @@ export function StoryboardKeyframeWall({
           </div>
 
           <span className="font-mono-tech text-[11px] text-zinc-400">
-            進度：<strong className="text-gold">{generatedCount}</strong> / {storyboard.shots.length} 鏡已生圖
+            {t("進度：", "Progress: ")}
+            <strong className="text-gold">{generatedCount}</strong> / {storyboard.shots.length}{" "}
+            {t("鏡已生圖", "rendered")}
           </span>
         </div>
 
@@ -324,7 +381,10 @@ export function StoryboardKeyframeWall({
                     : "text-zinc-400 hover:text-ink"
                 }`}
               >
-                Renoise Seedream 5.5 (7積分/張)
+                {t(
+                  "Renoise Seedream 5.5 (7積分/張)",
+                  "Renoise Seedream 5.5 (7 cr/img)"
+                )}
               </button>
               <button
                 type="button"
@@ -338,7 +398,10 @@ export function StoryboardKeyframeWall({
                     : "text-zinc-400 hover:text-ink"
                 }`}
               >
-                Venice Seedream 5.5 ($0.04/張)
+                {t(
+                  "Venice Seedream 5.5 ($0.04/張)",
+                  "Venice Seedream 5.5 ($0.04/img)"
+                )}
               </button>
             </div>
 
@@ -372,7 +435,7 @@ export function StoryboardKeyframeWall({
                 }}
                 className="accent-gold"
               />
-              自動帶入綁定資產參考圖
+              {t("自動帶入綁定資產參考圖", "Attach matched asset refs")}
             </label>
           </div>
         </div>
@@ -385,14 +448,14 @@ export function StoryboardKeyframeWall({
               onClick={handleSelectAll}
               className="chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-gold-border hover:text-gold"
             >
-              全選 (上限12)
+              {t("全選 (上限12)", "Select All (max 12)")}
             </button>
             <button
               type="button"
               onClick={handleSelectMissing}
               className="chamfer-sm border border-gold-border/70 bg-gold/10 px-2.5 py-1.5 text-[11px] font-semibold text-gold hover:bg-gold/20"
             >
-              僅選未生圖
+              {t("僅選未生圖", "Select Missing")}
             </button>
             <button
               type="button"
@@ -402,10 +465,13 @@ export function StoryboardKeyframeWall({
               }}
               className="chamfer-sm border border-stroke bg-obsidian px-2.5 py-1.5 text-[11px] text-zinc-400 hover:text-ink"
             >
-              取消全選
+              {t("取消全選", "Clear")}
             </button>
             <span className="font-mono-tech text-[11px] text-gold px-1">
-              已選 {selectedShotIds.length} 鏡
+              {t(
+                `已選 ${selectedShotIds.length} 鏡`,
+                `${selectedShotIds.length} selected`
+              )}
             </span>
           </div>
 
@@ -421,7 +487,10 @@ export function StoryboardKeyframeWall({
               ) : (
                 <Calculator className="h-3.5 w-3.5" />
               )}
-              免費試算報價 ({selectedShotIds.length})
+              {t(
+                `免費試算報價 (${selectedShotIds.length})`,
+                `Free Quote (${selectedShotIds.length})`
+              )}
             </button>
 
             <button
@@ -435,7 +504,7 @@ export function StoryboardKeyframeWall({
               ) : (
                 <Layers className="h-3.5 w-3.5" />
               )}
-              將選定首幀鋪上畫布 (I2V)
+              {t("將選定首幀鋪上畫布 (I2V)", "Place Selected on Canvas (I2V)")}
             </button>
           </div>
         </div>
@@ -448,23 +517,33 @@ export function StoryboardKeyframeWall({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-sm font-bold text-gold">
                 <Sparkles className="h-4 w-4" />
-                首幀批次生成報價確認（共 {quotePreview.quote.items.length} 張）
+                {t(
+                  `首幀批次生成報價確認（共 ${quotePreview.quote.items.length} 張）`,
+                  `Keyframe Batch Quote Confirmation (${quotePreview.quote.items.length} images)`
+                )}
               </div>
               <div className="font-mono-tech text-[11px] text-zinc-400">
-                引擎：{quotePreview.quote.provider.toUpperCase()} · {quotePreview.quote.modelId} ·{" "}
-                {quotePreview.quote.aspectRatio} · {quotePreview.quote.resolution}
+                {t("引擎：", "Engine: ")}
+                {quotePreview.quote.provider.toUpperCase()} ·{" "}
+                {formatModelName(quotePreview.quote.modelId)} · {quotePreview.quote.aspectRatio} ·{" "}
+                {quotePreview.quote.resolution}
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="chamfer-sm border border-gold-border bg-gold/15 px-3 py-1.5 text-right">
-                <div className="text-[10px] text-zinc-300">預估總消耗</div>
+                <div className="text-[10px] text-zinc-300">
+                  {t("預估總消耗", "Estimated Total")}
+                </div>
                 <div className="font-mono-tech text-sm font-bold text-gold">
                   {typeof quotePreview.quote.totalCredits === "number"
-                    ? `${quotePreview.quote.totalCredits} 積分`
+                    ? t(
+                        `${quotePreview.quote.totalCredits} 積分`,
+                        `${quotePreview.quote.totalCredits} credits`
+                      )
                     : typeof quotePreview.quote.totalUsd === "number"
                     ? `$${quotePreview.quote.totalUsd.toFixed(4)} USD`
-                    : "試算完成"}
+                    : t("試算完成", "Quoted")}
                 </div>
               </div>
               <button
@@ -501,12 +580,13 @@ export function StoryboardKeyframeWall({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {item.refLabels.length > 0 && (
                       <span className="border border-stroke bg-panel px-1.5 py-0.5 text-[10px] text-zinc-300">
-                        參考：{item.refLabels.join("、")}
+                        {t("參考：", "Refs: ")}
+                        {item.refLabels.join(t("、", ", "))}
                       </span>
                     )}
                     <span className="font-mono-tech text-[10px] text-gold">
                       {typeof item.estimatedCredits === "number"
-                        ? `${item.estimatedCredits} 積分`
+                        ? t(`${item.estimatedCredits} 積分`, `${item.estimatedCredits} cr`)
                         : typeof item.estimatedUsd === "number"
                         ? `$${item.estimatedUsd.toFixed(3)}`
                         : ""}
@@ -526,7 +606,7 @@ export function StoryboardKeyframeWall({
               onClick={() => setQuotePreview(null)}
               className="chamfer-sm border border-stroke bg-panel px-3.5 py-2 text-xs text-zinc-300 hover:text-ink"
             >
-              取消返回
+              {t("取消返回", "Cancel")}
             </button>
             <button
               type="button"
@@ -539,7 +619,9 @@ export function StoryboardKeyframeWall({
               ) : (
                 <Check className="h-4 w-4" />
               )}
-              {generating ? "正在生成選定首幀..." : "確認生成選定首幀"}
+              {generating
+                ? t("正在生成選定首幀...", "Generating keyframes...")
+                : t("確認生成選定首幀", "Confirm & Generate Keyframes")}
             </button>
           </div>
         </div>
@@ -548,7 +630,7 @@ export function StoryboardKeyframeWall({
       {/* 視覺首幀牆網格 */}
       {visibleShots.length === 0 ? (
         <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-zinc-500">
-          目前篩選條件下無分鏡可預覽。
+          {t("目前篩選條件下無分鏡可預覽。", "No shots match the current filter.")}
         </div>
       ) : (
         <div className={`grid ${gridColsClass} gap-3`}>
@@ -606,13 +688,16 @@ export function StoryboardKeyframeWall({
                       <>
                         <img
                           src={activeKf.httpUrl}
-                          alt={`${shot.shotNumber} 首幀預演`}
+                          alt={t(
+                            `${shot.shotNumber} 首幀預演`,
+                            `${shot.shotNumber} keyframe preview`
+                          )}
                           loading="lazy"
                           onClick={() =>
                             openLightbox({
                               url: activeKf.httpUrl,
-                              title: `${shot.shotNumber}（${shot.clipId} · ${activeKf.aspectRatio}）`,
-                              subtitle: `${activeKf.provider.toUpperCase()} · ${activeKf.modelId}`,
+                              title: `${shot.shotNumber}${t("（", " (")}${shot.clipId} · ${activeKf.aspectRatio}${t("）", ")")}`,
+                              subtitle: `${activeKf.provider.toUpperCase()} · ${formatModelName(activeKf.modelId)}`,
                             })
                           }
                           className="h-full w-full object-cover cursor-zoom-in"
@@ -622,11 +707,11 @@ export function StoryboardKeyframeWall({
                           onClick={() =>
                             openLightbox({
                               url: activeKf.httpUrl,
-                              title: `${shot.shotNumber}（${shot.clipId} · ${activeKf.aspectRatio}）`,
+                              title: `${shot.shotNumber}${t("（", " (")}${shot.clipId} · ${activeKf.aspectRatio}${t("）", ")")}`,
                               subtitle: activeKf.prompt.slice(0, 120),
                             })
                           }
-                          title="放大檢視首幀原圖"
+                          title={t("放大檢視首幀原圖", "Zoom in to inspect full keyframe")}
                           className="chamfer-sm absolute top-1.5 right-1.5 border border-gold-border bg-black/80 p-1.5 text-gold hover:bg-gold hover:text-obsidian transition-colors"
                         >
                           <ZoomIn className="h-3.5 w-3.5" />
@@ -642,10 +727,15 @@ export function StoryboardKeyframeWall({
                       >
                         <ImageIcon className="h-5 w-5 text-zinc-600" />
                         <div className="font-mono-tech text-[10px] text-zinc-500">
-                          {aspectRatio} 尚未生圖
+                          {aspectRatio} {t("尚未生圖", "not rendered")}
                         </div>
                         <p className="text-[10px] text-zinc-400 line-clamp-2 max-w-[90%]">
-                          {shot.openingFrame || shot.mainAction || "點擊勾選並試算生成首幀"}
+                          {shot.openingFrame ||
+                            shot.mainAction ||
+                            t(
+                              "點擊勾選並試算生成首幀",
+                              "Click to select and quote a keyframe"
+                            )}
                         </p>
                       </div>
                     )}
@@ -654,12 +744,16 @@ export function StoryboardKeyframeWall({
                   {/* 首幀描述與版本切換列 */}
                   <div className="p-2.5 space-y-2">
                     <p className="text-[11px] text-zinc-300 leading-relaxed line-clamp-2">
-                      {shot.openingFrame || shot.mainAction || "（尚無首幀畫面描述）"}
+                      {shot.openingFrame ||
+                        shot.mainAction ||
+                        t("（尚無首幀畫面描述）", "(No opening frame description yet)")}
                     </p>
 
                     {kfs.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-[10px] text-zinc-500">版本：</span>
+                        <span className="text-[10px] text-zinc-500">
+                          {t("版本：", "Take: ")}
+                        </span>
                         {kfs.map((kf, idx) => {
                           const isCurrent = activeKf?.keyframeId === kf.keyframeId;
                           return (
@@ -685,7 +779,12 @@ export function StoryboardKeyframeWall({
                     {isPromptOpen && (
                       <div className="space-y-1.5 border border-gold-border/70 bg-obsidian p-2">
                         <div className="flex items-center justify-between text-[10px] text-gold">
-                          <span>自訂本鏡首幀提示詞（留空則自動編譯）</span>
+                          <span>
+                            {t(
+                              "自訂本鏡首幀提示詞（留空則自動編譯）",
+                              "Custom keyframe prompt (leave blank to auto-compile)"
+                            )}
+                          </span>
                           <button
                             type="button"
                             onClick={() => setEditingPromptShotId(null)}
@@ -705,7 +804,10 @@ export function StoryboardKeyframeWall({
                           }
                           placeholder={
                             activeKf?.prompt ||
-                            `可覆寫 ${shot.shotNumber} 畫面構圖、景別、動作細節或光影方向...`
+                            t(
+                              `可覆寫 ${shot.shotNumber} 畫面構圖、景別、動作細節或光影方向...`,
+                              `Override framing, shot size, action, or lighting for ${shot.shotNumber}...`
+                            )
                           }
                           className="w-full border border-stroke bg-panel p-2 text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
                         />
@@ -716,7 +818,10 @@ export function StoryboardKeyframeWall({
                           className="chamfer-sm flex w-full items-center justify-center gap-1 bg-gold py-1.5 text-[11px] font-bold text-obsidian hover:bg-gold-light disabled:opacity-40"
                         >
                           <RefreshCw className="h-3 w-3" />
-                          試算並單獨重繪 {shot.shotNumber}
+                          {t(
+                            `試算並單獨重繪 ${shot.shotNumber}`,
+                            `Quote & Re-render ${shot.shotNumber}`
+                          )}
                         </button>
                       </div>
                     )}
@@ -733,7 +838,9 @@ export function StoryboardKeyframeWall({
                     className="inline-flex items-center gap-1 text-[10px] text-zinc-300 hover:text-gold"
                   >
                     <Edit3 className="h-3 w-3" />
-                    {isPromptOpen ? "收合微調" : "微調詞／重繪"}
+                    {isPromptOpen
+                      ? t("收合微調", "Hide Editor")
+                      : t("微調詞／重繪", "Edit / Re-render")}
                   </button>
                   <button
                     type="button"
@@ -741,7 +848,7 @@ export function StoryboardKeyframeWall({
                     onClick={() => void handleRequestQuote([shot.shotId])}
                     className="chamfer-sm border border-gold-border/70 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold hover:bg-gold hover:text-obsidian disabled:opacity-40 transition-colors"
                   >
-                    單鏡試算
+                    {t("單鏡試算", "Quote Shot")}
                   </button>
                 </div>
               </div>

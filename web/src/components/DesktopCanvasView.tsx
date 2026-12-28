@@ -43,7 +43,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import { api } from "../api";
-import { useI18n } from "../i18n";
+import { formatDefaultEpisodeName, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
 import { studioNodeTypes } from "./nodes/StudioNodes";
@@ -99,7 +99,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     uiTheme,
     toggleUiTheme,
   } = useStudioStore();
-  const { t, lang, toggleUiLang } = useI18n();
+  const { t, isEn, lang, toggleUiLang } = useI18n();
 
   const {
     modalOpen: ideaModalOpen,
@@ -394,14 +394,24 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         id,
         type: "asset",
         position,
-        data: { label: "參考素材", assetRole: "character", mediaType: "image", filePath: "" },
+        data: {
+          label: t("參考素材", "Reference Asset"),
+          assetRole: "character",
+          mediaType: "image",
+          filePath: "",
+        },
       };
     } else if (type === "prompt") {
       newNode = {
         id,
         type: "prompt",
         position,
-        data: { label: "分鏡提示詞", content: "", sourceTag: "手動微調", history: [] },
+        data: {
+          label: t("分鏡提示詞", "Shot Prompt"),
+          content: "",
+          sourceTag: "手動微調",
+          history: [],
+        },
       };
     } else if (type === "camera_motion") {
       newNode = {
@@ -409,13 +419,16 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         type: "camera_motion",
         position,
         data: {
-          label: "SH01 · 緩推逼近",
+          label: t("SH01 · 緩推逼近", "SH01 · Slow Dolly In"),
           cameraStyleId: "slow_dolly_in",
           appliedCameraStyleId: "slow_dolly_in",
           shotNumber: "SH01",
           timeRangeLabel: "0-4s",
           durationSec: 4,
-          cameraMoveSummary: "攝影機沿中軸線勻速極緩慢平穩前推逼近主體",
+          cameraMoveSummary: t(
+            "攝影機沿中軸線勻速極緩慢平穩前推逼近主體",
+            "Camera pushes slowly and steadily forward along the center axis toward the subject."
+          ),
           autoMatched: false,
           usedByShots: ["SH01 (0-4s)"],
           pendingPromptSync: false,
@@ -427,7 +440,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         type: "image_gen",
         position,
         data: {
-          label: "生圖節點",
+          label: t("生圖節點", "Image Gen"),
           provider: "venice",
           presetId: "venice.seedream_v5_5",
           mode: "text_to_image",
@@ -440,7 +453,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         type: "video_gen",
         position,
         data: {
-          label: "HappyWan 生片",
+          label: t("HappyWan 生片", "HappyWan Video"),
           provider: "venice",
           presetId: "venice.happywan_r2v",
           params: { duration: "10s", resolution: "480p", aspect_ratio: "21:9", audio: true },
@@ -451,7 +464,11 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
         id,
         type: "result",
         position,
-        data: { label: "結果與版本櫃", selectedTakeId: null, takes: [] },
+        data: {
+          label: t("結果與版本櫃", "Results & Takes"),
+          selectedTakeId: null,
+          takes: [],
+        },
       };
     }
 
@@ -467,8 +484,14 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     pushToast(
       "info",
       next
-        ? "已開啟扣費人工核准閘門（Agent 呼叫 run_node 須您確認）"
-        : "已關閉人工核准閘門（Agent 呼叫將直接進入佇列）"
+        ? t(
+            "已開啟扣費人工核准閘門（Agent 呼叫 run_node 須您確認）",
+            "Enabled cost approval guard (agent run_node calls require your confirmation)"
+          )
+        : t(
+            "已關閉人工核准閘門（Agent 呼叫將直接進入佇列）",
+            "Disabled cost approval guard (agent calls will queue directly)"
+          )
     );
   };
 
@@ -477,7 +500,10 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     const next: "mock" | "live" = current === "live" ? "mock" : "live";
     if (next === "live") {
       const ok = window.confirm(
-        "確定切換至【LIVE 正式扣費模式】嗎？\n\n切換後將真正呼叫 Venice AI API 生圖／生片並扣除您的 API 餘額。\n（外部 Agent 送單仍受「人工核准 ON」保護，網頁端送單前也會先顯示美金報價確認。）"
+        t(
+          "確定切換至【LIVE 正式扣費模式】嗎？\n\n切換後將真正呼叫 Venice AI API 生圖／生片並扣除您的 API 餘額。\n（外部 Agent 送單仍受「人工核准 ON」保護，網頁端送單前也會先顯示美金報價確認。）",
+          "Switch to LIVE paid mode?\n\nThis will call real Venice AI APIs for image/video generation and charge your balance.\n(External agent runs stay protected by Cost Guard ON, and web runs show a quote confirmation first.)"
+        )
       );
       if (!ok) return;
     }
@@ -487,8 +513,14 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
       pushToast(
         next === "live" ? "warn" : "info",
         next === "live"
-          ? "已切換至 LIVE 正式模式（Venice AI 真實生圖／生片就緒）"
-          : "已切換回 MOCK 零扣費安全測試模式"
+          ? t(
+              "已切換至 LIVE 正式模式（Venice AI 真實生圖／生片就緒）",
+              "Switched to LIVE mode (Venice AI live generation ready)"
+            )
+          : t(
+              "已切換回 MOCK 零扣費安全測試模式",
+              "Switched back to zero-cost MOCK sandbox mode"
+            )
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -498,9 +530,11 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const activeProjectName =
     projects.find((p) => p.projectId === currentProjectId)?.name ||
     projectMeta?.name ||
-    "選擇專案";
-  const activeEpisodeName =
-    episodes.find((e) => e.episodeId === currentEpisodeId)?.name || "主畫布";
+    t("選擇專案", "Select Project");
+  const activeEpisodeName = formatDefaultEpisodeName(
+    episodes.find((e) => e.episodeId === currentEpisodeId)?.name,
+    isEn
+  );
 
   const veniceConnected = Boolean(veniceStatus?.configured ?? health?.veniceConfigured);
   const veniceUsd = veniceStatus?.account?.balances.USD;
@@ -515,7 +549,10 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              title="開啟側面欄（專案切換、新增專案、集數子畫布管理）"
+              title={t(
+                "開啟側面欄（專案切換、新增專案、集數子畫布管理）",
+                "Toggle sidebar (switch projects, create projects, manage episode canvases)"
+              )}
               className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1.5 text-xs transition-colors shrink-0 ${
                 sidebarOpen
                   ? "border-gold bg-gold text-obsidian"
@@ -528,7 +565,10 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              title="點擊切換專案或同一專案內的不同集數畫布"
+              title={t(
+                "點擊切換專案或同一專案內的不同集數畫布",
+                "Click to switch project or episode canvas"
+              )}
               className="inline-flex items-center gap-1.5 chamfer-sm border border-stroke bg-panel px-2.5 py-1 text-xs text-ink hover:border-gold-border min-w-0 max-w-[210px] xl:max-w-[280px]"
             >
               <span className="h-1.5 w-1.5 bg-gold shrink-0" />
@@ -800,7 +840,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
 
             <div
               className="inline-flex items-center gap-1 rounded-sm border border-stroke bg-panel px-2 py-1 font-mono-tech text-[11px] text-gold"
-              title={lastSyncNotice || "SSE 即時同步狀態"}
+              title={lastSyncNotice || t("SSE 即時同步狀態", "SSE live sync status")}
             >
               <Radio
                 className={`h-3 w-3 ${sseConnected ? "text-gold" : "text-signal"}`}
@@ -810,7 +850,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
 
             <button
               onClick={() => void refreshProject(undefined, false)}
-              title="手動刷新專案"
+              title={t("手動刷新專案", "Refresh project")}
               className="rounded-sm border border-stroke bg-panel p-1.5 text-zinc-400 hover:border-gold-border hover:text-ink"
             >
               <RefreshCw className="h-3.5 w-3.5" />

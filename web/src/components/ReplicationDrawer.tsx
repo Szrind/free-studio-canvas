@@ -15,6 +15,7 @@ import { api } from "../api";
 import { useI18n } from "../i18n";
 import { useIdeaStore } from "../ideaStore";
 import { useStudioStore } from "../store";
+import { getPresetDisplayName } from "../utils/modelDisplay";
 import { RenoiseMediaBrowser } from "./RenoiseMediaBrowser";
 
 export function ReplicationDrawer() {
@@ -42,7 +43,7 @@ export function ReplicationDrawer() {
   const [threshold, setThreshold] = React.useState("0.28");
   const [minShot, setMinShot] = React.useState("0.8");
   const [busy, setBusy] = React.useState(false);
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const [includeImg, setIncludeImg] = React.useState(false);
   const [includeVid, setIncludeVid] = React.useState(true);
   const [videoPresetId, setVideoPresetId] = React.useState("venice.happywan_r2v");
@@ -71,7 +72,13 @@ export function ReplicationDrawer() {
       await refreshProject(currentProjectId, true);
       setSelectedAnalysisId(res.analysisId);
       setTab("results");
-      pushToast("success", `拉片完成！偵測出 ${res.shots.length} 鏡與 ${res.contactSheets.length} 張 2x2 拼圖`);
+      pushToast(
+        "success",
+        t(
+          `拉片完成！偵測出 ${res.shots.length} 鏡與 ${res.contactSheets.length} 張 2x2 拼圖`,
+          `Breakdown complete: ${res.shots.length} shots & ${res.contactSheets.length} 2x2 grids detected`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -92,7 +99,13 @@ export function ReplicationDrawer() {
       await refreshProject(currentProjectId, true);
       setSelectedAnalysisId(res.analysisId);
       setTab("results");
-      pushToast("success", `上傳拉片完成！偵測出 ${res.shots.length} 鏡`);
+      pushToast(
+        "success",
+        t(
+          `上傳拉片完成！偵測出 ${res.shots.length} 鏡`,
+          `Upload breakdown complete: ${res.shots.length} shots detected`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -113,7 +126,13 @@ export function ReplicationDrawer() {
         defaultVideoPresetId: videoPresetId,
       });
       await refreshProject(currentProjectId, true, currentEpisodeId);
-      pushToast("success", `已一鍵展開 ${res.createdNodeIds.length} 個畫布節點！`);
+      pushToast(
+        "success",
+        t(
+          `已一鍵展開 ${res.createdNodeIds.length} 個畫布節點！`,
+          `Created ${res.createdNodeIds.length} canvas nodes!`
+        )
+      );
       setDrawerOpen(false);
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
@@ -135,7 +154,13 @@ export function ReplicationDrawer() {
       fd.append("file", file);
       await api.uploadAsset(currentProjectId, fd);
       await refreshProject(currentProjectId, true, currentEpisodeId);
-      pushToast("success", `已上傳素材「${file.name}」並掛載至畫布`);
+      pushToast(
+        "success",
+        t(
+          `已上傳素材「${file.name}」並掛載至畫布`,
+          `Uploaded "${file.name}" and added to canvas`
+        )
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -151,9 +176,19 @@ export function ReplicationDrawer() {
       const res = await api.importRenoiseMap(currentProjectId, parsed, true, currentEpisodeId);
       await refreshProject(currentProjectId, true, currentEpisodeId);
       setRenoiseJsonText("");
-      pushToast("success", `成功匯入 ${res.importedCount} 筆 Renoise @material 資產至畫布！`);
+      pushToast(
+        "success",
+        t(
+          `成功匯入 ${res.importedCount} 筆 Renoise @material 資產至畫布！`,
+          `Imported ${res.importedCount} Renoise @material assets to canvas!`
+        )
+      );
     } catch (err) {
-      pushToast("error", `JSON 解析或匯入失敗：${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      pushToast(
+        "error",
+        t(`JSON 解析或匯入失敗：${msg}`, `JSON parse/import failed: ${msg}`)
+      );
     } finally {
       setBusy(false);
     }
@@ -219,7 +254,7 @@ export function ReplicationDrawer() {
                   value={threshold}
                   onChange={(e) => setThreshold(e.target.value)}
                   className="w-full rounded-sm border border-stroke bg-obsidian px-2.5 py-1.5 font-mono-tech text-base sm:text-xs text-ink focus:border-gold focus:outline-none"
-                  placeholder="0.28（暗黑片可降 0.18）"
+                  placeholder={t("0.28（暗黑片可降 0.18）", "0.28 (try 0.18 for dark scenes)")}
                 />
               </label>
               <label className="space-y-1">
@@ -308,7 +343,10 @@ export function ReplicationDrawer() {
           <>
             {analyses.length === 0 ? (
               <div className="chamfer-card border border-dashed border-stroke py-12 text-center text-zinc-500">
-                尚無拆解紀錄，請先切至「1. 拉片拆鏡」匯入參考影片。
+                {t(
+                  "尚無拆解紀錄，請先切至「1. 拉片拆鏡」匯入參考影片。",
+                  'No breakdowns yet. Switch to "1. Cut" to import a reference video.'
+                )}
               </div>
             ) : (
               <>
@@ -319,7 +357,10 @@ export function ReplicationDrawer() {
                 >
                   {analyses.map((a) => (
                     <option key={a.analysisId} value={a.analysisId}>
-                      {a.sourceFileName}（{a.shots.length} 鏡｜{a.meta.durationSec}s｜{a.meta.aspectRatio}）
+                      {t(
+                        `${a.sourceFileName}（${a.shots.length} 鏡｜${a.meta.durationSec}s｜${a.meta.aspectRatio}）`,
+                        `${a.sourceFileName} (${a.shots.length} shots | ${a.meta.durationSec}s | ${a.meta.aspectRatio})`
+                      )}
                     </option>
                   ))}
                 </select>
@@ -333,7 +374,8 @@ export function ReplicationDrawer() {
                           {activeAnalysis.meta.width}×{activeAnalysis.meta.height} · {activeAnalysis.meta.fps}fps · {activeAnalysis.meta.aspectRatio}
                         </span>
                         <span className="font-bold text-gold">
-                          {activeAnalysis.shots.length} 鏡
+                          {activeAnalysis.shots.length}{" "}
+                          {t("鏡", activeAnalysis.shots.length === 1 ? "shot" : "shots")}
                         </span>
                       </div>
 
@@ -345,7 +387,7 @@ export function ReplicationDrawer() {
                             onChange={(e) => setIncludeImg(e.target.checked)}
                             className="accent-gold"
                           />
-                          含生圖節點
+                          {t("含生圖節點", "Include image nodes")}
                         </label>
                         <label className="inline-flex items-center gap-1.5">
                           <input
@@ -354,14 +396,17 @@ export function ReplicationDrawer() {
                             onChange={(e) => setIncludeVid(e.target.checked)}
                             className="accent-gold"
                           />
-                          含影片生成＋版本櫃
+                          {t("含影片生成＋版本櫃", "Include video + take rack")}
                         </label>
                       </div>
 
                       {includeVid && videoPresets.length > 0 && (
                         <label className="block space-y-1">
                           <span className="text-[10px] text-zinc-400">
-                            展開後的預設影片引擎（預設 HappyWan 主力）
+                            {t(
+                              "展開後的預設影片引擎（預設 HappyWan 主力）",
+                              "Default video engine for created nodes (HappyWan default)"
+                            )}
                           </span>
                           <select
                             value={videoPresetId}
@@ -370,7 +415,7 @@ export function ReplicationDrawer() {
                           >
                             {videoPresets.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.displayName}
+                                {getPresetDisplayName(p, isEn)}
                               </option>
                             ))}
                           </select>
@@ -383,7 +428,7 @@ export function ReplicationDrawer() {
                         className="chamfer-sm flex w-full items-center justify-center gap-1.5 bg-gold py-2 font-semibold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors duration-100"
                       >
                         <Wand2 className="h-3.5 w-3.5" />
-                        一鍵轉成無限畫布節點鏈
+                        {t("一鍵轉成無限畫布節點鏈", "Build Canvas Node Chain")}
                       </button>
                     </div>
 
@@ -392,7 +437,7 @@ export function ReplicationDrawer() {
                       <div className="chamfer-card border border-stroke bg-panel p-2.5 space-y-1.5">
                         <div className="flex items-center gap-1.5 text-[11px] text-zinc-200">
                           <Music className="h-3.5 w-3.5 text-gold" />
-                          分離音軌 (audio.wav)
+                          {t("分離音軌 (audio.wav)", "Separated Audio (audio.wav)")}
                         </div>
                         <audio src={activeAnalysis.audioTrackUrl} controls className="w-full h-8" />
                       </div>
@@ -403,15 +448,21 @@ export function ReplicationDrawer() {
                       <div className="space-y-2">
                         <div className="flex items-center gap-1.5 font-semibold text-ink">
                           <Grid2x2 className="h-3.5 w-3.5 text-gold" />
-                          2x2 拼圖（給 Agent 低 Token 驗鏡）
+                          {t(
+                            "2x2 拼圖（給 Agent 低 Token 驗鏡）",
+                            "2x2 Contact Sheets (Low-Token Review)"
+                          )}
                         </div>
                         {activeAnalysis.contactSheets.map((g) => (
                           <div key={g.index} className="space-y-1">
                             <div className="flex items-center justify-between text-[10px] text-zinc-400">
                               <span className="font-mono-tech">
-                                Grid #{g.index}（Shots {g.shotIndices.join(", ")}）
+                                {t(
+                                  `Grid #${g.index}（Shots ${g.shotIndices.join(", ")}）`,
+                                  `Grid #${g.index} (Shots ${g.shotIndices.join(", ")})`
+                                )}
                               </span>
-                              <span className="text-gold">點擊全螢幕放大</span>
+                              <span className="text-gold">{t("點擊全螢幕放大", "Click to zoom")}</span>
                             </div>
                             <img
                               src={g.httpUrl}
@@ -419,7 +470,10 @@ export function ReplicationDrawer() {
                               onClick={() =>
                                 useIdeaStore.getState().openLightbox({
                                   url: g.httpUrl,
-                                  title: `${activeAnalysis.sourceFileName} · 2x2 拼圖 #${g.index}`,
+                                  title: t(
+                                    `${activeAnalysis.sourceFileName} · 2x2 拼圖 #${g.index}`,
+                                    `${activeAnalysis.sourceFileName} · 2x2 Grid #${g.index}`
+                                  ),
                                   subtitle: `Shots ${g.shotIndices.join(", ")}`,
                                 })
                               }
@@ -432,7 +486,9 @@ export function ReplicationDrawer() {
 
                     {/* 逐鏡清單 */}
                     <div className="space-y-2">
-                      <div className="font-semibold text-ink">分鏡時間軸明細</div>
+                      <div className="font-semibold text-ink">
+                        {t("分鏡時間軸明細", "Shot Timeline Breakdown")}
+                      </div>
                       {activeAnalysis.shots.map((shot) => (
                         <div
                           key={shot.shotIndex}
@@ -479,9 +535,16 @@ export function ReplicationDrawer() {
         {tab === "assets" && (
           <div className="space-y-4">
             <div className="chamfer-card border border-stroke bg-panel p-3 space-y-2">
-              <div className="font-semibold text-ink">上傳角色／場景／道具參考圖</div>
+              <div className="font-semibold text-ink">
+                {t("上傳角色／場景／道具參考圖", "Upload Character / Scene / Prop Reference")}
+              </div>
               <label className="flex cursor-pointer items-center justify-center rounded-sm border border-dashed border-stroke bg-obsidian/80 py-4 text-zinc-400 hover:border-gold hover:text-ink transition-colors duration-100">
-                <span>選擇圖片上傳至 02_人設與場景資產 並加到畫布</span>
+                <span>
+                  {t(
+                    "選擇圖片上傳至 02_人設與場景資產 並加到畫布",
+                    "Choose a file to save to 02_assets & add to canvas"
+                  )}
+                </span>
                 <input
                   type="file"
                   accept="image/*,video/*,audio/*"
@@ -495,11 +558,18 @@ export function ReplicationDrawer() {
             <div className="chamfer-card border border-gold-border/70 bg-panel p-3 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-gold">
                 <FileJson className="h-3.5 w-3.5" />
-                一鍵匯入 Renoise_素材ID對照表.json
+                {t(
+                  "一鍵匯入 Renoise_素材ID對照表.json",
+                  "Import Renoise Material ID Map (.json)"
+                )}
               </div>
               <p className="text-[11px] text-zinc-400">
-                支援匯入 JSON 素材 ID 對照表，自動批次掛載 C/E/P/S/A 與{" "}
-                <code className="font-mono-tech text-gold">@material:&lt;ID&gt;</code> 資產卡。
+                {t(
+                  "支援匯入 JSON 素材 ID 對照表，自動批次掛載 C/E/P/S/A 與 ",
+                  "Batch-import a JSON material ID map to mount C/E/P/S/A and "
+                )}
+                <code className="font-mono-tech text-gold">@material:&lt;ID&gt;</code>
+                {t(" 資產卡。", " asset cards.")}
               </p>
               <textarea
                 rows={5}
@@ -513,14 +583,15 @@ export function ReplicationDrawer() {
                 onClick={handleImportRenoiseMap}
                 className="chamfer-sm w-full bg-gold py-2 font-semibold text-obsidian hover:bg-gold-light disabled:opacity-40 transition-colors duration-100"
               >
-                匯入對照表至畫布
+                {t("匯入對照表至畫布", "Import Map to Canvas")}
               </button>
             </div>
 
             {manifest && manifest.assets.length > 0 && (
               <div className="space-y-1.5">
                 <div className="font-semibold text-ink">
-                  已註冊資產 (<span className="font-mono-tech text-gold">{manifest.assets.length}</span>)
+                  {t("已註冊資產", "Registered Assets")} (
+                  <span className="font-mono-tech text-gold">{manifest.assets.length}</span>)
                 </div>
                 {manifest.assets.map((a) => (
                   <div
