@@ -10,6 +10,8 @@ import {
   useStoreApi,
   type Connection,
   type Edge,
+  type EdgeChange,
+  type EdgeTypes,
   type Node,
   type NodeChange,
 } from "@xyflow/react";
@@ -39,12 +41,14 @@ import {
   Moon,
   Hand,
   Video,
+  Trash2,
 } from "lucide-react";
 import { api } from "../api";
 import { formatDefaultEpisodeName, useI18n } from "../i18n";
 import { useStudioStore } from "../store";
 import { useIdeaStore } from "../ideaStore";
 import { studioNodeTypes } from "./nodes/StudioNodes";
+import { DeletableStepEdge } from "./edges/DeletableStepEdge";
 import { CameraCardsDeckPanel } from "./CameraCardsDeckPanel";
 import { CircularBalanceIcon } from "./CircularBalanceGauge";
 import { ParallaxBackdrop } from "./ParallaxBackdrop";
@@ -55,6 +59,10 @@ import { ActiveJobsStatusBar } from "./ActiveJobsPanel";
 import { TemplateLibraryModal } from "./TemplateLibraryModal";
 import { InspectorPanel } from "./InspectorPanel";
 import { IdeaEvolutionModal } from "./idea/IdeaEvolutionModal";
+
+const studioEdgeTypes: EdgeTypes = {
+  deletableStep: DeletableStepEdge,
+};
 
 interface DesktopCanvasViewProps {
   /** 當嵌入於 MobileShell 第 4 格「畫布」時，隱藏外層頂部導覽列避免雙重 Header */
@@ -113,8 +121,10 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const { fitView } = useReactFlow();
   const rfStore = useStoreApi();
   const [rfNodes, setRfNodes] = React.useState<Node[]>([]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = React.useState<string[]>([]);
   const [handZoomMode, setHandZoomMode] = React.useState(false);
   const canvasWrapRef = React.useRef<HTMLDivElement | null>(null);
+  const deletingEdgeIdsRef = React.useRef<Set<string>>(new Set());
   const prevInteractiveRef = React.useRef<{
     nodesDraggable: boolean;
     nodesConnectable: boolean;
@@ -135,6 +145,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   React.useEffect(() => {
     if (handZoomMode) {
       setSelectedNodeId(null);
+      setSelectedEdgeIds((prev) => (prev.length === 0 ? prev : []));
       const st = rfStore.getState();
       if (!prevInteractiveRef.current) {
         prevInteractiveRef.current = {
@@ -221,54 +232,193 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
     [rfNodes, showCameraCardsOnCanvas]
   );
 
+  const visibleEdges = React.useMemo(() => {
+    if (showCameraCardsOnCanvas) return edges;
+    const nodeTypeMap = new Map(nodes.map((n) => [n.id, n.type]));
+    return edges.filter((e) => {
+      const srcType = nodeTypeMap.get(e.source);
+      const dstType = nodeTypeMap.get(e.target);
+      const isCameraMotionEdge =
+        srcType === "camera_motion" ||
+        dstType === "camera_motion" ||
+        (e.targetHandle === "camera_ref" && !srcType);
+      return !isCameraMotionEdge;
+    });
+  }, [edges, nodes, showCameraCardsOnCanvas]);
+
+  // 當連線因刪線／刪節點／切換運鏡卡可見性而移除時，自動清除已不存在的幽靈選中 ID
+  React.useEffect(() => {
+    setSelectedEdgeIds((prev) => {
+      if (prev.length === 0) return prev;
+      const visibleIds = new Set(visibleEdges.map((e) => e.id));
+      const filtered = prev.filter((id) => visibleIds.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [visibleEdges]);
+
+  const deleteEdgeIdsSafe = React.useCallback(
+    async (ids: string[]) => {
+      const uniqueIds = Array.from(new Set(ids.filter(Boolean))).filter(
+        (id) => !deletingEdgeIdsRef.current.has(id)
+      );
+      if (uniqueIds.length === 0) return;
+
+      const idSet = new Set(uniqueIds);
+      uniqueIds.forEach((id) => deletingEdgeIdsRef.current.add(id));
+      setSelectedEdgeIds((prev) => {
+        const next = prev.filter((id) => !idSet.has(id));
+        return next.length === prev.length ? prev : next;
+      });
+
+      try {
+        const ok = await patchCanvasSafe({ deleteEdgeIds: uniqueIds });
+        if (ok) {
+          pushToast(
+            "info",
+            t(
+              `已刪除 ${uniqueIds.length} 條連線`,
+              `Deleted ${uniqueIds.length} connection${uniqueIds.length > 1 ? "s" : ""}`
+            )
+          );
+        }
+      } finally {
+        uniqueIds.forEach((id) => deletingEdgeIdsRef.current.delete(id));
+      }
+    },
+    [patchCanvasSafe, pushToast, t]
+  );
+
+  const handleDeleteEdgeById = React.useCallback(
+    (edgeId: string) => {
+      if (handZoomMode) return;
+      void deleteEdgeIdsSafe([edgeId]);
+    },
+    [handZoomMode, deleteEdgeIdsSafe]
+  );
+
+  const handleSelectEdgeById = React.useCallback(
+    (edgeId: string, multi: boolean) => {
+      if (handZoomMode) return;
+      setSelectedNodeId(null);
+      setRfNodes((nds) =>
+        nds.some((n) => n.selected)
+          ? nds.map((n) => (n.selected ? { ...n, selected: false } : n))
+          : nds
+      );
+      if (multi) {
+        setSelectedEdgeIds((prev) =>
+          prev.includes(edgeId)
+            ? prev.filter((id) => id !== edgeId)
+            : [...prev, edgeId]
+        );
+      } else {
+        setSelectedEdgeIds((prev) =>
+          prev.length === 1 && prev[0] === edgeId ? prev : [edgeId]
+        );
+      }
+    },
+    [handZoomMode, setSelectedNodeId]
+  );
+
+  const deleteEdgeLabel = t("刪除連線", "Delete connection");
+
   const rfEdges: Edge[] = React.useMemo(() => {
     const isLight = uiTheme === "light";
     const goldPrimary = isLight ? "#8A6B2D" : "#B3924D";
     const goldMuted = isLight ? "#8A6B2D" : "#7E693F";
-    const labelBg = isLight ? "#FAFAFA" : "#121215";
-    const labelBorder = isLight ? "#C2A870" : "#5A4926";
-    const nodeTypeMap = new Map(nodes.map((n) => [n.id, n.type]));
+    const selectedSet = new Set(selectedEdgeIds);
 
-    return edges
-      .filter((e) => {
-        if (showCameraCardsOnCanvas) return true;
-        return (
-          e.targetHandle !== "camera_ref" &&
-          nodeTypeMap.get(e.source) !== "camera_motion" &&
-          nodeTypeMap.get(e.target) !== "camera_motion"
+    return visibleEdges.map((e) => {
+      const isOutput = e.targetHandle === "takes_in";
+      const isCamRef = e.targetHandle === "camera_ref";
+      const edgeLabel =
+        e.data?.label || (e.data?.order ? `#${e.data.order}` : undefined);
+
+      return {
+        id: e.id,
+        type: "deletableStep",
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle,
+        targetHandle: e.targetHandle,
+        animated: isOutput,
+        selected: selectedSet.has(e.id),
+        interactionWidth: 24,
+        data: {
+          label: edgeLabel,
+          isOutput,
+          isCamRef,
+          readOnly: handZoomMode,
+          isLight,
+          deleteLabel: deleteEdgeLabel,
+          onDelete: handleDeleteEdgeById,
+          onSelect: handleSelectEdgeById,
+        },
+        style: {
+          stroke: isOutput ? goldPrimary : goldMuted,
+          strokeWidth: isOutput ? 2.2 : isCamRef ? 1.5 : 1.75,
+          strokeDasharray: isCamRef ? "4 3" : undefined,
+        },
+      };
+    });
+  }, [
+    visibleEdges,
+    selectedEdgeIds,
+    uiTheme,
+    handZoomMode,
+    deleteEdgeLabel,
+    handleDeleteEdgeById,
+    handleSelectEdgeById,
+  ]);
+
+  const handleEdgesChange = React.useCallback((changes: EdgeChange[]) => {
+    const selectChanges = changes.filter(
+      (c): c is Extract<EdgeChange, { type: "select" }> => c.type === "select"
+    );
+    const removeIds = changes
+      .filter(
+        (c): c is Extract<EdgeChange, { type: "remove" }> => c.type === "remove"
+      )
+      .map((c) => c.id);
+
+    if (selectChanges.length === 0 && removeIds.length === 0) return;
+
+    setSelectedEdgeIds((prev) => {
+      const next = new Set(prev);
+      for (const c of selectChanges) {
+        if (c.selected) next.add(c.id);
+        else next.delete(c.id);
+      }
+      // remove 只在本地同步清掉選中 ID，實際刪線交由 onEdgesDelete 統一送單，避免重複打兩次 patchCanvasSafe
+      for (const id of removeIds) {
+        next.delete(id);
+      }
+      if (next.size === prev.length && prev.every((id) => next.has(id))) {
+        return prev;
+      }
+      return Array.from(next);
+    });
+  }, []);
+
+  const handleEdgeClick = React.useCallback(
+    (event: React.MouseEvent, edge: Edge) => {
+      if (handZoomMode) return;
+      const isMulti = event.shiftKey || event.metaKey || event.ctrlKey;
+      setSelectedNodeId(null);
+      setRfNodes((nds) =>
+        nds.some((n) => n.selected)
+          ? nds.map((n) => (n.selected ? { ...n, selected: false } : n))
+          : nds
+      );
+      if (!isMulti) {
+        setSelectedEdgeIds((prev) =>
+          prev.length === 1 && prev[0] === edge.id ? prev : [edge.id]
         );
-      })
-      .map((e) => {
-        const isOutput = e.targetHandle === "takes_in";
-        const isCamRef = e.targetHandle === "camera_ref";
-        return {
-          id: e.id,
-          type: "step",
-          source: e.source,
-          target: e.target,
-          sourceHandle: e.sourceHandle,
-          targetHandle: e.targetHandle,
-          animated: isOutput,
-          label: e.data?.label || (e.data?.order ? `#${e.data.order}` : undefined),
-          labelStyle: {
-            fill: goldPrimary,
-            fontFamily: "Space Mono, monospace",
-            fontSize: 10,
-            fontWeight: 700,
-          },
-          labelBgStyle: {
-            fill: labelBg,
-            stroke: labelBorder,
-            strokeWidth: 1,
-          },
-          style: {
-            stroke: isOutput ? goldPrimary : goldMuted,
-            strokeWidth: isOutput ? 2.2 : isCamRef ? 1.5 : 1.75,
-            strokeDasharray: isCamRef ? "4 3" : undefined,
-          },
-        };
-      });
-  }, [edges, nodes, showCameraCardsOnCanvas, uiTheme]);
+      }
+      // Shift/Meta/Ctrl 多選交由 React Flow 的 onEdgesChange (select) 統一處理，避免重複反轉
+    },
+    [handZoomMode, setSelectedNodeId]
+  );
 
   const handleNodesChange = React.useCallback((changes: NodeChange[]) => {
     setRfNodes((nds) => applyNodeChanges(changes, nds));
@@ -327,9 +477,9 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const handleEdgesDelete = React.useCallback(
     (deleted: Edge[]) => {
       if (deleted.length === 0) return;
-      void patchCanvasSafe({ deleteEdgeIds: deleted.map((e) => e.id) });
+      void deleteEdgeIdsSafe(deleted.map((e) => e.id));
     },
-    [patchCanvasSafe]
+    [deleteEdgeIdsSafe]
   );
 
   const addQuickNode = async (type: CanvasNode["type"]) => {
@@ -829,7 +979,10 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
             nodes={visibleRfNodes}
             edges={rfEdges}
             nodeTypes={studioNodeTypes}
+            edgeTypes={studioEdgeTypes}
             onNodesChange={handleNodesChange}
+            onEdgesChange={handleEdgesChange}
+            onEdgeClick={handleEdgeClick}
             onNodesDelete={handleNodesDelete}
             onNodeDragStop={handleNodeDragStop}
             onConnect={handleConnect}
@@ -838,9 +991,15 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
               viewportRef.current = vp;
             }}
             onNodeClick={(_e, n) => {
-              if (!handZoomMode) setSelectedNodeId(n.id);
+              if (!handZoomMode) {
+                setSelectedNodeId(n.id);
+                setSelectedEdgeIds((prev) => (prev.length === 0 ? prev : []));
+              }
             }}
-            onPaneClick={() => setSelectedNodeId(null)}
+            onPaneClick={() => {
+              setSelectedNodeId(null);
+              setSelectedEdgeIds((prev) => (prev.length === 0 ? prev : []));
+            }}
             fitView
             minZoom={0.15}
             maxZoom={2.5}
@@ -914,6 +1073,41 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
               className="chamfer-sm bg-gold px-3 py-1.5 min-h-[36px] md:min-h-0 md:px-2.5 md:py-1 text-xs md:text-[11px] font-bold text-obsidian hover:bg-gold-light shrink-0 transition-colors"
             >
               {t("完成", "Done")}
+            </button>
+          </div>
+        )}
+
+        {/* 選中連線時的浮動刪除操作條（支援觸控裝置與批次刪線，與 Backspace/Delete 同步） */}
+        {selectedEdgeIds.length > 0 && !handZoomMode && (
+          <div
+            data-edge-selection-bar="true"
+            className="pointer-events-auto absolute bottom-20 md:bottom-4 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 chamfer-sm border border-gold-border bg-surface/95 px-3 py-1.5 text-xs text-ink shadow-xl backdrop-blur max-w-[92vw]"
+          >
+            <span className="font-mono-tech text-[11px] font-semibold text-gold whitespace-nowrap">
+              {t(
+                `已選 ${selectedEdgeIds.length} 條連線`,
+                `${selectedEdgeIds.length} connection${selectedEdgeIds.length > 1 ? "s" : ""} selected`
+              )}
+            </span>
+            <span className="h-3.5 w-px bg-stroke shrink-0" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => void deleteEdgeIdsSafe(selectedEdgeIds)}
+              title={t(
+                "刪除選取的連線（或按 Backspace / Delete）",
+                "Delete selected connection(s) (or press Backspace / Delete)"
+              )}
+              className="inline-flex items-center gap-1 chamfer-sm bg-signal px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-signal-bright transition-colors shrink-0 whitespace-nowrap"
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              <span>{t("刪除連線", "Delete")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedEdgeIds([])}
+              className="inline-flex items-center chamfer-sm border border-stroke bg-panel px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-gold-border hover:text-ink transition-colors shrink-0 whitespace-nowrap"
+            >
+              {t("取消", "Cancel")}
             </button>
           </div>
         )}
