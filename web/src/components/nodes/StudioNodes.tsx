@@ -276,7 +276,7 @@ export function PromptNode({ id, data, selected }: NodeProps) {
         position={Position.Left}
         id="camera_ref"
         style={{ top: "50%" }}
-        title={t("運鏡基準卡參考（僅供視覺預覽對照，不重複拼接進生片詞）", "Camera reference cards (visual guide only, never duplicated into prompt)")}
+        title={t("僅供 06·CAM 運鏡卡連入（視覺參考對照，不重複拼接進生片詞）", "06·CAM camera cards only (visual guide only, never duplicated into prompt)")}
         className="!bg-gold"
       />
       <span

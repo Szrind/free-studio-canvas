@@ -438,15 +438,136 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
   const handleConnect = React.useCallback(
     (conn: Connection) => {
       if (!conn.source || !conn.target) return;
+      if (conn.source === conn.target) {
+        pushToast(
+          "warn",
+          t("節點無法連接到自己", "A node cannot connect to itself")
+        );
+        return;
+      }
+
       const src = nodes.find((n) => n.id === conn.source);
       const dst = nodes.find((n) => n.id === conn.target);
-      let targetHandle = conn.targetHandle as EdgeTargetHandle | undefined;
-      if (!targetHandle && dst) {
-        if (dst.type === "result") targetHandle = "takes_in";
-        else if (src?.type === "camera_motion") targetHandle = "camera_ref";
-        else if (src?.type === "prompt") targetHandle = "prompt";
-        else targetHandle = "ref_images";
+      if (!src || !dst) return;
+
+      let targetHandle = (conn.targetHandle || undefined) as
+        | EdgeTargetHandle
+        | undefined;
+
+      // 1) 02·PRM 左側「鏡」插槽（camera_ref）僅允許 06·CAM 運鏡卡連入
+      if (targetHandle === "camera_ref" || dst.type === "prompt") {
+        if (src.type !== "camera_motion") {
+          pushToast(
+            "warn",
+            t(
+              "02·PRM 左側「鏡」插槽僅供 06·CAM 運鏡卡連入；要接提示詞請先新增 03·IMG 或 04·VID 節點並連入「詞」插槽",
+              "02·PRM left 'C' slot only accepts 06·CAM camera cards; to use a prompt, add a 03·IMG or 04·VID node and connect to its 'P' slot"
+            )
+          );
+          return;
+        }
+        targetHandle = "camera_ref";
       }
+
+      // 2) 06·CAM 運鏡卡僅允許連入 02·PRM 提示詞卡的「鏡」插槽
+      if (src.type === "camera_motion") {
+        if (dst.type !== "prompt") {
+          pushToast(
+            "warn",
+            t(
+              "06·CAM 運鏡卡僅供連入 02·PRM 提示詞卡的「鏡」插槽",
+              "06·CAM camera cards can only connect to a 02·PRM prompt node's 'C' slot"
+            )
+          );
+          return;
+        }
+        targetHandle = "camera_ref";
+      }
+
+      // 3) 來源型節點（01·AST / 06·CAM）沒有輸入插槽
+      if (dst.type === "asset" || dst.type === "camera_motion") {
+        pushToast(
+          "warn",
+          t(
+            "此節點沒有輸入插槽，無法接收連線",
+            "This node has no input sockets and cannot accept incoming connections"
+          )
+        );
+        return;
+      }
+
+      // 4) 05·RES 成品櫃僅允許從 03·IMG / 04·VID（或素材卡）連入
+      if (dst.type === "result" || targetHandle === "takes_in") {
+        if (
+          dst.type !== "result" ||
+          (src.type !== "image_gen" &&
+            src.type !== "video_gen" &&
+            src.type !== "asset")
+        ) {
+          pushToast(
+            "warn",
+            t(
+              "05·RES 成品櫃請從 03·IMG／04·VID（或素材卡）連入",
+              "05·RES Result node only accepts connections from 03·IMG, 04·VID, or 01·AST asset nodes"
+            )
+          );
+          return;
+        }
+        targetHandle = "takes_in";
+      }
+
+      // 5) 02·PRM 或「詞」(prompt) 插槽僅允許 02·PRM → 03·IMG / 04·VID (prompt)
+      if (src.type === "prompt" || targetHandle === "prompt") {
+        if (dst.type !== "image_gen" && dst.type !== "video_gen") {
+          pushToast(
+            "warn",
+            t(
+              "02·PRM 提示詞卡僅能連入 03·IMG 或 04·VID 節點的「詞」插槽",
+              "02·PRM prompt nodes can only connect to the 'P' slot of 03·IMG or 04·VID nodes"
+            )
+          );
+          return;
+        }
+        if (src.type !== "prompt") {
+          pushToast(
+            "warn",
+            t(
+              "「詞」插槽僅供 02·PRM 提示詞卡連入；參考圖／影／音請連入「圖／首／尾／影／音」插槽",
+              "The 'P' (Prompt) slot only accepts 02·PRM prompt nodes; connect media to Img / 1st / End / Vid / Aud slots"
+            )
+          );
+          return;
+        }
+        if (targetHandle && targetHandle !== "prompt") {
+          pushToast(
+            "warn",
+            t(
+              "02·PRM 提示詞卡請連入 03·IMG／04·VID 的「詞」插槽",
+              "Connect 02·PRM prompt nodes to the 'P' (Prompt) slot on 03·IMG / 04·VID"
+            )
+          );
+          return;
+        }
+        targetHandle = "prompt";
+      }
+
+      // 6) 其餘媒體參考連線（目標為 image_gen / video_gen）：缺省推斷為 ref_images
+      if (!targetHandle) {
+        targetHandle = "ref_images";
+      }
+
+      // 7) 防止相同 (source, target, targetHandle) 重複堆疊
+      const isDuplicate = edges.some(
+        (e) =>
+          e.source === conn.source &&
+          e.target === conn.target &&
+          (e.targetHandle || undefined) === targetHandle
+      );
+      if (isDuplicate) {
+        pushToast("warn", t("此連線已存在", "This connection already exists"));
+        return;
+      }
+
       const existingSameHandle = edges.filter(
         (e) => e.target === conn.target && e.targetHandle === targetHandle
       ).length;
@@ -463,7 +584,7 @@ function DesktopCanvasInner({ embeddedInMobile }: DesktopCanvasViewProps) {
       };
       void patchCanvasSafe({ upsertEdges: [newEdge] });
     },
-    [nodes, edges, patchCanvasSafe]
+    [nodes, edges, patchCanvasSafe, pushToast, t]
   );
 
   const handleNodesDelete = React.useCallback(
